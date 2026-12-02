@@ -1,3 +1,4 @@
+import { shown } from '../game/amount'
 import { useState } from 'react'
 import { GOOD_LABEL, type Good, type Goods } from '../game/data'
 import { playerDate } from '../game/calendar'
@@ -123,7 +124,7 @@ function Barter({ game, p, m, onBack }: { game: Game; p: Player; m: Merchant; on
         const wanted = m.wants.includes(g)
         return (
           <div key={g} className="row barter-row">
-            <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{max}</span>{wanted && <span className="want"> wanted</span>}<small className="muted">{cu(bidFor(m, g) * stepOf(g))} {stepOf(g) > 1 ? `per ${stepOf(g)}` : 'each'} · {WEIGHT[g]} lb each</small></span></span>
+            <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shown(n, 0.01)}</span>{wanted && <span className="want"> wanted</span>}<small className="muted">{cu(bidFor(m, g) * stepOf(g))} {stepOf(g) > 1 ? `per ${stepOf(g)}` : 'each'} · {WEIGHT[g]} lb each</small></span></span>
             <span className="row stepper">
               <button className="btn icon" onClick={() => step(setGive, give, g, -1, max)}>−</button>
               <b className="qty">{give[g] ?? 0}</b>

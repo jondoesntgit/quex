@@ -274,7 +274,8 @@ export class People {
     this.roads = roads
     this.roadsSeen = true
     const idx = (col: number, row: number) => row * world.width + col
-    this.hubs = new Set(vs.flatMap((v) => [idx(v.col, v.row), ...v.outposts.map((o) => idx(o.col, o.row)), ...v.buildings.map((b) => idx(b.col, b.row))]))
+    // where roads lead as drawn (MapView): squares, cities and outposts, not every building beside a road
+    this.hubs = new Set(vs.flatMap((v) => [idx(v.col, v.row), ...v.outposts.map((o) => idx(o.col, o.row)), ...(v.city ?? [])]))
     this.mines = new Set(vs.flatMap((v) => v.buildings.filter((b) => b.type === 'mine' && b.progress >= 1).map((b) => idx(b.col, b.row))))
     this.vias.clear()
     this.rampWays.clear()

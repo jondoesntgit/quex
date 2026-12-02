@@ -13,7 +13,7 @@ import {
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, weightOf } from './market'
-import { shown } from './amount'
+import { shown, shownCost } from './amount'
 import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
@@ -710,7 +710,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!validKey(h.kind, h.key) || !Number.isFinite(h.x) || !Number.isFinite(h.y) || (h.side !== 'front' && h.side !== 'back')) return 'That is not a home'
       if (!v.city?.length) return 'Lay cobblestone first'
       if (hexAt(world, v, [h.x, h.y]) !== i) return 'That home is not on this hex'
-      if (!hasGoods(v, def.cost)) return `Needs ${fmtGoods(def.cost)}`
+      if (!hasGoods(v, def.cost)) return `Needs ${fmtCost(def.cost)}`
       return homeFits(world, v, h) ? null : 'No room for that there: it would cover a door or block the way'
     }
     case 'upgrade': {
@@ -720,7 +720,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!old || old.kind !== 'cottage') return 'Pick a cottage to rebuild'
       // the hex is where the cottage stands (the town house reaches back from its front, and may lean into the next hex)
       if (hexAt(world, v, [old.x, old.y]) !== i) return 'That cottage is not on this hex'
-      if (!hasGoods(v, def.cost)) return `Needs ${fmtGoods(def.cost)}`
+      if (!hasGoods(v, def.cost)) return `Needs ${fmtCost(def.cost)}`
       const without = { ...v, homes: v.homes!.filter((_, n) => n !== k) }
       return homeFits(world, without, h) ? null : 'No room for a town house there: it would cover a door, hide a home or block the way'
     }
@@ -730,13 +730,13 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (v.paved?.includes(i) || v.city?.includes(i)) return 'Already paved'
       if (!v.roads.includes(i) && !roadReach(world, v, ev)) return 'A road must join your land or one of your roads'
       if (!revealed && !inTerritory(v, ev.col, ev.row)) return 'Scout there first'
-      if (!hasGoods(v, PAVE_COST)) return `Paving takes ${fmtGoods(PAVE_COST)}`
+      if (!hasGoods(v, PAVE_COST)) return `Paving takes ${fmtCost(PAVE_COST)}`
       return null
     case 'well':
       if (!inTerritory(v, ev.col, ev.row)) return 'Only inside your territory'
       if (cell.tier === 0) return 'Not in the water'
       if (waterAt(world, s, i)) return 'There is water here already'
-      if (!hasGoods(v, WELL_COST)) return `A well takes ${fmtGoods(WELL_COST)}`
+      if (!hasGoods(v, WELL_COST)) return `A well takes ${fmtCost(WELL_COST)}`
       return null
     case 'dig_clay': {
       if (!inTerritory(v, ev.col, ev.row)) return 'Only inside your territory'
@@ -762,7 +762,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       // the old building's materials come back first, so they can pay for the new one
       const purse: Village = replaced ? { ...v, goods: { ...v.goods } } : v
       if (replaced) addGoods(purse, refundOf(v, replaced, ev.at))
-      if (!hasGoods(purse, cost, tok.strength)) return `Needs ${fmtGoods(cost, tok.strength)}`
+      if (!hasGoods(purse, cost, tok.strength)) return `Needs ${fmtCost(cost, tok.strength)}`
       return null
     }
     case 'caravan': {
@@ -807,7 +807,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!isOpen(land)) return 'Outposts need open ground'
       if (!territory(v).some((t) => distance(t, ev) <= t.radius + 4)) return 'Too far from your territory'
       if (Object.values(s.villages).some((o) => o.id !== v.id && inTerritory(o, ev.col, ev.row))) return "That is a neighbour's land"
-      if (!hasGoods(v, { timber: 6, stone: 2 }, tok.strength)) return `Needs ${fmtGoods({ timber: 6, stone: 2 }, tok.strength)}`
+      if (!hasGoods(v, { timber: 6, stone: 2 }, tok.strength)) return `Needs ${fmtCost({ timber: 6, stone: 2 }, tok.strength)}`
       return null
     }
     case 'work': {
@@ -825,7 +825,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!Object.values(got).some((n) => (n ?? 0) > 0.005)) {
         if (def.mine) return 'Nothing left to dig at this level: sink the shaft deeper'
         if (def.smelts) return `It needs ore and charcoal (${stationOres(here.building.type).map((g) => GOOD_LABEL[g].toLowerCase()).join(', ')})`
-        if (def.consumes) return `It needs ${fmtGoods(def.consumes)}`
+        if (def.consumes) return `It needs ${fmtCost(def.consumes)}`
         return 'Nothing to work with right now'
       }
       return null
@@ -836,7 +836,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (here.building.progress < 1) return 'Finish building the mine first'
       const depth = here.building.depth ?? 1
       if (depth >= MAX_DEPTH) return `The shaft is as deep as it can go (level ${MAX_DEPTH})`
-      if (!hasGoods(v, DEEPEN_COST[depth + 1])) return `Shoring it up takes ${fmtGoods(DEEPEN_COST[depth + 1])}`
+      if (!hasGoods(v, DEEPEN_COST[depth + 1])) return `Shoring it up takes ${fmtCost(DEEPEN_COST[depth + 1])}`
       return null
     }
     case 'siege': {
@@ -972,13 +972,18 @@ function nightRaid(s: GameState, c: Camp, v: Village, p: Player, at: string) {
   }
 }
 
-export function fmtGoods(g: Goods, k = 1) {
+export function fmtGoods(g: Goods, k = 1, cost = false) {
   return Object.entries(g).map(([n, q]) => {
     const f = FOOD[n as Good]
-    // rounded down, and never "0" for something there is some of (see shown)
-    return f ? `${shown((q ?? 0) * k * f.value, 1)} rations of ${n.replace('_', ' ')}` : `${shown((q ?? 0) * k, 0.01)} ${n.replace('_', ' ')}`
+    // goods: rounded down to hundredths, and never "0" for something there is some of (see shown);
+    // a cost: rounded up, so what it says you need is always enough
+    const x = (q ?? 0) * k * (f ? f.value : 1)
+    const a = cost ? shownCost(x) : shown(x, 0.01)
+    return f ? `${a} rations of ${n.replace('_', ' ')}` : `${a} ${n.replace('_', ' ')}`
   }).join(', ')
 }
+/** What something costs (or needs), rounded up to hundredths. */
+export const fmtCost = (g: Goods, k = 1) => fmtGoods(g, k, true)
 
 // ------------------------------------------------------------------ apply
 
@@ -1186,7 +1191,7 @@ export function cobbleError(world: World, s: GameState, v: Village, i: number): 
   if (distance(c, v) > CITY_RADIUS) return 'Too far from the village square'
   if (!neighbours(c.col, c.row).some(([nc, nr]) => nc >= 0 && nr >= 0 && nc < world.width && nr < world.height && v.city!.includes(nr * world.width + nc))) return 'Cobbles must join the city'
   if (buildingAt(s, c.col, c.row) || villageAt(s, c.col, c.row)) return 'Something is built here already'
-  if (!hasGoods(v, COBBLE_COST)) return `Needs ${fmtGoods(COBBLE_COST)}`
+  if (!hasGoods(v, COBBLE_COST)) return `Needs ${fmtCost(COBBLE_COST)}`
   return null
 }
 
@@ -2591,7 +2596,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   const yields = producesIn(def, season)
   if (!yields) { why(`It's ${season}`, 'nothing to make'); return made }
   why('A full shift makes', fmtGoods(yields))
-  if (def.consumes) why('…from', fmtGoods(def.consumes))
+  if (def.consumes) why('…from', fmtCost(def.consumes))
   if (def.harvest) {
     // unsown ground still gives volunteer grain; seed sown in spring rain comes up RAIN_BONUS more, and a rainy reaping day reaps RAIN_BONUS more
     const sown = 0.25 + 0.75 * (b.sown ?? 1), wet = fieldRain(b), reapRain = opts.rain ? 1 + RAIN_BONUS : 1

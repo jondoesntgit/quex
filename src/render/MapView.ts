@@ -525,7 +525,9 @@ export class MapView {
     const z = (i: number, layer: number) => rank[i] * 4 + layer
     const hl = new Set(input.highlight ?? [])
     const blocked = new Set(input.blocked ?? [])
-    // roads join each other and the places they lead to
+    // roads join each other and the places they lead to: village squares, cities and outposts. Not every building
+    // beside a road: a branch to each made the roads look like webs, and roads that aren't there (only the road plan
+    // lays a road, and only a laid road carries caravans)
     const roadSet = new Set<number>()
     const pavedSet = new Set<number>()
     const hubs = new Set<number>()
@@ -534,7 +536,6 @@ export class MapView {
       for (const r of v.paved ?? []) pavedSet.add(r)
       hubs.add(idx(v.col, v.row))
       for (const o of v.outposts) hubs.add(idx(o.col, o.row))
-      for (const b of v.buildings) hubs.add(idx(b.col, b.row))
       // a city's cobbles are paved: roads run into them from any side
       for (const c of v.city ?? []) hubs.add(c)
     }

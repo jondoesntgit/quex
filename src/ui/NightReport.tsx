@@ -27,7 +27,7 @@ export const dayName = (date: string) => DAY[new Date(`${date}T00:00:00Z`).getUT
 /** An amount of a good as the player counts it: rations for food, loads for bulk goods. */
 function amount(g: Good, n: number) {
   const x = FOOD[g] ? rationsOf(g, n) : n
-  const r = shown(x, Math.abs(x) >= 10 ? 1 : 0.1)
+  const r = shown(x, 0.01)
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}`
 }
 const unit = (g: Good) => (FOOD[g] ? ' rations' : isBulk(g) ? ' loads' : '')

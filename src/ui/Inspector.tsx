@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
-import { fmtLb, stepOf } from '../game/units'
-import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { fmtLb, shown, STEP, stepOf } from '../game/units'
+import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -349,7 +349,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           <span className="muted">{here.building.order === '' ? 'Making nothing yet: pick what it makes' : 'Making:'}</span>
           {BUILDINGS[here.building.type].recipes!.map((r) => {
             const on = here.building.order !== '' && (here.building.order ?? BUILDINGS[here.building.type].recipes![0].id) === r.id
-            return <button key={r.id} className={`btn ${on ? 'primary' : ''}`} title={`${fmtGoods(r.consumes)} → ${fmtGoods(r.produces)} a night`}
+            return <button key={r.id} className={`btn ${on ? 'primary' : ''}`} title={`${fmtCost(r.consumes)} → ${fmtGoods(r.produces)} a night`}
               onClick={() => !on && void game.dispatch({ t: 'order', id: eventId(), at: game.now().toISOString(), playerId: p.id, building: here.building.id, recipe: r.id })}>{r.name}</button>
           })}
         </div>
@@ -422,7 +422,7 @@ function Siege({ game, p, fort, siege }: { game: Game; p: Player; fort: NonNulla
     <div className="shaft">
       <p style={{ margin: '2px 0' }}>🏰 A warlord's stronghold. Strength {Math.round(strength)}, and its walls triple it (x{WALLS}).</p>
       <p className="muted" style={{ margin: '2px 0' }}>
-        Your party would build {built.siege_tower} siege towers and {built.ram} rams before the walls ({built.wood ? 'timber cut nearby, ' : ''}{fmtGoods(built.cost) || 'nothing'} from your stores; each tower {fmtGoods(ENGINE.siege_tower)}, each ram {fmtGoods(ENGINE.ram)}),
+        Your party would build {built.siege_tower} siege towers and {built.ram} rams before the walls ({built.wood ? 'timber cut nearby, ' : ''}{fmtCost(built.cost) || 'nothing'} from your stores; each tower {fmtGoods(ENGINE.siege_tower)}, each ram {fmtGoods(ENGINE.ram)}),
         {' '}and bring {Math.floor(g.ram ?? 0) + Math.floor(g.siege_tower ?? 0) ? `${Math.floor(g.ram ?? 0)} rams and ${Math.floor(g.siege_tower ?? 0)} towers already built, ` : ''}{cannon} cannon ready to fire (each needs 2 cannonballs and 2 powder),
         {' '}{Math.min(Math.floor(g.musket ?? 0), Math.floor(g.gunpowder ?? 0), Math.floor(g.shot ?? 0))} muskets with powder and shot. The walls would stand at x{walls}.
       </p>
@@ -449,7 +449,7 @@ function Shaft({ game, i, depth }: { game: Game; i: number; depth: number }) {
           </span>
         </div>
       ))}
-      {next && <p className="muted" style={{ margin: '4px 0 0' }}>Sinking it to level {depth + 1} takes a big task and {fmtGoods(next)} to shore it up.{game.world.cells[i].feature?.startsWith('mountain') ? ' Deep under a mountain, who knows what the miners might break into.' : ''}</p>}
+      {next && <p className="muted" style={{ margin: '4px 0 0' }}>Sinking it to level {depth + 1} takes a big task and {fmtCost(next)} to shore it up.{game.world.cells[i].feature?.startsWith('mountain') ? ' Deep under a mountain, who knows what the miners might break into.' : ''}</p>}
     </div>
   )
 }
@@ -461,7 +461,7 @@ function Works({ game, p, station }: { game: Game; p: Player; station: Parameter
     <div className="shaft">
       {stationOres(station).map((g) => {
         const h = oreHint(v, g)!
-        const have = Math.floor(v.goods[g] ?? 0)
+        const have = shown(v.goods[g] ?? 0, STEP)
         return (
           <div key={g} className="shaft-level">
             <b><Icon name={g} /> {GOOD_LABEL[g]}{have ? ` ×${have}` : ''}</b>
@@ -543,7 +543,7 @@ function HomeButton({ game, p, kind, hex, col, row, tap, onPick }: { game: Game;
   return (
     <button className={`btn ${r?.ev ? def.size : ''} action`} disabled={!r?.ev} onClick={() => h && onPick(h)} title={def.blurb}>
       {def.name}
-      <small>{r?.ev ? `${def.storage ? `stores ${def.storage * FOOD_SCALE} rations` : `room for ${def.cap}`} · would cost ${fmtGoods(def.cost)}` : h ? r?.error : 'No room on this hex'}</small>
+      <small>{r?.ev ? `${def.storage ? `stores ${def.storage * FOOD_SCALE} rations` : `room for ${def.cap}`} · would cost ${fmtCost(def.cost)}` : h ? r?.error : 'No room on this hex'}</small>
     </button>
   )
 }
@@ -564,7 +564,7 @@ function UpgradeButton({ game, p, hex, col, row, onPick }: { game: Game; p: Play
   return (
     <button className={`btn ${r?.ev ? 'big' : ''} action`} disabled={!r?.ev} onClick={() => u && onPick(u.home, u.index)} title={ACTIONS.upgrade.blurb}>
       Rebuild a cottage as a town house
-      <small>{r?.ev ? `+${HOMES.townhouse.cap - HOMES.cottage.cap} room · would cost ${fmtGoods(HOMES.townhouse.cost)}` : u ? r?.error : 'No room for a town house in place of a cottage here'}</small>
+      <small>{r?.ev ? `+${HOMES.townhouse.cap - HOMES.cottage.cap} room · would cost ${fmtCost(HOMES.townhouse.cost)}` : u ? r?.error : 'No room for a town house in place of a cottage here'}</small>
     </button>
   )
 }
@@ -610,7 +610,7 @@ function BuildButton({ game, p, def, col, row, onRun }: { game: Game; p: Player;
   return (
     <button className={`btn ${r.ev ? def.size : ''} action`} disabled={!r.ev} onClick={onRun} title={def.blurb}>
       {def.name}
-      <small>{r.ev ? `would cost ${fmtGoods(buildCost(v, def, game.now().toISOString()), r.tok?.strength ?? 1)}` : r.error}</small>
+      <small>{r.ev ? `would cost ${fmtCost(buildCost(v, def, game.now().toISOString()), r.tok?.strength ?? 1)}` : r.error}</small>
     </button>
   )
 }
@@ -629,7 +629,7 @@ function TroopsForm({ game, p, to, onBack, onSend }: { game: Game; p: Player; to
   const step = (g: Good, d: number) => setLoad({ ...load, [g]: Math.max(0, Math.min(Math.floor(v.goods[g] ?? 0), (load[g] ?? 0) + d)) })
   const row = (g: Good) => (
     <div key={g} className="row" style={{ justifyContent: 'space-between' }}>
-      <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({Math.floor(v.goods[g] ?? 0)})</span></span>
+      <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shown(v.goods[g] ?? 0, STEP)})</span></span>
       <span className="row">
         <button className="btn icon" onClick={() => step(g, -1)}>−</button>
         <b style={{ width: 24, textAlign: 'center' }}>{load[g] ?? 0}</b>
@@ -727,7 +727,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       </p>
       {foods.length ? foods.map((g) => (
         <div key={`f-${g}`} className="row" style={{ justifyContent: 'space-between' }}>
-          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({Math.floor(v.goods[g] ?? 0)} · wagon loads, {FOOD[g]!.value} rations each)</span></span>
+          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shown(v.goods[g] ?? 0, STEP)} · wagon loads, {FOOD[g]!.value} rations each)</span></span>
           {stepper(food, setFood, g)}
         </div>
       )) : <p className="muted" style={{ margin: 0 }}>No food in store to pack.</p>}
@@ -735,7 +735,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       <h4 style={{ margin: '6px 0 2px' }}>Goods for {dest.name}</h4>
       {have.map((g) => (
         <div key={g} className="row" style={{ justifyContent: 'space-between' }}>
-          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({Math.floor(v.goods[g] ?? 0)} · {WEIGHT[g]} lb each)</span></span>
+          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shown(v.goods[g] ?? 0, STEP)} · {WEIGHT[g]} lb each)</span></span>
           {stepper(load, setLoad, g)}
         </div>
       ))}

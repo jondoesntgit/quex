@@ -326,7 +326,7 @@ export function VillagePanel({ game, p, onAbandon, notify }: { game: Game; p: Pl
       <div className="row" style={{ gap: 14 }}>
         <span><Icon name="people" title="Villagers" /> {Math.floor(v.population)}/{popCap(v)}{v.away ? ` (${v.away} away)` : ''}</span>
         <span><Icon name="defence" title="Defence" /> {defence(v)}{troopsAt(game.state, v) ? ` +${troopsAt(game.state, v)} troops` : ''}</span>
-        <span><Icon name="bread" title="Food stored, in rations (one a person a day)" /> {Math.round(foodStock(v))}/{storageCap(v)}</span>
+        <span><Icon name="bread" title="Food stored, in rations (one a person a day)" /> {shown(foodStock(v), 0.01)}/{storageCap(v)}</span>
         <span>Winter: <b>{outlook.fed ? 'fed' : 'hungry'}</b> <small className="muted">(forecast)</small></span>
       </div>
       <div style={{ margin: '8px 0' }}>
@@ -707,7 +707,7 @@ function Stores({ game, p, goods }: { game: Game; p: Player; goods: [Good, numbe
   const net = new Map(t.rows.map((r) => [r.good, r]))
   // goods tonight will make that aren't in store yet
   const coming = t.rows.filter((r) => r.have <= 0.05 && r.net[1] > 0).map((r) => [r.good, 0] as [Good, number])
-  const fmt = (x: number, g: Good) => { const y = shown(x, FOOD[g] ? 1 : 0.1); return `${y > 0 ? '+' : y < 0 ? '−' : ''}${Math.abs(y)}` }
+  const fmt = (x: number, _g: Good) => { const y = shown(x, 0.01); return `${y > 0 ? '+' : y < 0 ? '−' : ''}${Math.abs(y)}` }
   const change = (g: Good) => {
     const r = net.get(g)
     if (!r) return null
@@ -741,8 +741,8 @@ function Stores({ game, p, goods }: { game: Game; p: Player; goods: [Good, numbe
 function Breakdown({ good, sources, net, score, onClose }: { good: Good; sources: Source[]; net: [number, number]; score: number; onClose: () => void }) {
   const k = rationsOf(good, 1)
   const unit = FOOD[good] ? 'rations' : isBulk(good) ? 'loads' : ''
-  // tonight's changes, a step finer than the stores: tenths of a ration, hundredths of a load
-  const fmt = (x: number) => { const y = shown(x * k, stepFor(good) / 10); return `${y > 0 ? '+' : y < 0 ? '−' : ''}${Math.abs(y)}` }
+  // tonight's changes, in hundredths like the stores
+  const fmt = (x: number) => { const y = shown(x * k, stepFor(good)); return `${y > 0 ? '+' : y < 0 ? '−' : ''}${Math.abs(y)}` }
   const lines = sources.filter((s) => s.delta[good] || s.makes?.includes(good))
   return createPortal(
     <div className="modal fixed" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -918,7 +918,7 @@ function Tools({ game, p }: { game: Game; p: Player }) {
             <span>
               <b>{fam.name}</b> <span className="muted">· {at.workers ? `${Math.floor(at.equipped)} of ${at.workers} workers have a tool` : 'no one working at it now'}{at.workers ? `, output ×${Math.round(at.efficiency * 100) / 100}` : ''}</span>
               {has.map((t) => (
-                <div key={t.id} className="muted" style={{ marginLeft: 8 }}><Icon name={t.id} size={16} /> {t.name}: {Math.floor((v.goods[t.id] ?? 0) * 10) / 10}{(v.goods[t.id] ?? 0) > 0 && (v.goods[t.id] ?? 0) < 1 ? ' (worn out: no use until another is added to it)' : ''} · ×{Math.round(t.boost * 100) / 100}{t.per ? ` · one serves ${t.per}` : ''} · {t.material}, wears {Math.round(t.wear * 100)}% a night in use</div>
+                <div key={t.id} className="muted" style={{ marginLeft: 8 }}><Icon name={t.id} size={16} /> {t.name}: {shown(v.goods[t.id] ?? 0, 0.01)}{(v.goods[t.id] ?? 0) > 0 && (v.goods[t.id] ?? 0) < 1 ? ' (worn out: no use until another is added to it)' : ''} · ×{Math.round(t.boost * 100) / 100}{t.per ? ` · one serves ${t.per}` : ''} · {t.material}, wears {Math.round(t.wear * 100)}% a night in use</div>
               ))}
               <div className="muted" style={{ marginLeft: 8 }}>Made at {fam.makers}, or bought from a neighbour.</div>
             </span>

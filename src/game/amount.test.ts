@@ -16,3 +16,20 @@ describe('amounts as shown', () => {
     expect(shown(0)).toBe(0)
   })
 })
+
+describe('goods in hundredths: stock rounds down, costs round up', () => {
+  it("1 cloth and 0.9 more from a weaver's extra shift shows as 1.9, not 1", async () => {
+    const { shownStock } = await import('./units')
+    expect(shownStock('cloth', 1.9)).toBe(1.9)
+    expect(shownStock('cloth', 1.999)).toBe(1.99)
+    expect(shownStock('timber', 2.468)).toBe(2.46)
+  })
+  it('a cost shows what is enough', async () => {
+    const { shownCost } = await import('./amount')
+    const { fmtGoods, fmtCost } = await import('./reducer')
+    expect(shownCost(0.333)).toBe(0.34)
+    expect(shownCost(2)).toBe(2)
+    expect(fmtCost({ iron: 0.333 })).toBe('0.34 iron')
+    expect(fmtGoods({ iron: 0.338 })).toBe('0.33 iron')
+  })
+})

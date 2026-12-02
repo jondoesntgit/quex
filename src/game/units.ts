@@ -2,7 +2,7 @@
  *  rations (one person's food for a day) however the stores hold it; everything else bulk is in wagon loads. */
 import { FOOD, isBulk, type Good } from './data'
 import { WAGON_LB } from './market'
-import { shown } from './amount'
+import { shown, STEP } from './amount'
 
 const n1 = (x: number) => Math.round(x * 10) / 10
 /** "1,200 lb (1.2 wagon loads)". */
@@ -14,9 +14,10 @@ export function fmtLb(lb: number): string {
 export const stepOf = (g: Good) => (g === 'salt' ? 100 : FOOD[g]?.value === 1 ? 10 : 1)
 /** Rations in `n` units of a food (or n itself for a good that isn't food). */
 export const rationsOf = (g: Good, n: number) => n * (FOOD[g]?.value ?? 1)
-export { shown } from './amount'
-/** The step a good is shown in: food in whole rations, bulk goods in tenths of a load, everything else whole pieces. */
-export const stepFor = (g: Good) => (FOOD[g] ? 1 : isBulk(g) ? 0.1 : 1)
+export { shown, shownCost, STEP } from './amount'
+/** The step a good is shown in: hundredths for everything (rations, loads, pieces), rounded down, so 1.9 cloth
+ *  shows as 1.9 and not 1. Costs are shown rounded up (shownCost). */
+export const stepFor = (_g: Good) => STEP
 /** A stored amount in the units it's shown in (rations for food), rounded down: see shown. */
 export const shownStock = (g: Good, n: number) => shown(rationsOf(g, n), stepFor(g))
 /** An amount of one good: food in rations, bulk in loads. */

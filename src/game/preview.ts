@@ -9,7 +9,7 @@
  *  (preview.test.ts checks it against the reducer). Nothing here changes the game. */
 import { ACTIONS, BUILDINGS, FOOD, FOOD_SCALE, GATHER, gatherAmount, GOOD_LABEL, type ActionKind, type BuildingId, type TaskSize } from './data'
 import { DEPLETION_FROM, gameLeft, leftAt } from './deposits'
-import { PAVE_COST, buildCost, buildingAt, fmtGoods, landAt, cellIndex, refundOf } from './reducer'
+import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, cellIndex, refundOf } from './reducer'
 import { COBBLE_COST, HOMES } from './city'
 import { campAt, fittingText, forecast } from './camps'
 import { STRATEGIES, type Strategy } from './battle'
@@ -131,15 +131,15 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       break
     }
     case 'pave':
-      out.spends.push(fmtGoods(PAVE_COST))
+      out.spends.push(fmtCost(PAVE_COST))
       out.gets.push(world.cells[i].riverTo !== -1 && !s.villages[p.villageId]?.roads.includes(i) ? 'A stone bridge carries a paved road over the river' : 'Stone paving: caravans along it go 9x faster than cross-country, and carry more')
       break
     case 'well':
-      out.spends.push(fmtGoods(WELL_COST))
+      out.spends.push(fmtCost(WELL_COST))
       out.gets.push('A well: fresh water that never runs dry, for herds within a hex')
       break
     case 'cobble': {
-      out.spends.push(fmtGoods(COBBLE_COST))
+      out.spends.push(fmtCost(COBBLE_COST))
       out.gets.push('A hex of cobbled city: homes can stand on it, and it joins the cobbles beside it')
       if (hasTrees(land)) {
         const n = treeCount(land)
@@ -149,7 +149,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       break
     }
     case 'upgrade': {
-      out.spends.push(fmtGoods(HOMES.townhouse.cost))
+      out.spends.push(fmtCost(HOMES.townhouse.cost))
       out.gets.push('A town house in place of the cottage', `Room for ${HOMES.townhouse.cap - HOMES.cottage.cap} more villagers (${HOMES.townhouse.cap} instead of ${HOMES.cottage.cap})`)
       out.notes.push('The cottage is pulled down; its materials are not returned.')
       break
@@ -158,7 +158,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       const h = extra.home
       if (!h) break
       const def = HOMES[h.kind]
-      out.spends.push(fmtGoods(def.cost))
+      out.spends.push(fmtCost(def.cost))
       if (def.storage) {
         out.gets.push(`A ${def.name.toLowerCase()} in the city`, `Room to store ${def.storage * FOOD_SCALE} more rations`)
         out.notes.push(def.blurb)
@@ -177,7 +177,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
         const back = refundOf(v, old.building, at)
         if (Object.keys(back).length) out.gets.push(`${fmtGoods(back)} back from the ${BUILDINGS[old.building.type].name} pulled down`)
       }
-      if (Object.keys(cost).length) out.spends.push(`${fmtGoods(cost, k)}${k < 1 ? ' (half the cost)' : ''}`)
+      if (Object.keys(cost).length) out.spends.push(`${fmtCost(cost, k)}${k < 1 ? ' (half the cost)' : ''}`)
       out.gets.push(k < 1 ? `A half-built ${def.name}: another task finishes it` : `A ${def.name}`)
       out.notes.push(def.blurb)
       break
