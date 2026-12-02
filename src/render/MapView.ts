@@ -137,6 +137,16 @@ export class MapView {
     this.atlas = atlas
     this.houses = houses
     this.people = new People(atlas.meta.size, atlas.meta.tier)
+    // a villager at a door: open the nearest home's front door for a moment
+    this.people.onDoor = (vid, x, y) => {
+      let best: (typeof this.doors)[number] | null = null, bd = 18
+      for (const d of this.doors) {
+        if (d.vid !== vid) continue
+        const dist = Math.hypot(d.x - x, (d.y - y) * 1.5)
+        if (dist < bd) { bd = dist; best = d }
+      }
+      if (best && !this.stillSails) { best.s.texture = best.open; best.until = performance.now() / 1000 + 0.7 }
+    }
     this.traders = new Traders(atlas)
     this.flock = new Flock(atlas.meta.size, atlas.meta.tier)
     this.herd = new Herd(atlas.meta.size, atlas.meta.tier)
@@ -261,11 +271,14 @@ export class MapView {
   /** Windmill sails: each turns at the wind's pace (gusts roll across the land), a frame per step of its turn. */
   private spinners: { s: Sprite; frames: Texture[]; at: number; x: number; y: number; water?: boolean }[] = []
   private spunAt = 0
+  /** city homes' doors: the open-door sprite shows for a moment as a villager goes in or out (people.ts onDoor) */
+  private doors: { s: Sprite; shut: Texture; open: Texture; x: number; y: number; vid: string; until: number }[] = []
   /** smoke from chimneys, furnaces and fires */
   private smoke = new Smoke()
   private stillSails = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
   private spin() {
     const now = performance.now() / 1000
+    for (const d of this.doors) if (d.until && now > d.until) { d.s.texture = d.shut; d.until = 0 }
     const dt = Math.min(0.1, this.spunAt ? now - this.spunAt : 0)
     this.spunAt = now
     if (this.stillSails) return
@@ -437,6 +450,7 @@ export class MapView {
     /** building hexes' walking grids, by hex */
     const sites = new Map<number, Site>()
     this.spinners = []
+    this.doors = []
     this.smoke.clear()
     const idx = (c: number, r: number) => r * world.width + c
     // the Blender-rendered building or camp (`k_…` in the house sheet) where there is one, else the atlas's
@@ -846,6 +860,9 @@ export class MapView {
         const half = sp.key === 'well' ? 4 : sp.key[0] === 't' ? 10 : sp.key[0] === 'b' ? 17 : 12
         shadows.ellipse(s.x + 2, s.y + 1, half, 2.5).fill({ color: 0x28281e, alpha: 0.25 })
         layer.addChild(s)
+        // a front door that opens (the Blender sheet has an open-door copy of every front-facing home)
+        const open = sp.key.endsWith('_b') ? null : art.tex(`${sp.key}_o`)
+        if (open) this.doors.push({ s, shut: tex, open, x: s.x, y: s.y, vid: t.vid, until: 0 })
       }
       const city = new Set(t.hexes)
       for (const h of t.hexes) {

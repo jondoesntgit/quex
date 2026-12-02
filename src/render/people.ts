@@ -208,6 +208,8 @@ interface Plan {
 }
 
 export class People {
+  /** told when a villager steps out of a door or in at one (map px, at the ground): the view opens that door */
+  onDoor: ((vid: string, x: number, y: number) => void) | null = null
   private walkers: Walker[] = []
   private folk: Folk[] = []
   private towns = new Map<string, { key: string; town: Town }>()
@@ -398,6 +400,16 @@ export class People {
     if (home) home.addChild(f.g)
   }
 
+  /** A door a villager uses (town ground coords): where it is on the map. */
+  private door(v: { col: number; row: number }, g: Gp) {
+    if (!this.onDoor) return
+    const vid = (v as { id?: string }).id ?? ''
+    const i = hexAt(this.world, v as never, g)
+    if (i < 0) return
+    const o = hexToPixel(v.col, v.row, this.W)
+    this.onDoor(vid, o.x + g[0], o.y + g[1] * SQ - this.world.cells[i].tier * this.TP)
+  }
+
   /** Walk the folk on: pause at a door, then off along the lanes to another. */
   private stepFolk(f: Folk, dt: number) {
     const v = this.state?.villages[f.vid]
@@ -407,7 +419,7 @@ export class People {
       if (f.wait <= 0) {
         const to = Math.floor(f.rng() * f.town.stops.length)
         const way = to === f.at ? null : f.town.route(f.at, to)
-        if (way) { f.path = way; f.seg = 0; f.t = 0; f.at = to } else f.wait = 1 + f.rng() * 3
+        if (way) { this.door(v, f.town.stops[f.at]); f.path = way; f.seg = 0; f.t = 0; f.at = to } else f.wait = 1 + f.rng() * 3
       }
     } else {
       let move = dt * 14
@@ -415,7 +427,7 @@ export class People {
         const [a, b] = [f.path[f.seg], f.path[f.seg + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1])
         if (f.t + move < L) { f.t += move; move = 0 } else { move -= L - f.t; f.seg++; f.t = 0 }
       }
-      if (f.seg >= f.path.length - 1) f.wait = 2 + f.rng() * 6
+      if (f.seg >= f.path.length - 1) { f.wait = 2 + f.rng() * 6; this.door(v, f.path[f.path.length - 1]) }
     }
     const a = f.path[f.seg], b = f.path[Math.min(f.seg + 1, f.path.length - 1)]
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
