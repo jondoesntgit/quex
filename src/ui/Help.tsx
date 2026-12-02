@@ -155,7 +155,7 @@ export function Help({ onClose }: { onClose: () => void }) {
             <b>What's in the ground:</b> rocks scattered on a hex show its deposit: rusty boulders for iron, grey rock patched with
             green malachite for copper (in the hills and mountains, and now and then in dry basins and lowland), pale slabs for
             building stone, dark crystal-studded rock for rare tin, red clay banks along rivers and white salt crusts. Fewer
-            rocks means the surface is nearly worked out; one stays while there's more below. Small grey pebbles are loose stone. In the mountains, ore streaks the rock itself: green and blue with a rusty halo for copper, rust for iron. Tap a hex to see
+            rocks means the surface is nearly worked out; one stays while there's more below. Small grey pebbles are loose stone: only hills and rock have any (open plains, beaches and marshes hold none). Each loose stone on a crop's hex costs it a tenth of its yield, down to half, until it's picked off, and only there can a quarry cut the rock below. In the mountains, ore streaks the rock itself: green and blue with a rusty halo for copper, rust for iron. Tap a hex to see
             what you could build there, or press ⛏ by the zoom buttons to dim everything except deposits.
           </p>
           <p>

@@ -379,7 +379,7 @@ export type ActionKind = 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' 
 export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: string }> = {
   scout: { size: 'small', name: 'Scout', blurb: 'Reveal the land around a hex.' },
   gather: { size: 'small', name: 'Gather', blurb: "Collect a hex's resource by hand." },
-  pick: { size: 'small', name: 'Clear stone', blurb: 'Pick the loose stone off this land for building. Cleared fields grow more.' },
+  pick: { size: 'small', name: 'Clear stone', blurb: 'Pick the loose stone off hills and rocky ground for building (plains hold none). Each stone left on a field, garden or orchard costs it a tenth of its crop, down to half.' },
   chop: { size: 'small', name: 'Gather wood', blurb: 'Cut timber from the forest. The trees stay: it is as thick as before, so wood never runs out.' },
   peat: { size: 'small', name: 'Cut peat', blurb: 'Cut and stack peat from the bog. It burns through the winter like wood, and the bog never runs out.' },
   rice: { size: 'small', name: 'Gather wild rice', blurb: 'Wade the marsh with a basket and a flail. Wild rice ripens every season and the marsh reseeds itself, so it never runs out.' },

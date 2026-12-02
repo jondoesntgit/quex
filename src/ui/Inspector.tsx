@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
 import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
-import { hasTrees, isDeposit, treeCount } from '../world/land'
+import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
 import type { Home, Player } from '../game/types'
@@ -290,7 +290,8 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       {!here && !village && land.resource && DEPOSIT_NOTE[land.resource] && isDeposit(land.resource, land.feature) && (
         <p className="deposit" style={{ margin: '4px 0' }}>⛏ {DEPOSIT_NOTE[land.resource]}</p>
       )}
-      {!village && <Reserves left={left} wild={wild} game={wildNow(game, p, i)} building={here?.building.type} />}
+      {!village && <Reserves left={left} wild={wild} game={wildNow(game, p, i)} building={here?.building.type}
+        reach={left && DIGGER[left.ore] ? digReach(left.ore, buildSiteError(world, state, v, BUILDINGS[left.ore === 'stone' ? 'quarry' : 'mine'], col, row), MOUNTAIN_TERRAIN.includes(land.terrain)) : ''} />}
       {known && clayLeft(world, state, i) !== null && (
         <p className="muted" style={{ margin: '4px 0' }}>
           {mountainSpring(world, i) ? '💧 A small spring trickles down the rock here, with white kaolin clay along it' : clayRenews(world, i) ? '🏺 Clay along the water here' : '🏺 Clay under the soil here (a dug pit seeps back one load each winter)'}: {Math.floor(clayLeft(world, state, i)!) || 'dug out'}{clayLeft(world, state, i)! >= 1 ? ' left' : ''}{clayRenews(world, i) ? ', and more every winter' : ''}.
@@ -477,8 +478,18 @@ const ORE_NAME: Record<string, string> = { copper: 'malachite', iron: 'limonite'
 const DIGGER: Record<string, string> = { copper: 'a mine', iron: 'a mine', silver: 'a mine', coal: 'a mine', stone: 'a quarry', tin: '' }
 
 /** How much the land here still holds, roughly. */
-function Reserves({ left, wild, game: animals, building }: {
+/** How the deep part of a hex's deposit can be reached, for the hex card: '' if a quarry or mine could go right here. */
+function digReach(ore: string, siteError: string | null, mountain: boolean): string {
+  if (!siteError) return ''
+  if (ore === 'stone') return mountain ? 'a quarry at the foot of the rock, next to it, cuts into it'
+    : /next to/.test(siteError) ? 'only a quarry can reach it, and quarries stand by rock or hills: there are none next to this hex' : `only a quarry can reach it, but not here: ${siteError.toLowerCase()}`
+  return mountain ? 'a mine at the foot of the mountain, on a hex next to it, digs into it' : `a mine could reach it, but not here: ${siteError.toLowerCase()}`
+}
+
+function Reserves({ left, wild, game: animals, building, reach = '' }: {
   left: ReturnType<typeof leftAt>; wild: number; game: number; building?: string
+  /** why the deep part can't be dug from this hex ('' if a quarry or mine could go here) */
+  reach?: string
 }) {
   const lines: string[] = []
   if (left && (left.ore !== 'stone' || left.surface + left.deep > 0)) {
@@ -486,7 +497,7 @@ function Reserves({ left, wild, game: animals, building }: {
     const loose = left.ore === 'stone' ? 'loose stone' : `${name} at the surface`
     if (left.surface >= 1) lines.push(`${about(left.surface)} ${loose}`)
     else if (left.start > 0) lines.push(left.ore === 'stone' ? 'picked clean of stone' : `${name}: worked out at the surface`)
-    if (left.deep >= 1 && DIGGER[left.ore]) lines.push(`${about(left.deep)} more below${building && ['quarry', 'mine'].includes(building) ? '' : ` (needs ${DIGGER[left.ore]})`}`)
+    if (left.deep >= 1 && DIGGER[left.ore]) lines.push(`${about(left.deep)} more below${building && ['quarry', 'mine'].includes(building) ? '' : reach ? ` (${reach})` : ` (needs ${DIGGER[left.ore]}: Build it here)`}`)
     else if (left.deep < 1 && left.surface < 1 && left.ore !== 'stone') lines.push('nothing left')
   }
   if (wild > 0) lines.push(animals >= wild ? `game: ${wild} animals` : `game: ${Math.floor(animals)} of ${wild}, about ${GAME_REGROW} back a day`)

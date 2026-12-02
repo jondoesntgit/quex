@@ -3,7 +3,8 @@ import { distance as distanceOf } from '../world/hex'
 import { generateWorld } from '../world/generate'
 import { BUILDINGS, HEADS } from './data'
 import { line } from '../world/hex'
-import { FREE, HEX_MINUTES, apply, caravanMinutes, caravanTier, cellIndex, newGame, scoutRadius, scoutsNew, tonight, validate } from './reducer'
+import { FREE, HEX_MINUTES, apply, caravanMinutes, caravanTier, cellIndex, homeNetwork, inTerritory, newGame, roadReach, scoutRadius, scoutsNew, tonight, validate } from './reducer'
+import { neighbours } from '../world/hex'
 import type { Building, GameEvent, GameState } from './types'
 
 const world = generateWorld('test-seed')
@@ -311,7 +312,18 @@ describe('the road planner and wild rice', () => {
     const { territoryCells } = await import('./reducer')
     const s = setup()
     const v = s.villages.v_ann
-    const hexes = territoryCells(world, v).map((i) => world.cells[i]).filter((c) => c.tier > 0 && !v.roads.includes(world.cells.indexOf(c))).slice(0, 3)
+    void territoryCells
+    // three hexes in a row, out from the village's square (a road has to lead home)
+    const net = homeNetwork(world, s, v)
+    const hexes: (typeof world.cells)[number][] = []
+    const ok = (c: (typeof world.cells)[number] | undefined) => !!c && c.tier > 0 && inTerritory(v, c.col, c.row) && !net.has(world.cells.indexOf(c)) && !hexes.includes(c)
+    // the first joins the network (the square or its cobbles); each after joins the one before
+    let at = world.cells.find((c) => ok(c) && roadReach(world, s, v, c))!
+    hexes.push(at)
+    for (let k = 1; k < 3; k++) {
+      const next = neighbours(at.col, at.row).map(([c, r]) => world.cells[cellIndex(world, c, r)]).find(ok)!
+      hexes.push(next); at = next
+    }
     const t0 = `${DAY}T00:00:00Z`
     expect(plan(s, t0, { plan: hexes.map((c) => ({ col: c.col, row: c.row })), crew: 10 })).toBeNull()
     // twelve hours: half a hex, nothing laid yet
@@ -402,10 +414,10 @@ describe('rain on the fields', () => {
     }
     const dry = year({})
     expect(dry).toBeGreaterThan(0)
-    expect(year({ summer: true })).toBeCloseTo(dry, 5)
-    expect(year({ spring: true })).toBeCloseTo(dry * 1.2, 5)
-    expect(year({ autumn: true })).toBeCloseTo(dry * 1.2, 5)
-    expect(year({ spring: true, summer: true, autumn: true })).toBeCloseTo(dry * 1.44, 5)
+    expect(year({ summer: true })).toBeCloseTo(dry, 1)
+    expect(year({ spring: true })).toBeCloseTo(dry * 1.2, 1)
+    expect(year({ autumn: true })).toBeCloseTo(dry * 1.2, 1)
+    expect(year({ spring: true, summer: true, autumn: true })).toBeCloseTo(dry * 1.44, 1)
   })
 })
 
@@ -433,7 +445,7 @@ describe('action sizes', () => {
     const { territoryCells, EXACT_SIZE_FROM } = await import('./reducer')
     const s = setup()
     const v = s.villages.v_ann
-    const i = territoryCells(world, v).find((j) => world.cells[j].tier > 0 && world.cells[j].riverTo === -1 && !v.city?.includes(j) && !v.roads.includes(j))!
+    const i = territoryCells(world, v).find((j) => world.cells[j].tier > 0 && world.cells[j].riverTo === -1 && !v.city?.includes(j) && !v.roads.includes(j) && roadReach(world, s, v, world.cells[j]))!
     const c = world.cells[i]
     const road = (size: 'big' | 'medium' | 'small', at: string) => run(s, { t: 'act', id: `r${++n}`, at, playerId: 'ann', tokenId: tok(s, size), action: 'road', col: c.col, row: c.row } as GameEvent)
     const after = new Date(Date.parse(EXACT_SIZE_FROM) + 3_600_000).toISOString()

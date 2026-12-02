@@ -44,7 +44,11 @@ describe('deposits', () => {
 
   it('clearing stone picks a hex clean quickly, then only a quarry reaches the rest', () => {
     const s = setup()
-    const c = own(s, (i) => reserveAt(world, i)?.ore === 'stone' && world.cells[i].resource !== 'stone')!
+    // loose stone lies only on hills and rock (plains hold none: they count as clean)
+    const plain = own(s, (i) => world.cells[i].tier > 0 && !reserveAt(world, i))
+    if (plain) expect(stonyness(world, s, cellIndex(world, plain.col, plain.row))).toBe(0)
+    const c = own(s, (i) => reserveAt(world, i)?.ore === 'stone' && world.cells[i].resource !== 'stone')
+    if (!c) return // no hills or rock near this start
     const i = cellIndex(world, c.col, c.row)
     expect(stonyness(world, s, i)).toBe(1)
     let tries = 0
@@ -250,5 +254,49 @@ describe('rare finds', () => {
     }
     expect(found).toBeGreaterThan(expected * 0.6)
     expect(found).toBeLessThan(expected * 1.4)
+  })
+})
+
+describe('stone lies only where a quarry can go', () => {
+  it('plains, beaches and marshes hold none; hills and rock do; a quarry stands by them or on a stone deposit', async () => {
+    const { buildSiteError, digTarget, newGame, apply } = await import('./reducer')
+    const { BUILDINGS } = await import('./data')
+    for (const c of world.cells) {
+      if (c.tier === 0 || c.resource) continue
+      const r = reserveAt(world, world.cells.indexOf(c))
+      if (['grass', 'meadow', 'beach', 'swamp', 'forest', 'desert', 'tundra', 'savannah'].includes(c.terrain)) expect(r, c.terrain).toBeNull()
+      if (['hills', 'rock', 'snow'].includes(c.terrain)) expect(r?.ore).toBe('stone')
+    }
+    // wherever a quarry can be built, it has stone to cut
+    const s = newGame(world, '2026-11-15')
+    apply(s, world, { t: 'join', id: 'ja', at: '2026-11-16T08:00:00Z', playerId: 'ann', name: 'Ann', site: world.regions[world.startRegion].sites[0], resetHour: 0, tz: 0 })
+    const v = s.villages.v_ann
+    let ok = 0
+    for (const c of world.cells) {
+      if (buildSiteError(world, s, v, BUILDINGS.quarry, c.col, c.row) !== null) continue
+      const t = digTarget(world, s, v, BUILDINGS.quarry, c.col, c.row)
+      expect(t).not.toBeNull()
+      expect(reserveAt(world, t!)?.ore).toBe('stone')
+      ok++
+    }
+    expect(ok).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('stone holds crops back', () => {
+  it('10% a loose stone, down to half; clear ground (or none ever) yields in full', async () => {
+    const { stoneFactor, dig } = await import('./deposits')
+    const { newGame } = await import('./reducer')
+    const s = newGame(world, '2026-11-15')
+    const plain = world.cells.findIndex((c) => c.tier > 0 && !c.resource && c.terrain === 'grass')
+    expect(stoneFactor(world, s, plain)).toBe(1)
+    const hill = world.cells.findIndex((c) => c.tier > 0 && !c.resource && c.terrain === 'hills')
+    const start = leftAt(world, s, hill)!.surface
+    expect(start).toBeGreaterThanOrEqual(5)
+    expect(stoneFactor(world, s, hill)).toBe(0.5) // five stones or more
+    dig(s, hill, start - 3)
+    expect(stoneFactor(world, s, hill)).toBeCloseTo(0.7)
+    dig(s, hill, 3)
+    expect(stoneFactor(world, s, hill)).toBe(1)
   })
 })

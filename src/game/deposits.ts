@@ -2,7 +2,7 @@
  *
  *  Stone lies everywhere: every hex of land has a little loose stone, quickly
  *  picked clean by hand ('pick'), and bedrock below that only a quarry
- *  reaches. Picking a field's stone off also makes it grow more (stonyness).
+ *  reaches. Loose stone on a field holds its crops back (stonePenalty): picking it off brings them back to full.
  *
  *  Ore and stone run out. Each deposit has a little near the surface, which
  *  can be gathered by hand, and a lot more underground, which only a mine (or
@@ -55,23 +55,32 @@ export function reserveAt(world: World, i: number): Reserve | null {
     const x = RANGES[r]
     return { ore: r, good: ORE_GOOD[r], surface: pick(x.surface), deep: pick(x.deep) }
   }
-  // no deposit, but stone all the same: a few loose stones to pick, and rock
-  // to quarry below (mountains hold far more than hills, hills than the plain)
+  // no deposit, but stone all the same where the ground is rock: loose stones to pick, and rock to quarry below
+  // (mountains hold far more than hills). Plains, beaches and marshes hold none: stone is only where a quarry can go
   if (MOUNTAIN_TERRAIN.includes(c.terrain)) return { ore: 'stone', good: 'stone', surface: pick([10, 16]), deep: pick([200, 300]) }
   if (c.terrain === 'hills') return { ore: 'stone', good: 'stone', surface: pick([6, 10]), deep: pick([80, 120]) }
-  if (c.terrain === 'beach' || c.terrain === 'swamp') return { ore: 'stone', good: 'stone', surface: pick([1, 3]), deep: pick([20, 40]) }
-  return { ore: 'stone', good: 'stone', surface: pick([3, 6]), deep: pick([40, 60]) }
+  return null
 }
 
-/** How much of a hex's loose stone is still lying there (1 = untouched, 0 = picked clean). */
+/** How much of a hex's loose stone is still lying there (1 = untouched, 0 = picked clean; ground with no stone in it
+ *  counts as clean, so its crops get the bonus too). */
 export function stonyness(world: World, s: GameState, i: number): number {
   const r = leftAt(world, s, i)
   if (!r || r.ore !== 'stone' || r.start <= 0) return 0
   return r.surface / r.start
 }
 
-/** Crops grow this much more on ground picked clean of stone. */
-export const CLEARED_FIELD_BONUS = 0.2
+/** Each loose stone left on a crop's hex takes this much off its yield... */
+export const STONE_PENALTY = 0.1
+/** ...down to no less than this share of it. */
+export const STONY_FLOOR = 0.5
+/** What a crop yields on hex i for the loose stone still lying on it: 1 on clear ground (or none ever), 0.9 with one
+ *  stone, down to 0.5 with five or more. */
+export function stoneFactor(world: World, s: GameState, i: number): number {
+  const r = leftAt(world, s, i)
+  const stones = r && r.ore === 'stone' ? Math.max(0, r.surface) : 0
+  return Math.max(STONY_FLOOR, 1 - STONE_PENALTY * stones)
+}
 
 /** What's left: by hand (surface) and in all (with a mine or quarry). */
 export function leftAt(world: World, s: GameState, i: number) {

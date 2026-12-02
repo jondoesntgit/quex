@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
 import { line, spiral } from '../world/hex'
-import { apply, caravanCarry, cellIndex, clayAt, clayLeft, clayRenews, mountainSpring, newGame, produce, route, validate } from './reducer'
+import { apply, caravanCarry, cellIndex, homeNetwork, roadReach, clayAt, clayLeft, clayRenews, mountainSpring, newGame, produce, route, validate } from './reducer'
 import { hasWater, waterAt } from './water'
 import { HEADS } from './data'
 import { lacks, merchants } from './market'
@@ -79,7 +79,7 @@ function landBeside(s: GameState) {
   for (const o of spiral(ann, 3)) {
     const i = cellIndex(world, o.col, o.row)
     const c = world.cells[i]
-    if (c && c.tier > 0 && c.riverTo === -1 && !ann.city?.includes(i) && !(o.col === ann.col && o.row === ann.row)) return c
+    if (c && c.tier > 0 && c.riverTo === -1 && !homeNetwork(world, s, ann).has(i) && roadReach(world, s, ann, c)) return c
   }
   throw new Error('no dry land beside Ann')
 }
@@ -255,12 +255,40 @@ describe('roads beyond your land', () => {
     const [nc, nr] = neighbours(far.col, far.row).find(([c, r]) => distance({ col: c, row: r }, ann) === reach && world.cells[cellIndex(world, c, r)]?.tier > 0)!
     s.revealed = [...new Set([...s.revealed, cellIndex(world, far.col, far.row), cellIndex(world, nc, nr)])]
     expect(inTerritory(ann, far.col, far.row)).toBe(false)
-    // nothing of yours beside it yet
-    expect(act(s, 'road', far.col, far.row, {}, 'small')).toMatch(/join your land or one of your roads/)
-    // a road on the hex next to it (still within reach of your land), then on out
-    ann.roads.push(cellIndex(world, nc, nr))
+    // nothing beside it leads home yet
+    expect(act(s, 'road', far.col, far.row, {}, 'small')).toMatch(/leads back to your square/)
+    // roads from the square out to the hex next to it, then on out
+    for (const o of line(ann, { col: nc, row: nr })) { const j = cellIndex(world, o.col, o.row); if (!(o.col === ann.col && o.row === ann.row) && !ann.roads.includes(j)) ann.roads.push(j) }
     const size = world.cells[cellIndex(world, far.col, far.row)].riverTo !== -1 ? 'medium' : 'small'
     expect(act(s, 'road', far.col, far.row, {}, size)).toBeNull()
     expect(ann.roads).toContain(cellIndex(world, far.col, far.row))
+  })
+})
+
+describe('roads lead home', () => {
+  it("a road, a paved road or a road plan has to join the network that leads to your square, anyone's roads and cities included", async () => {
+    const { homeNetwork } = await import('./reducer')
+    const s = setup()
+    const ann = s.villages.v_ann, bob = s.villages.v_bob
+    ann.goods = { stone: 20 }
+    // Bob's road runs from his square toward Ann's, and stops a hex short of her cobbles
+    const path = line(bob, ann).slice(1, -1).map((o) => cellIndex(world, o.col, o.row)).filter((j) => !ann.city?.includes(j) && !bob.city?.includes(j))
+    const gap = path[path.length - 1]
+    bob.roads.push(...path.filter((j) => j !== gap))
+    s.revealed = [...new Set([...s.revealed, ...path])]
+    const far = path[0]
+    // not joined to Ann's square yet: she can't pave Bob's road, nor plan past it
+    expect(homeNetwork(world, s, ann).has(far)).toBe(false)
+    expect(act(s, 'pave', world.cells[far].col, world.cells[far].row)).toMatch(/leads back to your square/)
+    // fill the gap from her side: now Bob's road (and his city) lead home for her too
+    ann.roads.push(gap)
+    expect(homeNetwork(world, s, ann).has(far)).toBe(true)
+    expect(act(s, 'pave', world.cells[far].col, world.cells[far].row)).toBeNull()
+    expect(ann.paved).toContain(far)
+    expect(act(s, 'pave', world.cells[far].col, world.cells[far].row)).toMatch(/Already paved/)
+    // a plan has to join the network too: a hex out on its own is refused
+    const lonely = world.cells.findIndex((c, j) => c.tier > 0 && s.revealed.includes(j) && !homeNetwork(world, s, ann).has(j) && line(c, ann).length > 6)
+    const plan = (h: number) => validate(s, world, { t: 'roadplan', id: `rp${++n}`, at: AT, playerId: 'ann', plan: [{ col: world.cells[h].col, row: world.cells[h].row }] } as GameEvent)
+    if (lonely >= 0) expect(plan(lonely)).toMatch(/leads back to your square|Already a road/)
   })
 })

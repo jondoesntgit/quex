@@ -87,7 +87,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       const n = round2(Math.min(3 * k, left?.surface ?? 0))
       out.gets.push(`+${n} stone`)
       const rest = round2((left?.surface ?? 0) - n)
-      out.notes.push(rest < 1 ? 'The ground is picked clean: fields here grow better.' : `About ${Math.round(rest)} more loose stone afterwards.`)
+      out.notes.push(rest < 1 ? 'The ground is picked clean: crops here grow at full strength.' : `About ${Math.round(rest)} more loose stone afterwards.`)
       break
     }
     case 'rice': {

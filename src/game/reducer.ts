@@ -24,7 +24,7 @@ export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
 import { GEAR, OLD_GEAR, PER_PALISADE, RATION, WAIT_DAYS, eat, foodValue, garrison, gearWith, nightsOf, stationed, troopsAt, type Detachment } from './garrison'
 import { CAMP_GROWTH, MAX_INTEL, MAX_PRESSURE, QUIET_DAYS, RAID_PRESSURE, RAID_RANGE, campAt, campsOf, defend, fight, tallyText, type Camp, type Fitting, type Group } from './camps'
 import { STRATEGIES, type Fate } from './battle'
-import { type Odds, CLEARED_FIELD_BONUS, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig, stonyness } from './deposits'
+import { type Odds, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
 import type { Arrival, Building, Caravan, DayRecord, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
 export type { Factor, Source } from './types'
 
@@ -370,7 +370,9 @@ export function digTarget(world: World, s: GameState, v: Village, def: BuildingD
     // a deposit on open ground or hills is mined where it lies; only a mountain's is reached from next door
     return next.find((j) => fits(j) && MOUNTAIN_TERRAIN.includes(landAt(world, s, j).terrain)) ?? null
   }
-  return next.find((j) => MOUNTAIN_TERRAIN.includes(landAt(world, s, j).terrain)) ?? i
+  // a quarry: the rock next door, else hills next door, else the stone under it (hills, or a stone deposit)
+  return next.find((j) => MOUNTAIN_TERRAIN.includes(landAt(world, s, j).terrain)) ?? next.find((j) => landAt(world, s, j).terrain === 'hills')
+    ?? (reserveAt(world, i) ? i : null)
 }
 /** The hex a mine's deposit is on. */
 export const digHex = (world: World, b: Building) => b.dig ?? cellIndex(world, b.col, b.row)
@@ -407,7 +409,10 @@ export function buildSiteError(world: World, s: GameState, v: Village, def: Buil
     const w = def.id === 'irrigation' ? hasWater(world, s, i) : null
     if (def.id === 'irrigation' && (!w || w.kind === 'well' || w.dry)) return 'Irrigation needs running water within a hex: a river, a spring or a pond'
   }
-  if (def.nearTerrain && !spiral({ col, row }, 1).some((o) => {
+  // a quarry stands by rock or hills, or on a stone deposit of its own
+  const stoneHere = def.id === 'quarry' && land.resource === 'stone'
+  if (def.mine && !def.resource && digTarget(world, s, v, def, col, row) === null) return `${def.name} needs stone to cut: rock or hills next to it, or a stone deposit`
+  if (def.nearTerrain && !stoneHere && !spiral({ col, row }, 1).some((o) => {
     if (o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) return false
     const j = cellIndex(world, o.col, o.row)
     // a river will do as well as the sea, for a fishery
@@ -568,6 +573,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (ev.plan) {
         if (ev.plan.length > 80) return 'Plan at most 80 hexes at a time'
         const seen = new Set<number>()
+        const net = homeNetwork(world, s, v)
         for (const h of ev.plan) {
           if (!Number.isInteger(h.col) || !Number.isInteger(h.row) || h.col < 0 || h.row < 0 || h.col >= world.width || h.row >= world.height) return 'That is not a hex'
           const j = cellIndex(world, h.col, h.row)
@@ -575,7 +581,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
           seen.add(j)
           if (world.cells[j].tier === 0) return 'Roads need land'
           // the plan runs out from your land or your roads, one hex after another
-          if (!roadReach(world, v, h, seen)) return 'A road must join your land or one of your roads'
+          if (!roadReach(world, s, v, h, seen, net)) return 'A road must join a road that leads back to your square (anyone\'s roads and cities count)'
           if (!s.revealed.includes(j) && !inTerritory(v, h.col, h.row)) return 'Scout there first'
           if (Object.values(s.villages).some((x) => x.roads.includes(j))) return 'Already a road'
         }
@@ -714,9 +720,9 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       return null
     case 'road':
       if (cell.tier === 0) return 'Roads need land'
-      if (!roadReach(world, v, ev)) return 'A road must join your land or one of your roads'
+      if (Object.values(s.villages).some((x) => x.roads.includes(i))) return 'Already a road'
+      if (!roadReach(world, s, v, ev)) return 'A road must join a road that leads back to your square (anyone\'s roads and cities count)'
       if (!revealed && !inTerritory(v, ev.col, ev.row)) return 'Scout there first'
-      if (v.roads.includes(i)) return 'Already a road'
       return null
     case 'cobble': return cobbleError(world, s, v, i)
     case 'home': {
@@ -742,8 +748,9 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
     case 'pave':
       // a stone road on one of your roads, or straight onto open land (it is a road too)
       if (cell.tier === 0) return 'Roads need land'
-      if (v.paved?.includes(i) || v.city?.includes(i)) return 'Already paved'
-      if (!v.roads.includes(i) && !roadReach(world, v, ev)) return 'A road must join your land or one of your roads'
+      if (Object.values(s.villages).some((x) => x.paved?.includes(i) || x.city?.includes(i))) return 'Already paved'
+      // any road on the network that leads home can be paved, whoever laid it; a new paved road must join that network
+      if (!homeNetwork(world, s, v).has(i) && !roadReach(world, s, v, ev)) return 'A road must join a road that leads back to your square (anyone\'s roads and cities count)'
       if (!revealed && !inTerritory(v, ev.col, ev.row)) return 'Scout there first'
       if (!hasGoods(v, PAVE_COST)) return `Paving takes ${fmtCost(PAVE_COST)}`
       return null
@@ -1558,7 +1565,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       addGoods(v, { stone: n })
       const rest = leftAt(world, s, i)!.surface
       const field = buildingAt(s, ev.col, ev.row)?.building
-      log(s, ev.at, p.id, `${P(p)} cleared ${n} stone.${rest < 1 ? ' The ground is picked clean' + (field && BUILDINGS[field.type].crop ? ': the crops will grow better.' : '.') : ''}`, 'good')
+      log(s, ev.at, p.id, `${P(p)} cleared ${n} stone.${rest < 1 ? ' The ground is picked clean' + (field && BUILDINGS[field.type].crop ? ': nothing holds the crops back now.' : '.') : ''}`, 'good')
       break
     }
     case 'rice': {
@@ -1637,8 +1644,8 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     }
     case 'pave':
       addGoods(v, PAVE_COST, -1)
-      const fresh = !v.roads.includes(i)
-      if (fresh) v.roads.push(i)
+      const fresh = !Object.values(s.villages).some((x) => x.roads.includes(i))
+      if (!v.roads.includes(i)) v.roads.push(i)
       ;(v.paved ??= []).push(i)
       // the road team has nothing left to dig here
       if (v.roadPlan?.includes(i)) v.roadPlan = v.roadPlan.filter((j) => j !== i)
@@ -2006,13 +2013,39 @@ export function welcomeOpen(s: GameState, from: Village, to: Village, at: string
   return Date.parse(at) - Date.parse(f) <= WELCOME_DAYS * 86_400_000
 }
 
-/** Can a road go here: in or next to your land, or next to one of your roads (or `more`: hexes planned before it)?
- *  Roads can run out across open country, a hex at a time. */
-export function roadReach(world: World, v: Village, at: { col: number; row: number }, more?: Set<number>): boolean {
-  if (territory(v).some((t) => distance(t, at) <= t.radius + 1)) return true
-  const own = new Set([...v.roads, ...(v.paved ?? []), ...(v.city ?? []), ...(more ?? [])])
-  own.delete(cellIndex(world, at.col, at.row))
-  return neighbours(at.col, at.row).some(([c, r]) => c >= 0 && r >= 0 && c < world.width && r < world.height && own.has(cellIndex(world, c, r)))
+/** The road network that leads home to v's square: every hex of anyone's road, paved road, city cobbles, village square
+ *  or outpost that can be walked to from v's square along them, through other villages' roads and cities too. */
+export function homeNetwork(world: World, s: GameState, v: Village): Set<number> {
+  const net = new Set<number>()
+  for (const x of Object.values(s.villages)) {
+    for (const r of [...x.roads, ...(x.paved ?? []), ...(x.city ?? [])]) net.add(r)
+    net.add(cellIndex(world, x.col, x.row))
+    for (const o of x.outposts) net.add(cellIndex(world, o.col, o.row))
+  }
+  const home = cellIndex(world, v.col, v.row)
+  const out = new Set([home])
+  const todo = [home]
+  while (todo.length) {
+    const i = todo.pop()!, c = world.cells[i]
+    for (const [nc, nr] of neighbours(c.col, c.row)) {
+      if (nc < 0 || nr < 0 || nc >= world.width || nr >= world.height) continue
+      const j = cellIndex(world, nc, nr)
+      if (net.has(j) && !out.has(j)) { out.add(j); todo.push(j) }
+    }
+  }
+  return out
+}
+
+/** Can a road go here: next to the road network that leads home to your square (anyone's roads and cities count),
+ *  or to `more` (hexes planned before it, each joined in turn)? Roads run out from home a hex at a time; a road that
+ *  joins nothing of yours can't be planned. */
+export function roadReach(world: World, s: GameState, v: Village, at: { col: number; row: number }, more?: Set<number>, net = homeNetwork(world, s, v)): boolean {
+  const i = cellIndex(world, at.col, at.row)
+  return neighbours(at.col, at.row).some(([c, r]) => {
+    if (c < 0 || r < 0 || c >= world.width || r >= world.height) return false
+    const j = cellIndex(world, c, r)
+    return j !== i && (net.has(j) || !!more?.has(j))
+  })
 }
 
 function roadSets(world: World, s: GameState) {
@@ -2647,7 +2680,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   if (def.crop && !def.harvest) { mul(`Season: ${weekSeason(date)}`, CROP_SEASON[weekSeason(date)]); if (opts.rain) mul('Rain habit', 1.2) }
   if (def.crop && !def.harvest) k *= CROP_SEASON[weekSeason(date)] * (opts.rain ? 1.2 : 1)
   // ground picked clean of stone grows more
-  if (def.crop && at >= DEPLETION_FROM) { const c = 1 + CLEARED_FIELD_BONUS * (1 - stonyness(world, s, i)); mul('Stone picked off the field', c); k *= c }
+  // loose stone on the ground holds crops back: 10% a stone, down to half (clear ground: full)
+  if (def.crop && at >= DEPLETION_FROM) { const c = stoneFactor(world, s, i); if (c < 1) mul('Loose stone on the ground', c); k *= c }
   if (k <= 0) return made
   // a mill by running water has a wheel to turn its saw: the same crew saws three times the timber
   // in a shift (each log still makes the same planks)
