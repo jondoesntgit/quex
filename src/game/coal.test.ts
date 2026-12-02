@@ -21,7 +21,7 @@ const run = (s: GameState, ev: GameEvent) => { const err = validate(s, world, ev
 const night = (s: GameState) => produce(s, world, s.villages.v_ann, s.players.ann, { habitsDone: [] } as never, DAY, 1, AT)
 
 describe('coal seams', () => {
-  it('a fifth or so of the stone deposits nobody uses turn to coal, once; the world shows them', () => {
+  it('a tenth or so of the stone deposits nobody uses turn to coal, once; the world shows them', () => {
     const fresh = generateWorld('test-seed')
     const stone = fresh.cells.flatMap((c, i) => (c.resource === 'stone' && c.tier > 0 ? [i] : []))
     const s = setup()

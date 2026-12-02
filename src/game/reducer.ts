@@ -2106,8 +2106,8 @@ export function upgradeState(s: GameState, world: World, at: string) {
 }
 
 /** The share of stone deposits that turn out to be coal seams. */
-export const COAL_SHARE = 0.2
-/** Coal came into the game (2026-12-02): a fifth of the stone deposits, those nobody has built on or is digging,
+export const COAL_SHARE = 0.1
+/** Coal came into the game (2026-12-02): a tenth of the stone deposits, those nobody has built on or is digging,
  *  are coal seams instead. Chosen once from the world's seed and kept in the state (s.coal); levelWorld lays them
  *  on the world each time it loads. */
 function seamCoal(s: GameState, world: World) {

@@ -48,7 +48,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `giveWells` | `wellsGiven` | a well for every pen, dairy and stable without water |
 | `giveStaff` | `staffGiven` | people (and a House) for villages short of workers |
 | `warnOfOrcs` | `orcWarning` | the orc warning note (Arrivals kind `orcs`) to every village, and each one's nearest orc camp revealed |
-| `seamCoal` | `coal` (the list itself) | coal came in (2026-12-02): a fifth of the stone deposits nobody had built on or was digging become coal seams, chosen once and kept in `GameState.coal`; `levelWorld` lays them on the world every load. Runs in `upgradeState` |
+| `seamCoal` | `coal` (the list itself) | coal came in (2026-12-02): a tenth of the stone deposits nobody had built on or was digging become coal seams, chosen once and kept in `GameState.coal`; `levelWorld` lays them on the world every load. Runs in `upgradeState` |
 | `mergeMines` | `minesMerged` | the copper, iron and silver mines became one `mine` (2026-12-01): every standing one is renamed. Old events that build `copper_mine` / `iron_mine` / `silver_mine` are read as `mine` (`OLD_MINES`, `currentNames` in reducer.ts) |
 | `stockTools` | `toolsStocked` | tools stopped being `Village.tools` flags and became goods (2026-12-01): each village that had tools is given the goods for its crews, the flags are cleared. Old `equip` events are refused |
 | `removeScoutCamps` | `scoutsGone` | the Scout camp was taken out of the game (2026-12-01): every one standing is pulled down, its timber refunded and a medium token given back (slot 99). `scout_camp` is no longer a `BuildingId`, so the conversion reads it as a string |
