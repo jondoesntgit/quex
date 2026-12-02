@@ -1725,7 +1725,11 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const cannon = Math.min(Math.floor(g.cannon ?? 0), Math.floor((v.goods.cannonballs ?? 0) / 2), Math.floor(powder / 2))
       powder -= cannon * 2
       const muskets = Math.min(Math.floor(g.musket ?? 0), Math.floor(powder), Math.floor(g.shot ?? 0))
-      const walls = wallsAfter(v.goods, cannon)
+      // the party builds its rams and towers before the walls (local timber if there's wood near), adding to any it brought
+      const built = siegeEngines(world, s, v, i)
+      addGoods(v, built.cost, -1)
+      const engines = { ram: Math.floor(v.goods.ram ?? 0) + built.ram, siege_tower: Math.floor(v.goods.siege_tower ?? 0) + built.siege_tower }
+      const walls = wallsAfter(engines, cannon)
       const food = Math.min(6, (v.goods.bread ?? 0) / foodUnit('bread') + (v.goods.cheese ?? 0) / foodUnit('cheese') + (v.goods.smoked_fish ?? 0))
       const pw = (4 + (people(v) + troopsAt(s, v)) * 0.5 / HEADS + Math.min(g.bronze ?? 0, 5) * 2 + Math.min(g.iron ?? 0, 5) * 2.5 +
         Math.min(g.steel ?? 0, 5) * 4 + Math.min(g.leather ?? 0, 5) * 0.5 + food * 0.5 + muskets * 4 + cannon * 6) * (k >= 1 ? 1 : 0.6)
@@ -1739,7 +1743,9 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       if (v.goods.siege_tower) spent.siege_tower = Math.floor(v.goods.siege_tower)
       for (const f of ['bread', 'cheese', 'smoked_fish'] as const) if ((v.goods[f] ?? 0) >= foodUnit(f)) spent[f] = (spent[f] ?? 0) + foodUnit(f)
       addGoods(v, spent, -1)
-      const kit = [cannon && `${cannon} cannon`, muskets && `${muskets} muskets`, spent.ram && `${spent.ram} rams`, spent.siege_tower && `${spent.siege_tower} siege towers`].filter(Boolean).join(', ')
+      const rams = (spent.ram ?? 0) + built.ram, towers = (spent.siege_tower ?? 0) + built.siege_tower
+      const kit = [cannon && `${cannon} cannon`, muskets && `${muskets} muskets`, rams && `${rams} rams`, towers && `${towers} siege towers`].filter(Boolean).join(', ')
+      if (built.ram || built.siege_tower) log(s, ev.at, p.id, `${P(p)}'s party built ${[built.siege_tower && `${built.siege_tower} siege tower${built.siege_tower > 1 ? 's' : ''}`, built.ram && `${built.ram} ram${built.ram > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} before ${fort.name}${built.wood ? ', from timber cut nearby' : ''}: ${fmtGoods(built.cost) || 'nothing from the stores'}.`, 'info')
       if (win) {
         state.fallen = ev.at
         state.by = v.id
@@ -1749,7 +1755,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       } else {
         v.morale = Math.max(0, v.morale - 10)
         state.strength = round2(state.strength * 0.9) // the defenders are worn down a little all the same
-        log(s, ev.at, p.id, `${P(p)} laid siege to ${fort.name}, but its walls held (x${walls}). ${kit ? `Spent: ${kit}. ` : ''}Bring rams, siege towers or cannon to break them.`, 'monster')
+        log(s, ev.at, p.id, `${P(p)} laid siege to ${fort.name}, but its walls held (x${walls}). ${kit ? `Spent: ${kit}. ` : ''}Bring timber, iron and hides for rams and siege towers, or cannon, to break them.`, 'monster')
       }
       break
     }
@@ -2063,6 +2069,30 @@ function giveWells(s: GameState, world: World, at: string) {
     n++
   }
   if (n) log(s, at, null, `Herds need fresh water now. ${n === 1 ? 'A pen with none nearby was' : `${n} pens, dairies and stables with none nearby were`} given a well of ${n === 1 ? 'its' : 'their'} own.`, 'good')
+}
+
+/** What a battering ram and a siege tower take to build on site, before a stronghold. Timber is cut on the spot
+ *  where there are trees within two hexes of it; iron fittings and hides come from the stores. */
+export const ENGINE: Record<'ram' | 'siege_tower', Goods> = { ram: { timber: 6, iron: 1, leather: 2 }, siege_tower: { timber: 12, iron: 2, leather: 4 } }
+/** Rams and towers that do anything against one stronghold's walls (see wallsAfter). */
+export const ENGINE_MAX = { ram: 3, siege_tower: 2 }
+/** The engines a siege party builds before stronghold i, out of what the village has (towers first, then rams), on
+ *  top of any it already has in its stores: how many, what they cost, and whether the timber was cut on the spot. */
+export function siegeEngines(world: World, s: GameState, v: Village, i: number): { ram: number; siege_tower: number; cost: Goods; wood: boolean } {
+  const c = world.cells[i]
+  const wood = spiral(c, 2).some((o) => o.col >= 0 && o.row >= 0 && o.col < world.width && o.row < world.height && hasTrees(landAt(world, s, cellIndex(world, o.col, o.row))))
+  const have: Goods = { ...v.goods }
+  const cost: Goods = {}
+  const take = (need: Goods) => {
+    const real = Object.fromEntries(Object.entries(need).filter(([g]) => !(wood && g === 'timber'))) as Goods
+    if (!Object.entries(real).every(([g, n]) => (have[g as Good] ?? 0) + 1e-9 >= (n ?? 0))) return false
+    for (const [g, n] of Object.entries(real)) { have[g as Good] = (have[g as Good] ?? 0) - (n ?? 0); cost[g as Good] = round2((cost[g as Good] ?? 0) + (n ?? 0)) }
+    return true
+  }
+  const out = { ram: 0, siege_tower: 0, cost, wood }
+  for (const kind of ['siege_tower', 'ram'] as const)
+    while (Math.floor(v.goods[kind] ?? 0) + out[kind] < ENGINE_MAX[kind] && take(ENGINE[kind])) out[kind]++
+  return out
 }
 
 /** One-time conversions that rename or remove buildings and goods the code no longer knows (scout camps, the three

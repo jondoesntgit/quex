@@ -295,10 +295,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'muskets', name: 'Muskets', consumes: { musket_barrel: 1, planks: 0.5, charcoal: 0.25 }, produces: { musket: 1 } },
       { id: 'shot', name: 'Musket shot', consumes: { lead: 1, charcoal: 0.1 }, produces: { shot: 10 } },
     ] }),
-  siege_workshop: B({ id: 'siege_workshop', name: 'Siege workshop', role: 'forestry', size: 'big', cost: { planks: 6, timber: 4, iron: 1 }, blurb: 'Builds battering rams and siege towers for breaking a stronghold\'s walls, and casts cannonballs of pig iron and great steel cannon (steel is the end of the metal ladder). Put in an order for which.',
+  siege_workshop: B({ id: 'siege_workshop', name: 'Siege workshop', role: 'forestry', size: 'big', cost: { planks: 6, timber: 4, iron: 1 }, blurb: 'Casts cannonballs of pig iron and great steel cannon (steel is the end of the metal ladder). Rams and siege towers are built on site by the siege party itself. Put in an order for which.',
     recipes: [
-      { id: 'ram', name: 'Battering ram', consumes: { timber: 3, iron: 0.5, leather: 1 }, produces: { ram: 0.5 } },
-      { id: 'siege_tower', name: 'Siege tower', consumes: { planks: 4, iron: 0.5, leather: 1 }, produces: { siege_tower: 0.25 } },
       { id: 'cannonballs', name: 'Cannonballs', consumes: { pig_iron: 1, charcoal: 1 }, produces: { cannonballs: 3 } },
       { id: 'cannon', name: 'Steel cannon', consumes: { steel: 3, charcoal: 2 }, produces: { cannon: 0.25 } },
     ] }),

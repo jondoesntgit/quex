@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
 import { fmtLb, stepOf } from '../game/units'
-import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -416,13 +416,15 @@ function Siege({ game, p, fort, siege }: { game: Game; p: Player; fort: NonNulla
   const g = v.goods
   const strength = siege?.strength ?? fort.strength
   const cannon = Math.min(Math.floor(g.cannon ?? 0), Math.floor((g.cannonballs ?? 0) / 2), Math.floor((g.gunpowder ?? 0) / 2))
-  const walls = wallsAfter(g, cannon)
+  const built = siegeEngines(game.world, game.state, v, fort.i)
+  const walls = wallsAfter({ ram: Math.floor(g.ram ?? 0) + built.ram, siege_tower: Math.floor(g.siege_tower ?? 0) + built.siege_tower }, cannon)
   return (
     <div className="shaft">
       <p style={{ margin: '2px 0' }}>🏰 A warlord's stronghold. Strength {Math.round(strength)}, and its walls triple it (x{WALLS}).</p>
       <p className="muted" style={{ margin: '2px 0' }}>
-        Against them you'd bring: {Math.floor(g.ram ?? 0)} rams, {Math.floor(g.siege_tower ?? 0)} siege towers, {cannon} cannon ready to fire (each needs 2 shot and 2 powder),
-        {' '}{Math.min(Math.floor(g.musket ?? 0), Math.floor(g.gunpowder ?? 0))} muskets with powder. The walls would stand at x{walls}.
+        Your party would build {built.siege_tower} siege towers and {built.ram} rams before the walls ({built.wood ? 'timber cut nearby, ' : ''}{fmtGoods(built.cost) || 'nothing'} from your stores; each tower {fmtGoods(ENGINE.siege_tower)}, each ram {fmtGoods(ENGINE.ram)}),
+        {' '}and bring {Math.floor(g.ram ?? 0) + Math.floor(g.siege_tower ?? 0) ? `${Math.floor(g.ram ?? 0)} rams and ${Math.floor(g.siege_tower ?? 0)} towers already built, ` : ''}{cannon} cannon ready to fire (each needs 2 cannonballs and 2 powder),
+        {' '}{Math.min(Math.floor(g.musket ?? 0), Math.floor(g.gunpowder ?? 0), Math.floor(g.shot ?? 0))} muskets with powder and shot. The walls would stand at x{walls}.
       </p>
       <p className="muted" style={{ margin: '2px 0' }}>Its hoard: {fmtGoods(fort.loot)}. Powder, shot and engines are spent in the assault, win or lose.</p>
     </div>

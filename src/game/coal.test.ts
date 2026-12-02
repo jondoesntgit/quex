@@ -106,3 +106,28 @@ describe('coal as fuel', () => {
     expect(cellIndex(world, 0, 0)).toBe(0)
   })
 })
+
+describe('siege engines are built on site', () => {
+  it('towers first, then rams, from iron and hides in the stores; timber cut on the spot where there is wood', async () => {
+    const { siegeEngines, ENGINE } = await import('./reducer')
+    const { strongholdsOf, wallsAfter, WALLS } = await import('./strongholds')
+    const s = setup()
+    const v = s.villages.v_ann
+    const forts = strongholdsOf(world)
+    expect(forts.length).toBeGreaterThan(0)
+    const f = forts[0]
+    v.goods = {}
+    expect(siegeEngines(world, s, v, f.i)).toMatchObject({ ram: 0, siege_tower: 0 })
+    v.goods = { timber: 40, iron: 10, leather: 20 }
+    const b = siegeEngines(world, s, v, f.i)
+    expect(b.siege_tower).toBe(2)
+    expect(b.ram).toBe(3)
+    expect(b.cost.iron).toBe(2 * ENGINE.siege_tower.iron! + 3 * ENGINE.ram.iron!)
+    if (!b.wood) expect(b.cost.timber).toBe(2 * ENGINE.siege_tower.timber! + 3 * ENGINE.ram.timber!)
+    else expect(b.cost.timber).toBeUndefined()
+    expect(wallsAfter(b, 0)).toBeLessThan(WALLS)
+    // rams already in the stores count toward the most that help
+    v.goods.ram = 3
+    expect(siegeEngines(world, s, v, f.i).ram).toBe(0)
+  })
+})
