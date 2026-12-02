@@ -44,13 +44,18 @@ def unbrace(img, box=None):
 if __name__ == '__main__':
     OUT = 'public/art/houses'
     meta = json.load(open(f'{OUT}/houses.json'))
-    sheet = Image.open(f'{OUT}/houses.png').convert('RGBA')
+    pages = meta.get('pages') or [{'file': 'houses.png'}]
+    sheets = [Image.open(f"{OUT}/{p['file']}").convert('RGBA') for p in pages]
     total = 0
-    for k, (x, y) in meta['frames'].items():
+    for k, f in meta['frames'].items():
+        x, y = f[0], f[1]; sheet = sheets[f[2] if len(f) > 2 else 0]
         n = unbrace(sheet, (x, y, x + meta['w'], y + meta['h']))
         if n: print(k, n)
         total += n
-    sheet.save(f'{OUT}/houses.png', optimize=True)
-    meta['hash'] = hashlib.sha1(open(f'{OUT}/houses.png', 'rb').read()).hexdigest()[:12]
+    for p, sheet in zip(pages, sheets):
+        sheet.save(f"{OUT}/{p['file']}", optimize=True)
+        p['hash'] = hashlib.sha1(open(f"{OUT}/{p['file']}", 'rb').read()).hexdigest()[:12]
+    meta['hash'] = pages[0]['hash']
+    if 'pages' in meta: meta['pages'] = pages
     json.dump(meta, open(f'{OUT}/houses.json', 'w'))
     print(total, 'brace pixels removed')

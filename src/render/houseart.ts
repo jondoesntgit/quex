@@ -26,7 +26,10 @@ export interface HouseArt {
 }
 
 interface Sheet {
-  w: number; h: number; ax: number; ay: number; hash?: string; frames: Record<string, [number, number]>
+  w: number; h: number; ax: number; ay: number; hash?: string
+  /** the sheets (a texture stays within 2048 px): a frame is [x, y] on the first, [x, y, page] on a later one */
+  pages?: { file: string; hash: string }[]
+  frames: Record<string, [number, number] | [number, number, number]>
   buildings?: { grid: SiteGrid; walk: Record<string, string>; doors: Record<string, [number, number]>; ground: string[]; anim: Record<string, number>; smoke?: Record<string, [number, number, number, number, string?][]> }
 }
 
@@ -42,9 +45,10 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 export async function loadHouseArt(): Promise<HouseArt> {
   const base = `${import.meta.env.BASE_URL}art/houses/`
   const sheet: Sheet = await (await fetch(`${base}houses.json`, { cache: 'no-cache' })).json()
-  // versioned by the image's fingerprint, like the tile atlas
-  const img = await loadImage(`${base}houses.png${sheet.hash ? `?v=${sheet.hash}` : ''}`)
-  const source = new ImageSource({ resource: img, scaleMode: 'nearest' })
+  // versioned by each image's fingerprint, like the tile atlas
+  const pages = sheet.pages ?? [{ file: 'houses.png', hash: sheet.hash ?? '' }]
+  const imgs = await Promise.all(pages.map((p) => loadImage(`${base}${p.file}${p.hash ? `?v=${p.hash}` : ''}`)))
+  const sources = imgs.map((img) => new ImageSource({ resource: img, scaleMode: 'nearest' }))
   const cache = new Map<string, Texture>()
   const sites = new Map<string, Site | null>()
   const B = sheet.buildings
@@ -53,7 +57,7 @@ export async function loadHouseArt(): Promise<HouseArt> {
     if (hit) return hit
     const f = sheet.frames[key]
     if (!f) return null
-    const t = new Texture({ source, frame: new Rectangle(f[0], f[1], sheet.w, sheet.h) })
+    const t = new Texture({ source: sources[f[2] ?? 0], frame: new Rectangle(f[0], f[1], sheet.w, sheet.h) })
     cache.set(key, t)
     return t
   }
