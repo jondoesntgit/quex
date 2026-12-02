@@ -11,7 +11,7 @@ export const GOODS = [
   // ores (copper_ore is malachite, iron_ore hematite, silver_ore galena: the ids predate the minerals)
   'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore',
   // processed
-  'bread', 'smoked_fish', 'cheese', 'cured_meat', 'bricks', 'charcoal', 'planks', 'leather', 'cloth',
+  'bread', 'smoked_fish', 'cheese', 'cured_meat', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'leather', 'cloth',
   // what immigrants carry on the road (see immigrants.ts)
   'biscuit', 'dried_peas', 'honey',
   // iron is wrought iron (forged: tools, barrels, carts); pig iron is cast iron (poured: pots, stoves, shot), and steel's feed
@@ -44,7 +44,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   wool: 'Wool', berries: 'Berries', herbs: 'Herbs', salt: 'Salt', game: 'Game', worts: 'Worts', turnips: 'Turnips',
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
   cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
-  cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', planks: 'Planks', leather: 'Leather',
+  cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
   cloth: 'Cloth', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
   tusk_ivory: 'Tusk ivory', warg_pelt: 'Warg pelt', war_banner: 'Orc war banner', black_iron: 'Orc black iron', amber: 'Amber',
@@ -89,7 +89,7 @@ export const foodUnit = (g: Good) => FOOD_UNIT[g] ?? 1
 
 /** Goods counted in wagon loads (what one wagon carries), so the numbers mean something. Metals, cloth and
  *  the like are counted in pieces. */
-export const BULK: readonly Good[] = ['grain', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas']
+export const BULK: readonly Good[] = ['grain', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas']
 export const isBulk = (g: Good) => BULK.includes(g)
 export const BULK_UNIT = 'wagon loads'
 
@@ -133,7 +133,7 @@ export const DEEPEN_COST: Record<number, Goods> = { 2: { timber: 4, planks: 2 },
 /** What a gather action on a hex yields. */
 export const GATHER: Partial<Record<Resource, Good>> = {
   grain: 'grain', fish: 'fish', timber: 'timber', stone: 'stone', clay: 'clay', copper: 'copper_ore',
-  iron: 'limonite', silver: 'silver_ore', tin: 'tin', berries: 'berries', herbs: 'herbs', salt: 'salt', game: 'game',
+  iron: 'limonite', silver: 'silver_ore', coal: 'coal', tin: 'tin', berries: 'berries', herbs: 'herbs', salt: 'salt', game: 'game',
 }
 
 export type TaskSize = 'big' | 'medium' | 'small'
@@ -148,7 +148,7 @@ export type BuildingId =
   | 'shore_fishery' | 'smokehouse' | 'salt_pans' | 'docks' | 'harbour' | 'shipyard'
   | 'quarry' | 'kiln' | 'mine' | 'smelter' | 'bloomery' | 'bronze_foundry'
   | 'silver_refinery' | 'roasting_heap' | 'stable' | 'cart_shed'
-  | 'nitre_beds' | 'powder_mill' | 'gunsmith' | 'siege_workshop'
+  | 'nitre_beds' | 'powder_mill' | 'gunsmith' | 'siege_workshop' | 'coke_oven' | 'blast_furnace' | 'steelworks'
   | 'forager_camp' | 'lumber_camp' | 'hunting_lodge' | 'charcoal_kiln' | 'sawmill'
   | 'pen' | 'dairy' | 'weaver'
   | 'outfitter' | 'smithy'
@@ -252,8 +252,21 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     recipes: [{ id: 'boats', name: 'Boats', consumes: { planks: 4, cloth: 1, pitch: 0.5 }, produces: { boat: 0.5 } }] }),
   // mining
   quarry: B({ id: 'quarry', name: 'Quarry', role: 'mining', size: 'medium', cost: { timber: 2 }, nearTerrain: ['rock', 'hills'], mountain: true, mine: true, blurb: 'Building stone from the hillside. Cut it deeper, level by level, to reach more rock.' }),
-  mine: B({ id: 'mine', name: 'Mine', role: 'mining', size: 'big', cost: { timber: 6, planks: 2 }, resource: ['copper', 'iron', 'silver'], mountain: true, mine: true, blurb: 'Digs whatever ore lies under it: copper (malachite, then chalcopyrite), iron (limonite, hematite, then black magnetite) or silver (galena). Sink the shaft deeper, level by level, to reach richer ore (a timbered shaft at level 2, a headframe tower at 3). Mine carts from a smithy speed the miners.' }),
+  mine: B({ id: 'mine', name: 'Mine', role: 'mining', size: 'big', cost: { timber: 6, planks: 2 }, resource: ['copper', 'iron', 'silver', 'coal'], mountain: true, mine: true, blurb: 'Digs whatever ore lies under it: copper (malachite, then chalcopyrite), iron (limonite, hematite, then black magnetite), silver (galena) or coal (with a little sulfur from the pyrite in deep seams). Sink the shaft deeper, level by level, to reach richer ore (a timbered shaft at level 2, a headframe tower at 3). Mine carts from a smithy speed the miners.' }),
   kiln: B({ id: 'kiln', name: 'Brick kiln', role: 'mining', size: 'medium', cost: { stone: 3 }, consumes: { clay: 2, timber: 0.5 }, produces: { bricks: 2 }, blurb: 'Fired bricks from river clay.' }),
+  // coal and steel: the end of the metal ladder
+  coke_oven: B({ id: 'coke_oven', name: 'Coke oven', role: 'mining', size: 'medium', cost: { bricks: 6, stone: 2 }, consumes: { coal: 2 }, produces: { coke: 1, pitch: 0.25 }, blurb: 'Beehive ovens bake coal without air: the gases burn off (and heat the ovens), leaving coke, a hard clean fuel for the blast furnace, and coal tar, which is pitch.' }),
+  blast_furnace: B({ id: 'blast_furnace', name: 'Blast furnace', role: 'mining', size: 'big', cost: { stone: 10, bricks: 8, iron: 2 }, needs: 'coke_oven', blurb: 'A tall stone stack fed from the top with iron ore, coke and stone (the flux, which carries the dirt off as slag), blown hard from below: pig iron runs out at the foot, far more of it than a bloomery fired hot. Put in an order for which ore.',
+    recipes: [
+      { id: 'hematite', name: 'Hematite', consumes: { iron_ore: 2, coke: 1, stone: 0.5 }, produces: { pig_iron: 1.2 } },
+      { id: 'magnetite', name: 'Magnetite', consumes: { magnetite: 2, coke: 1.25, stone: 0.5 }, produces: { pig_iron: 1.5 } },
+      { id: 'limonite', name: 'Limonite', consumes: { limonite: 2, coke: 1, stone: 0.5 }, produces: { pig_iron: 0.9 } },
+    ] }),
+  steelworks: B({ id: 'steelworks', name: 'Steelworks', role: 'mining', size: 'big', cost: { bricks: 10, stone: 6, iron: 4 }, needs: 'blast_furnace', blurb: 'Pig iron melted in clay crucibles, its extra carbon burned off: steel, hard and springy, for cannon. Fired with coke, or with twice the charcoal.',
+    recipes: [
+      { id: 'coke', name: 'Coke-fired', consumes: { pig_iron: 2, coke: 1 }, produces: { steel: 1 } },
+      { id: 'charcoal', name: 'Charcoal-fired', consumes: { pig_iron: 2, charcoal: 2 }, produces: { steel: 1 } },
+    ] }),
   smelter: B({ id: 'smelter', name: 'Smelter', role: 'mining', size: 'big', cost: { stone: 6, bricks: 4 }, smelts: true, blurb: 'Smelts malachite into copper, and chalcopyrite too with a roasting heap. Burns charcoal.' }),
   roasting_heap: B({ id: 'roasting_heap', name: 'Roasting heap', role: 'mining', size: 'medium', cost: { stone: 3, timber: 1 }, blurb: "Burns the sulfur out of chalcopyrite so the smelter can take it. Stinks." }),
   bloomery: B({ id: 'bloomery', name: 'Bloomery', role: 'mining', size: 'big', cost: { stone: 6, bricks: 6 }, smelts: true, blurb: 'Works limonite, hematite and magnetite into iron: wrought iron, hammered out of the bloom, for forging. Fired hotter, it runs pig iron instead, cast iron for pouring (pots, stoves, cannonballs), at half again the charcoal and less of it. Put in an order for which.',

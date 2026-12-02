@@ -490,7 +490,20 @@ export function levelling(world: World, v: Village): Record<number, number> {
 const originalTier = new WeakMap<World, Map<number, number>>()
 /** Put the world's ground at the levels the game has set (state.levelled), and any other hex back to where
  *  the world was made. Call it wherever a state meets its world: the levels live in the state. */
-export function levelWorld(world: World, levelled: Record<number, number> | undefined) {
+const originalResource = new WeakMap<World, Map<number, Cell['resource']>>()
+/** The world as a state has changed it: squares levelled to one height (`levelled`), and the stone deposits turned
+ *  into coal seams (`coal`, see seamCoal in reducer.ts). The world is generated from its seed alone; these come back
+ *  on every load from the state. Undoes what a different state had changed. */
+export function levelWorld(world: World, levelled: Record<number, number> | undefined, coal?: readonly number[]) {
+  let res = originalResource.get(world)
+  if (!res) { res = new Map(); originalResource.set(world, res) }
+  const seams = new Set(coal ?? [])
+  for (const [i, r] of [...res]) if (!seams.has(i)) { world.cells[i].resource = r; res.delete(i) }
+  for (const i of seams) {
+    const cell = world.cells[i]
+    if (!cell || cell.resource === 'coal') continue
+    res.set(i, cell.resource); cell.resource = 'coal'
+  }
   let orig = originalTier.get(world)
   if (!orig) { orig = new Map(); originalTier.set(world, orig) }
   const want = levelled ?? {}

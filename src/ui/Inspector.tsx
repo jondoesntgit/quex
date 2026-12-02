@@ -471,8 +471,8 @@ function Works({ game, p, station }: { game: Game; p: Player; station: Parameter
   )
 }
 
-const ORE_NAME: Record<string, string> = { copper: 'malachite', iron: 'limonite', tin: 'tin', silver: 'galena', stone: 'stone' }
-const DIGGER: Record<string, string> = { copper: 'a mine', iron: 'a mine', silver: 'a mine', stone: 'a quarry', tin: '' }
+const ORE_NAME: Record<string, string> = { copper: 'malachite', iron: 'limonite', tin: 'tin', silver: 'galena', stone: 'stone', coal: 'coal' }
+const DIGGER: Record<string, string> = { copper: 'a mine', iron: 'a mine', silver: 'a mine', coal: 'a mine', stone: 'a quarry', tin: '' }
 
 /** How much the land here still holds, roughly. */
 function Reserves({ left, wild, game: animals, building }: {

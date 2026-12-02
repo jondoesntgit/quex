@@ -990,8 +990,8 @@ export const TREES_FROM = '2026-11-19T13:00:00.000Z'
 
 export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
   const ev = currentNames(ev0)
-  levelWorld(world, s.levelled)
-  upgradeState(s, ev.at)
+  levelWorld(world, s.levelled, s.coal)
+  upgradeState(s, world, ev.at)
   const err = validate(s, world, ev)
   s.version++
   deliverCaravans(s, ev.at)
@@ -1346,7 +1346,7 @@ function levelCity(s: GameState, world: World, v: Village) {
   const change = levelling(world, v)
   if (!Object.keys(change).length) return
   s.levelled = { ...(s.levelled ?? {}), ...change }
-  levelWorld(world, s.levelled)
+  levelWorld(world, s.levelled, s.coal)
 }
 function moveWells(s: GameState, world: World, at: string) {
   if (s.wellsMoved || at < SQUARE_FROM) return
@@ -1379,7 +1379,7 @@ function moveWells(s: GameState, world: World, at: string) {
         if (r) { done = { r, withHouses, withBarns }; break }
         // no room: the ground goes back as it was too
         s.levelled = was
-        levelWorld(world, s.levelled)
+        levelWorld(world, s.levelled, s.coal)
       }
       if (!done) continue
       const { r, withHouses, withBarns } = done
@@ -1399,7 +1399,7 @@ function moveWells(s: GameState, world: World, at: string) {
     s.wellsMoved = true
   } catch (e) {
     s.levelled = before
-    levelWorld(world, s.levelled)
+    levelWorld(world, s.levelled, s.coal)
     console.error('moving the wells could not run yet:', e)
   }
 }
@@ -2068,10 +2068,24 @@ function giveWells(s: GameState, world: World, at: string) {
 /** One-time conversions that rename or remove buildings and goods the code no longer knows (scout camps, the three
  *  ore mines, tool flags). They run before anything reads the state: on every event (before it is checked), and when a
  *  client or the server loads a saved state, so nothing meets an id that isn't in BUILDINGS. Each runs once (flags). */
-export function upgradeState(s: GameState, at: string) {
+export function upgradeState(s: GameState, world: World, at: string) {
   removeScoutCamps(s, at)
   stockTools(s, at)
   mergeMines(s, at)
+  seamCoal(s, world)
+}
+
+/** The share of stone deposits that turn out to be coal seams. */
+export const COAL_SHARE = 0.2
+/** Coal came into the game (2026-12-02): a fifth of the stone deposits, those nobody has built on or is digging,
+ *  are coal seams instead. Chosen once from the world's seed and kept in the state (s.coal); levelWorld lays them
+ *  on the world each time it loads. */
+function seamCoal(s: GameState, world: World) {
+  if (s.coal) return
+  const used = new Set<number>()
+  for (const v of Object.values(s.villages)) for (const b of v.buildings) { used.add(cellIndex(world, b.col, b.row)); if (b.dig !== undefined) used.add(b.dig) }
+  s.coal = world.cells.flatMap((c, i) => (c.resource === 'stone' && c.tier > 0 && !used.has(i) && rngFor(world.seed, 'coal', i)() < COAL_SHARE ? [i] : []))
+  levelWorld(world, s.levelled, s.coal)
 }
 
 /** The copper, iron and silver mines became one Mine: every one standing is renamed (its depth is kept). */
@@ -2513,9 +2527,13 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
       // a bloomery fired hotter runs pig iron: half again the charcoal, and a little less metal
       const pig = o.metal === 'iron' && recipe?.id === 'pig'
       const fuel = o.fuel * (pig ? 1.5 : 1)
-      const n = round2(Math.min(room, v.goods[ore] ?? 0, (v.goods.charcoal ?? 0) / fuel))
+      // coal will do for copper and silver; its sulfur would spoil iron, which takes charcoal (or coke, in a blast furnace)
+      const coalOk = o.metal !== 'iron'
+      const have = (v.goods.charcoal ?? 0) + (coalOk ? v.goods.coal ?? 0 : 0)
+      const n = round2(Math.min(room, v.goods[ore] ?? 0, have / fuel))
       if (n <= 0.005) continue
-      addGoods(v, { [ore]: -n, charcoal: -n * fuel })
+      const charcoal = Math.min(v.goods.charcoal ?? 0, n * fuel)
+      addGoods(v, { [ore]: -n, charcoal: -charcoal, ...(n * fuel - charcoal > 1e-9 ? { coal: -(n * fuel - charcoal) } : {}) })
       const metal: Goods = { [pig ? 'pig_iron' : o.metal]: round2(n * o.yield * (pig ? 0.85 : 1)) }
       for (const [x, q] of Object.entries(o.byproduct ?? {})) metal[x as Good] = round2((metal[x as Good] ?? 0) + (q ?? 0) * n)
       addGoods(v, metal)
@@ -2806,14 +2824,15 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     let burn = want
     const burned: Goods = {}
     traced('Kept warm', () => {
-      for (const g of ['peat', 'timber'] as const) {
-        const n = round2(Math.min(burn, v.goods[g] ?? 0))
-        if (n > 0) { addGoods(v, { [g]: -n }); burned[g] = n; burn = round2(burn - n) }
+      // peat first (the bog never runs out), then coal (a load burns as long as two of wood), then wood
+      for (const [g, lasts] of [['peat', 1], ['coal', 2], ['timber', 1]] as const) {
+        const n = round2(Math.min(burn / lasts, v.goods[g] ?? 0))
+        if (n > 0) { addGoods(v, { [g]: -n }); burned[g] = n; burn = round2(burn - n * lasts) }
       }
-    }, () => [{ label: `${pop} people`, value: `1 for each ${FUEL_PEOPLE}, peat first` }, ...(stoves.equipped ? [{ label: `Iron stoves for ${Math.floor(stoves.equipped)}`, value: `÷${Math.round(stoves.efficiency * 100) / 100}` }] : [])])
+    }, () => [{ label: `${pop} people`, value: `1 for each ${FUEL_PEOPLE}: peat, then coal (it lasts twice as long), then wood` }, ...(stoves.equipped ? [{ label: `Iron stoves for ${Math.floor(stoves.equipped)}`, value: `÷${Math.round(stoves.efficiency * 100) / 100}` }] : [])])
     if (burn > 0.005) {
       v.morale -= 6
-      notes.push('no wood or peat to burn: a cold night')
+      notes.push('no wood, peat or coal to burn: a cold night')
     } else if (want > 0) notes.push(`burned ${fmtGoods(burned)} to keep warm`)
   }
 

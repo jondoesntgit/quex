@@ -778,6 +778,32 @@ def b_gunsmith(_):  # a workshop with muskets racked outside, a big crossed-guns
     o += [box((0.5, -0.32, 0), (0.1, 0.08, 0.05), IRON, ('#5c5c66', '#4a4a52', '#36363c')), box((0.5, -0.32, 0.05), (0.14, 0.05, 0.03), '#7a7a84', ('#8a8a94', '#6a6a74', '#4a4a54'))]  # anvil
     for k in range(3): o.append(bar((0.2, -0.38 + k * 0.03, 0.01 + k * 0.03), (0.38, -0.38 + k * 0.03, 0.01 + k * 0.03), 0.026, '#5a5a62'))  # barrel blanks
     return o + barrel(-0.5, 0.0, 0.04, 0.08, DKWOOD) + barrel(-0.44, 0.08, 0.04, 0.08, DKWOOD)
+COALC = ('#4a4a52', '#2e2e34', '#1a1a1e')
+COKEC = ('#a8a8b0', '#808088', '#5a5a62')
+def b_coke_oven(_):  # a row of brick beehive ovens, each a dome with a glowing door, coal heaped behind, coke cooling in front
+    o = []
+    for k, x in enumerate((-0.42, -0.14, 0.14, 0.42)):
+        o.append(cone((x, 0.12, 0), 0.14, 0.12, BRICK[1], segs=10, r_top=0.12, shade=(BRICK[0], BRICK[2])))
+        o.append(cone((x, 0.12, 0.12), 0.12, 0.09, BRICK[1], segs=10, r_top=0.02, shade=(BRICK[0], BRICK[2])))
+        o.append(box((x, -0.015, 0.0), (0.06, 0.02, 0.06), FIRE[1] if k % 2 == 0 else '#3a1a10', (FIRE[0], FIRE[1], FIRE[2]) if k % 2 == 0 else ('#3a1a10',) * 3))
+    o += mound(-0.2, 0.48, 0.2, 0.12, COALC, segs=7, top=0.3) + mound(0.25, 0.48, 0.16, 0.1, COALC, segs=6, top=0.3)
+    o += mound(0.0, -0.36, 0.16, 0.06, COKEC, segs=7, top=0.35) + mound(0.4, -0.38, 0.1, 0.05, COKEC, segs=6, top=0.35)
+    return o + barrel(-0.5, -0.3, 0.04, 0.08, DKWOOD) + [bar((-0.35, -0.4, 0), (-0.25, -0.32, 0.2), 0.012, LOG[1])]
+def b_blast_furnace(_):  # a tall tapering stone stack, a wooden charging bridge to its top, a blowing house, pig beds in the sand
+    o = [cone((-0.05, 0.15, 0), 0.24, 0.62, STONE[1], segs=4, r_top=0.14, rot=math.pi / 4, shade=(STONE[0], STONE[2]))]
+    o.append(box((-0.05, -0.03, 0.0), (0.1, 0.03, 0.12), '#3a1a10', ('#3a1a10',) * 3)); o.append(box((-0.05, -0.05, 0.0), (0.06, 0.02, 0.05), FIRE[1], FIRE))  # the tap hole
+    o.append(box((-0.05, 0.15, 0.62), (0.2, 0.2, 0.04), STONE[0], STONE))
+    o += [bar((0.12, 0.2, 0.62), (0.55, 0.3, 0.12), 0.06, PLANK[1]), bar((0.55, 0.3, 0.0), (0.55, 0.3, 0.14), 0.03, LOG[1]), bar((0.33, 0.25, 0.0), (0.33, 0.25, 0.38), 0.03, LOG[1])]  # the charging bridge
+    o += nochim_hut(-0.48, 0.2, 0.16, 0.13, 0.17, 0.1, 'dark', PLANK)  # the blowing house (bellows)
+    o += G([box((0.15, -0.36, 0), (0.6, 0.22, 0.01), '#d8c492', ('#d8c492',) * 3)])  # the casting floor
+    for k in range(5): o += G([box((-0.05 + k * 0.1, -0.36, 0.008), (0.025, 0.18, 0.006), '#4a4a52', ('#4a4a52',) * 3)])  # pigs in their beds
+    return o + mound(0.45, -0.05, 0.12, 0.08, COKEC, segs=6, top=0.35) + mound(0.55, 0.12, 0.1, 0.07, ore_col('iron'), segs=6, top=0.3)
+def b_steelworks(_):  # a long brick crucible shed with two tall stacks, furnace mouths glowing, steel bars stacked outside
+    o = hall(-0.05, 0.2, 0.42, 0.22, 0.26, 0.16, 0.18, 'dark', BRICK, 0)
+    o += chimney(-0.3, 0.25, 0.0, 0.85, 0.08, BRICK) + chimney(0.2, 0.25, 0.0, 0.85, 0.08, BRICK)
+    for x in (-0.25, -0.05, 0.15): o.append(box((x, -0.02, 0.02), (0.07, 0.02, 0.06), FIRE[1], FIRE))
+    for k in range(3): o.append(box((0.45, -0.3, 0.02 + k * 0.025), (0.2, 0.08, 0.022), '#b8c0cc', ('#d0d8e4', '#b8c0cc', '#8a92a0')))  # steel bars
+    return o + [box((-0.45, -0.32, 0), (0.12, 0.12, 0.1), CLAY[1], CLAY)] + mound(-0.2, -0.38, 0.1, 0.06, COKEC, segs=6, top=0.35)
 def _siege(what):  # an open-sided shed; on its floor what is in production (k_siege_workshop_<order>), or nothing yet
     o = []
     for (x, y) in ((-0.5, -0.1), (0.5, -0.1), (-0.5, 0.35), (0.5, 0.35)): o.append(bar((x, y, 0), (x, y, 0.4), 0.03, LOG[1]))

@@ -20,7 +20,7 @@ export const WORKERS: Partial<Record<BuildingId, number>> = {
   quarry: 2, kiln: 1, mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
   forager_camp: 1, lumber_camp: 2, hunting_lodge: 2, charcoal_kiln: 1, sawmill: 2,
   pen: 1, dairy: 1, weaver: 1, stable: 1, cart_shed: 1,
-  nitre_beds: 1, powder_mill: 2, gunsmith: 2, siege_workshop: 2,
+  nitre_beds: 1, powder_mill: 2, gunsmith: 2, siege_workshop: 2, coke_oven: 1, blast_furnace: 3, steelworks: 2,
   smithy: 1, outfitter: 1,
 }
 /** Weight each person carries on a caravan. */

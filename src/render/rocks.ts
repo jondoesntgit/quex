@@ -11,7 +11,7 @@
 import { Graphics } from 'pixi.js'
 import { mulberry32 } from '../world/rng'
 
-export type RockKind = 'copper' | 'iron' | 'tin' | 'salt' | 'stone' | 'silver' | 'pebble'
+export type RockKind = 'copper' | 'iron' | 'tin' | 'salt' | 'stone' | 'silver' | 'coal' | 'pebble'
 
 /** body, shade, light, and the ore showing in it (malachite green, rust, cassiterite...) */
 const LOOK: Record<RockKind, { body: number; shade: number; light: number; ore?: number; oreLight?: number; flat?: boolean }> = {
@@ -20,6 +20,7 @@ const LOOK: Record<RockKind, { body: number; shade: number; light: number; ore?:
   tin: { body: 0x4a4256, shade: 0x2a2434, light: 0x6c6280, ore: 0x1e1828, oreLight: 0x9a8cc0 },
   silver: { body: 0x707884, shade: 0x464c56, light: 0x9aa2ae, ore: 0x5a6068, oreLight: 0xe8eef8 },
   stone: { body: 0xc4c0b2, shade: 0x8c887a, light: 0xe2dfd2 },
+  coal: { body: 0x3a3a40, shade: 0x1e1e24, light: 0x5a5a64, ore: 0x141418, oreLight: 0x8a8a96 },
   salt: { body: 0xf2efe4, shade: 0xc8c2b0, light: 0xffffff, flat: true },
   pebble: { body: 0x9c988c, shade: 0x66625a, light: 0xc0bcb0 },
 }

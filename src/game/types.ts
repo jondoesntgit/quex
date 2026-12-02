@@ -228,6 +228,8 @@ export interface GameState {
   wellsMoved?: boolean
   /** hexes raised or lowered so a city's square stands on one level: hex -> level (see levelWorld) */
   levelled?: Record<number, number>
+  /** stone deposits turned to coal seams, once (see seamCoal): applied to the world with levelWorld */
+  coal?: number[]
   /** dirt road dug so far on each hex being dug (0..1), shared by every road team digging it (see digRoads) */
   roadWork?: Record<number, number>
   /** what's known and what's happened at each monster camp, by index into `lairs` (see camps.ts) */

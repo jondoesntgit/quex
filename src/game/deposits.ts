@@ -29,9 +29,9 @@ import type { GameState, ISODate } from './types'
 
 export const DEPLETION_FROM = '2026-11-22T06:00:00.000Z'
 
-export type Ore = 'copper' | 'iron' | 'tin' | 'silver' | 'stone'
+export type Ore = 'copper' | 'iron' | 'tin' | 'silver' | 'stone' | 'coal'
 /** What lies at the surface, to gather by hand: malachite, rusty limonite... */
-export const ORE_GOOD: Record<Ore, Good> = { copper: 'copper_ore', iron: 'limonite', tin: 'tin', silver: 'silver_ore', stone: 'stone' }
+export const ORE_GOOD: Record<Ore, Good> = { copper: 'copper_ore', iron: 'limonite', tin: 'tin', silver: 'silver_ore', stone: 'stone', coal: 'coal' }
 
 /** A hex's deposit as it was at the start of the season. */
 export interface Reserve { ore: Ore; good: Good; surface: number; deep: number }
@@ -42,6 +42,7 @@ const RANGES: Record<Ore, { surface: [number, number]; deep: [number, number] }>
   tin: { surface: [15, 25], deep: [0, 0] },
   silver: { surface: [4, 6], deep: [120, 180] },
   stone: { surface: [40, 60], deep: [150, 250] },
+  coal: { surface: [8, 14], deep: [100, 160] },
 }
 
 export function reserveAt(world: World, i: number): Reserve | null {
@@ -50,7 +51,7 @@ export function reserveAt(world: World, i: number): Reserve | null {
   const rng = rngFor(world.seed, 'reserve', i)
   const pick = ([a, b]: [number, number]) => Math.round(a + rng() * (b - a))
   const r = c.resource
-  if (r === 'copper' || r === 'iron' || r === 'tin' || r === 'silver' || r === 'stone') {
+  if (r === 'copper' || r === 'iron' || r === 'tin' || r === 'silver' || r === 'stone' || r === 'coal') {
     const x = RANGES[r]
     return { ore: r, good: ORE_GOOD[r], surface: pick(x.surface), deep: pick(x.deep) }
   }
@@ -162,6 +163,8 @@ const MIX: Partial<Record<Ore, Goods[]>> = {
   silver: [{ silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }],
 }
 const BYPRODUCT: Partial<Record<Ore, Goods[]>> = {
+  // brassy pyrite in the deeper seams: a little sulfur for the powder mill
+  coal: [{}, { sulfur: 0.02 }, { sulfur: 0.03 }, { sulfur: 0.04 }],
   copper: [{}, { silver_ore: 0.03 }, { silver_ore: 0.05 }, { silver_ore: 0.08 }],
 }
 

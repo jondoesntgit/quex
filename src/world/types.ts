@@ -22,6 +22,8 @@ export const RESOURCES = [
   'wool', 'berries', 'herbs', 'salt', 'game',
   // galena: lead ore rich in silver, in a few far mountains
   'silver',
+  // coal seams: some stone deposits, turned once by the game (state.coal; see levelWorld)
+  'coal',
 ] as const
 export type Resource = (typeof RESOURCES)[number]
 
