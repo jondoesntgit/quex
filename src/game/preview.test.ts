@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
-import { apply, newGame, territoryCells, validate } from './reducer'
+import { apply, cellIndex, newGame, territoryCells, validate } from './reducer'
 import { outcome, taskText } from './preview'
 import { FOOD, GOOD_LABEL, type ActionKind } from './data'
 import type { GameEvent, GameState } from './types'
@@ -98,5 +98,22 @@ describe('what the confirmation window promises', () => {
   it('words the task', () => {
     expect(taskText({ size: 'big', strength: 1 })).toBe('1 big action')
     expect(taskText({ size: 'small', strength: 1, merged: true })).toBe('1 small action (two half-done tasks)')
+  })
+})
+
+describe('an extra shift', () => {
+  it('says what it uses and makes, and warns when the stores run short', async () => {
+    const { HEADS } = await import('./data')
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    const c = world.cells.find((x, j) => x.tier > 0 && !v.city?.includes(j) && j !== cellIndex(world, v.col, v.row))!
+    v.buildings.push({ id: 'of', type: 'outfitter', col: c.col, row: c.row, progress: 1, order: 'bows' })
+    v.goods = { timber: 5, leather: 0.12 }
+    const o = outcome(world, s, s.players.ann, 'work', c.col, c.row, {}, { size: 'small', strength: 1 }, AT)
+    expect(o.gets.join(' ')).toMatch(/bow/)
+    expect(o.warn).toMatch(/Short of leather/)
+    v.goods = { timber: 5, leather: 5 }
+    expect(outcome(world, s, s.players.ann, 'work', c.col, c.row, {}, { size: 'small', strength: 1 }, AT).warn).toBeUndefined()
   })
 })

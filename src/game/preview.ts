@@ -9,7 +9,7 @@
  *  (preview.test.ts checks it against the reducer). Nothing here changes the game. */
 import { ACTIONS, BUILDINGS, FOOD, FOOD_SCALE, GATHER, gatherAmount, GOOD_LABEL, type ActionKind, type BuildingId, type TaskSize } from './data'
 import { DEPLETION_FROM, gameLeft, leftAt } from './deposits'
-import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, cellIndex, refundOf } from './reducer'
+import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, cellIndex, refundOf, shift } from './reducer'
 import { COBBLE_COST, HOMES } from './city'
 import { campAt, fittingText, forecast } from './camps'
 import { STRATEGIES, type Strategy } from './battle'
@@ -20,7 +20,7 @@ import { hasTrees, treeCount } from '../world/land'
 import type { World } from '../world/types'
 import { playerDate } from './calendar'
 
-export interface Outcome { spends: string[]; gets: string[]; notes: string[] }
+export interface Outcome { spends: string[]; gets: string[]; notes: string[]; /** shown in bold: something the player should know before saying yes */ warn?: string }
 
 const round2 = (x: number) => Math.round(x * 100) / 100
 const good = (g: string) => GOOD_LABEL[g as keyof typeof GOOD_LABEL]?.toLowerCase() ?? g.replace('_', ' ')
@@ -38,6 +38,33 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
   const k = tok.strength
   const out: Outcome = { spends: [taskText(tok)], gets: [], notes: [] }
   switch (action) {
+    case 'work': {
+      // the extra shift, worked out on a copy: what it would use and make, and whether the stores run short
+      const here = buildingAt(s, col, row)
+      if (!here || here.village.id !== v.id) break
+      const date = playerDate(at, p.resetHour, p.tz)
+      const k2 = k * (0.75 + v.morale / 200)
+      const trial = (topUp: boolean) => {
+        const t = structuredClone(s), tv = t.villages[v.id]
+        if (topUp) for (const g of Object.keys(tv.goods)) tv.goods[g as keyof typeof tv.goods] = (tv.goods[g as keyof typeof tv.goods] ?? 0) + 1000
+        const b = tv.buildings.find((x) => x.id === here.building.id)!
+        const before = { ...tv.goods }
+        const made = shift(t, world, tv, b, k2, date, at, { roll: 'preview' })
+        const used: Record<string, number> = {}
+        for (const [g, n] of Object.entries(before)) { const d = (n ?? 0) - (tv.goods[g as keyof typeof tv.goods] ?? 0) - (made[g as keyof typeof made] ?? 0); if (d > 1e-6) used[g] = d }
+        return { made, used }
+      }
+      const real = trial(false), full = trial(true)
+      if (Object.keys(real.used).length) out.spends.push(fmtCost(real.used))
+      if (Object.keys(real.made).length) out.gets.push(...Object.entries(real.made).filter(([, n]) => (n ?? 0) > 0.005).map(([g, n]) => `+${fmtGoods({ [g]: n })}`))
+      // short of something: say what, and how much a full shift would have made
+      const short = Object.entries(full.made).filter(([g, n]) => (n ?? 0) > 0.005 && (real.made[g as keyof typeof real.made] ?? 0) < (n ?? 0) * 0.98)
+      if (short.length) {
+        const lacking = Object.keys(full.used).filter((g) => (full.used[g] ?? 0) > (v.goods[g as keyof typeof v.goods] ?? 0) + 1e-6)
+        out.warn = (`Short of ${lacking.map(good).join(' and ') || 'what it needs'}: this shift makes only ${short.map(([g]) => fmtGoods({ [g]: real.made[g as keyof typeof real.made] ?? 0 })).join(', ')}, where a full one would make ${short.map(([g, n]) => fmtGoods({ [g]: n })).join(', ')}.`)
+      }
+      break
+    }
     case 'recon': {
       const c = campAt(s, col, row)
       if (!c) break

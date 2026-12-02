@@ -401,7 +401,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           ? <button key={a} className={`btn ${tierOf(village!) === 'medium' ? 'medium' : 'small'} action${tierOf(village!) === 'free' ? '' : cant(tierOf(village!) === 'medium' ? 'medium' : 'small')}`} onClick={() => setMode('caravan')}>Send caravan…<small>{tierOf(village!) === 'free' ? 'free on paved road (ox carts)' : tierOf(village!) === 'small' ? 'small task: a road connects you' : 'medium task: no road connects you'}</small></button>
           : a === 'troops'
             ? <button key={a} className={`btn medium action${cant('medium')}`} disabled={!palisades(village!)} onClick={() => setMode('troops')}>Send troops…<small>{palisades(village!) ? `medium task · ${troopsAt(state, village!)} on their walls` : 'They have no palisade to hold them'}</small></button>
-            : <ActionButton key={a} game={game} p={p} action={a} col={col} row={row} onRun={() => run(a)} />)}
+            : <ActionButton key={a} game={game} p={p} action={a} col={col} row={row} onRun={() => a === 'work' && here ? ask('work', {}, undefined, `Work an extra shift at the ${BUILDINGS[here.building.type].name.toLowerCase()}?`) : run(a)} />)}
       </div>
       {dialog}
     </Shell>
