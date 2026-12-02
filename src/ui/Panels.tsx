@@ -11,6 +11,7 @@ import type { Habit, Player, TaskStatus, Village } from '../game/types'
 import { SEASON_ICON, addDays, isSabbath, weekSeason, weekday } from '../game/calendar'
 import { eventId, type Game } from '../app/store'
 import { oreHint, shareSpot, SIZE_LABEL } from './helpers'
+import { Confirm } from './Confirm'
 import { supabaseEnabled } from '../app/supabase'
 import { FAMILY_WORLD, SANDBOX_WORLD, worldUrl } from '../app/worlds'
 import { winterPrep } from '../game/winter'
@@ -669,12 +670,28 @@ function Garrison({ game, p }: { game: Game; p: Player }) {
   const v = s.villages[p.villageId]
   const here = garrison(s, v)
   const mine = away(s, v)
+  // sending troops away can't be undone (only their own village can send them again): it always asks first,
+  // so a stray tap while scrolling does nothing
+  const [asking, setAsking] = useState<string | null>(null)
   if (!here.length && !mine.length && !palisades(v)) return null
   const name = (id: string) => s.villages[id]?.name ?? 'afar'
   const decide = (detachment: string, accept: boolean) =>
     game.dispatch({ t: 'garrison', id: eventId(), at: game.now().toISOString(), playerId: p.id, detachment, accept })
+  const ask = here.find((d) => d.id === asking)
   return (
     <div className="garrison">
+      {ask && (
+        <Confirm
+          title={ask.status === 'waiting' ? `Turn back the ${ask.troops} troops from ${name(ask.from)}?` : `Send the ${ask.troops} troops from ${name(ask.from)} home?`}
+          spends={[ask.status === 'waiting' ? `${ask.troops} troops waiting at your gate` : `${ask.troops} troops off your walls`]}
+          gets={[`They walk home to ${name(ask.from)} with their gear and what's left of their food`]}
+          warn={`This can't be undone: only ${name(ask.from)} can send them again.`}
+          yes={ask.status === 'waiting' ? 'Turn them back' : 'Send them home'}
+          no="Keep them"
+          onYes={() => { decide(ask.id, false); setAsking(null) }}
+          onNo={() => setAsking(null)}
+        />
+      )}
       <h4 style={{ margin: '8px 0 2px' }}>The palisade</h4>
       {palisades(v) > 0 && !here.length && <p className="muted" style={{ margin: '2px 0' }}>No neighbours' troops on your walls. Friends can send some (with food), to guard you and march on your expeditions.</p>}
       {here.map((d) => (
@@ -688,7 +705,7 @@ function Garrison({ game, p }: { game: Game; p: Player }) {
           </span>
           <span className="row" style={{ gap: 4 }}>
             {d.status === 'waiting' && <button className="btn primary" onClick={() => decide(d.id, true)}>Take them in</button>}
-            <button className="btn" onClick={() => decide(d.id, false)}>{d.status === 'waiting' ? 'Turn back' : 'Send home'}</button>
+            <button className="btn" onClick={() => setAsking(d.id)}>{d.status === 'waiting' ? 'Turn back…' : 'Send home…'}</button>
           </span>
         </div>
       ))}
