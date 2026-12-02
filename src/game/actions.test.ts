@@ -121,13 +121,11 @@ describe('scouting', () => {
     expect(scout('c3', edge.col, edge.row)).toMatch(/Nothing new/)
   })
 
-  it('sees one hex further with a whole action than with half, and one more with a scout camp', () => {
+  it('sees one hex further with a whole action than with half', () => {
     const s = setup()
     const v = s.villages.v_ann
     expect(scoutRadius(v, 1)).toBe(3)
     expect(scoutRadius(v, 0.5)).toBe(2)
-    v.buildings.push({ id: 'sc', type: 'scout_camp', col: v.col + 1, row: v.row, progress: 1 })
-    expect(scoutRadius(v, 1)).toBe(4)
   })
 })
 
@@ -219,8 +217,8 @@ describe('colours', () => {
   })
 })
 
-describe('docks and shipyards', () => {
-  it('go out into the shallows from your own shore, never on land', async () => {
+describe('docks, harbours and shipyards', () => {
+  it('docks and harbours go out into the shallows from your own shore, never on land', async () => {
     const { territoryCells, inTerritory } = await import('./reducer')
     const { neighbours } = await import('../world/hex')
     const s = setup()
@@ -231,12 +229,15 @@ describe('docks and shipyards', () => {
       .some(([c, r]) => c >= 0 && r >= 0 && c < world.width && r < world.height && world.cells[r * world.width + c].tier > 0 && inTerritory(v, c, r)))
     expect(shallow).toBeDefined()
     const sh = world.cells[shallow!]
-    const build = (id: string, b: 'docks' | 'shipyard', c: { col: number; row: number }) =>
+    const build = (id: string, b: 'docks' | 'harbour' | 'shipyard', c: { col: number; row: number }) =>
       run(s, { t: 'act', id, at: AT, playerId: 'ann', tokenId: tok(s, 'big'), action: 'build', building: b, col: c.col, row: c.row } as GameEvent)
     const land = world.cells[cells.find((i) => world.cells[i].tier > 0 && !(world.cells[i].col === v.col && world.cells[i].row === v.row))!]
     expect(build('d0', 'docks', land)).toMatch(/not on land/)
     expect(build('d1', 'docks', sh)).toBeNull()
     expect(v.buildings.some((b) => b.type === 'docks' && b.col === sh.col && b.row === sh.row)).toBe(true)
+    // a harbour is the same kind of building; a shipyard is the other way about: on the shore, never in the water
+    expect(build('h0', 'harbour', land)).toMatch(/not on land/)
+    expect(build('s0', 'shipyard', sh)).toMatch(/Not on water/)
     // other buildings still stay off the water
     expect(run(s, { t: 'act', id: 'g1', at: AT, playerId: 'ann', tokenId: tok(s, 'medium'), action: 'build', building: 'granary', col: sh.col, row: sh.row } as GameEvent)).toMatch(/Not on water/)
   })
@@ -439,5 +440,19 @@ describe('action sizes', () => {
     expect(road('medium', after)).toMatch(/medium action, and this takes a small one: split it first/)
     expect(road('big', after)).toMatch(/split it first/)
     expect(road('small', after)).toBeNull()
+  })
+})
+
+describe('irrigation is an upgrade', () => {
+  it('is dug on a finished field of yours, where running water is within a hex', async () => {
+    const { buildSiteError } = await import('./reducer')
+    const s = setup()
+    const v = s.villages.v_ann
+    const i = world.cells.findIndex((c) => c.tier > 0 && c.terrain === 'grass' && v.col !== c.col)
+    const c = world.cells[i]
+    expect(buildSiteError(world, s, v, BUILDINGS.irrigation, c.col, c.row) ?? '').toMatch(/finished wheat field|territory/i)
+    v.buildings.push({ id: 'f', type: 'field', col: c.col, row: c.row, progress: 1 })
+    const err = buildSiteError(world, s, v, BUILDINGS.irrigation, c.col, c.row) ?? ''
+    expect(err).not.toMatch(/finished wheat field/i)
   })
 })

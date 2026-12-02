@@ -12,8 +12,9 @@
  */
 import { Application, Container, CullerPlugin, extensions, Graphics, Sprite, type Texture } from 'pixi.js'
 import { Ambient, gust } from './ambient'
+import { Smoke } from './smoke'
 import type { Site } from './footprint'
-import { rampKey, shoreEdge } from './ramps'
+import { rampKey, shoreEdge, waterEdge } from './ramps'
 import { Mountains } from './mountains'
 import { Flock } from './flock'
 import { Herd } from './herd'
@@ -27,6 +28,7 @@ import type { GameState } from '../game/types'
 import { clayAt, clayRenews, inTerritory, landAt, territoryCells } from '../game/reducer'
 import { weekSeason } from '../game/calendar'
 import { strongholdsOf } from '../game/strongholds'
+import { hasWater } from '../game/water'
 import { isDeposit, MOUNTAIN_TERRAIN } from '../world/land'
 import { leftAt } from '../game/deposits'
 import { drawRocks, poisson, spots, type RockKind } from './rocks'
@@ -59,17 +61,19 @@ export interface SceneInput {
 
 const BUILDING_SPRITE: Partial<Record<BuildingId, string>> = {
   garden: 'f_farm', field: 'f_farm', irrigation: 'f_farm', orchard: 'f_oak3', mill: 'f_hut',
-  shore_fishery: 'f_dock', docks: 'f_dock', shipyard: 'f_dock', salt_pans: 'f_farm', smokehouse: 'f_hut',
-  quarry: 'f_mine', copper_mine: 'f_mine', iron_mine: 'f_mine', kiln: 'f_hut', smelter: 'f_hut', bloomery: 'f_hut', bronze_foundry: 'f_hut',
+  shore_fishery: 'f_dock', docks: 'f_dock', harbour: 'f_dock', shipyard: 'f_dock', salt_pans: 'f_farm', smokehouse: 'f_hut',
+  quarry: 'f_mine', mine: 'f_mine', kiln: 'f_hut', smelter: 'f_hut', bloomery: 'f_hut', bronze_foundry: 'f_hut',
   lumber_camp: 'f_hut', forager_camp: 'f_hut', hunting_lodge: 'f_hut', charcoal_kiln: 'f_hut', sawmill: 'f_hut',
-  pen: 'f_hut', dairy: 'f_hut', weaver: 'f_hut', scout_camp: 'f_hut', outfitter: 'f_hut',
+  pen: 'f_hut', dairy: 'f_hut', weaver: 'f_hut', outfitter: 'f_hut',
   house: 'f_cottages', granary: 'f_hut', palisade: 'f_hut', chapel: 'f_hut', library: 'f_hut', market: 'f_village',
 }
 /** How far a building's front wall stands in front of its centre (ground px). */
 const homeDepth = (key: string) => { try { return homeDims(key)[1] } catch { return 0 } }
 const MONSTER_SPRITE = { goblins: 'f_goblins', orcs: 'f_orcs', trolls: 'f_troll', dragon: 'f_dragon' } as const
 /** Sprites of things dug into the ground: on a mountain the peak stays and they sit in front of it. */
-const DUG = new Set(['f_mine', 'k_quarry', 'k_copper_mine', 'k_iron_mine', 'k_silver_mine'])
+const DUG = new Set(['f_mine', 'k_quarry', 'k_mine', 'k_mine_2', 'k_mine_3', 'k_mine_c', 'k_mine_2_c', 'k_mine_3_c'])
+/** a mine's way in on a mountainside (carts or not: the slope has none) */
+const slopeOf = (name: string) => `${name.replace(/_c$/, '')}_slope`
 
 /** 3x5 pixel digits, for the road planner's priority numbers. */
 const DIGITS: Record<string, string[]> = {
@@ -255,8 +259,10 @@ export class MapView {
   }
 
   /** Windmill sails: each turns at the wind's pace (gusts roll across the land), a frame per step of its turn. */
-  private spinners: { s: Sprite; frames: Texture[]; at: number; x: number; y: number }[] = []
+  private spinners: { s: Sprite; frames: Texture[]; at: number; x: number; y: number; water?: boolean }[] = []
   private spunAt = 0
+  /** smoke from chimneys, furnaces and fires */
+  private smoke = new Smoke()
   private stillSails = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
   private spin() {
     const now = performance.now() / 1000
@@ -265,7 +271,7 @@ export class MapView {
     if (this.stillSails) return
     for (const w of this.spinners) {
       // a quarter turn every 2-5 s, with the gusts
-      w.at = (w.at + dt * (0.2 + 0.35 * gust(w.x, w.y, now))) % 1
+      w.at = (w.at + dt * (w.water ? 1.3 : 0.2 + 0.35 * gust(w.x, w.y, now))) % 1
       const tex = w.frames[Math.floor(w.at * w.frames.length) % w.frames.length]
       if (w.s.texture !== tex) w.s.texture = tex
     }
@@ -276,6 +282,7 @@ export class MapView {
     this.spin()
     if (!this.ambient || !this.host) return false
     const z = this.zoom
+    this.smoke.update(performance.now() / 1000, this.camX, this.camY, this.camX + this.host.clientWidth / z, this.camY + this.host.clientHeight / z, this.stillSails)
     const built = this.ambient.view(this.cells, this.camX, this.camY, this.camX + this.host.clientWidth / z, this.camY + this.host.clientHeight / z, this.sceneScale)
     this.ambient.update(performance.now() / 1000, this.sceneScale)
     return built
@@ -430,6 +437,7 @@ export class MapView {
     /** building hexes' walking grids, by hex */
     const sites = new Map<number, Site>()
     this.spinners = []
+    this.smoke.clear()
     const idx = (c: number, r: number) => r * world.width + c
     // the Blender-rendered building or camp (`k_…` in the house sheet) where there is one, else the atlas's
     const own = (key: string, fallback: string) => (this.houses?.tex(key) ? key : fallback)
@@ -438,10 +446,15 @@ export class MapView {
       for (const b of v.buildings) {
         const i = idx(b.col, b.row)
         // a pier runs to the shore hex that holds it up: the sprite for that edge
-        const key = b.type === 'docks' || b.type === 'shipyard'
+        const key = b.type === 'docks' || b.type === 'harbour'
           ? `k_${b.type}_r${shoreEdge(world, i, W, (j) => inTerritory(v, world.cells[j].col, world.cells[j].row))}`
-          : `k_${b.type}`
+          : b.type === 'shipyard' ? `k_shipyard_r${waterEdge(world, i, W)}` // its slipway runs down to the water
+          // a timbered shaft at level 2, a headframe tower at 3; carts on rails once the village has mine carts
+          : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(3, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`
+          : this.houses?.tex(`k_${b.type}_${b.order}`) ? `k_${b.type}_${b.order}` : `k_${b.type}` // a workshop shows what it's making
         things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1 })
+        // a mine at the foot of a mountain digs into it: its way in shows on the slope next door
+        if (b.dig !== undefined && b.dig !== i && !things.has(b.dig)) things.set(b.dig, { name: own(key.replace(/_c$/, ''), 'f_mine'), alpha: b.progress < 1 ? 0.55 : 1 })
         // where people and roads can go on the hex, from the building's model (not on a mountainside)
         const site = this.houses?.site(key)
         if (site && !MOUNTAIN_FEATURE.has(world.cells[i].feature ?? '')) sites.set(i, site)
@@ -632,7 +645,7 @@ export class MapView {
         else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       }
       // on a mountainside, its way in on the slope as it is (k_…_slope, placed by the height map)
-      else if (dug && natural && this.houses?.tex(`${thing!.name}_slope`)) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: `${thing!.name}_slope`, alpha: thing!.alpha ?? 1, dy: 0 })
+      else if (dug && natural && this.houses?.tex(slopeOf(thing!.name))) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: slopeOf(thing!.name), alpha: thing!.alpha ?? 1, dy: 0 })
       else if (dug && natural) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: thing!.name, alpha: thing!.alpha ?? 1, dy: Math.round(W / 10) })
       else if (dug) layers.push({ name: thing!.name, alpha: thing!.alpha ?? 1, dy: 0 })
       else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0 })
@@ -761,8 +774,14 @@ export class MapView {
           if (ground) put(ground, z(i, 0.9), x, y)
           put(ht, z(i, ledge ? 3.05 : 3), x, y)
           // the windmill's sails turn (in front of the tower)
+          // (a sawmill's water wheel turns only where there is running water)
           const frames = art.anim(`${l.name}_s`)
-          if (frames.length) this.spinners.push({ s: put(frames[0], z(i, 3.02), x, y), frames, at: (i * 0.37) % 1, x, y })
+          const stream = l.name === 'k_sawmill' ? hasWater(world, state, i) : null
+          const runs = l.name !== 'k_sawmill' || (!!stream && stream.kind !== 'well' && !stream.dry)
+          if (frames.length && runs) this.spinners.push({ s: put(frames[0], z(i, 3.02), x, y), frames, at: (i * 0.37) % 1, x, y, water: l.name === 'k_sawmill' })
+          // smoke from a finished building's chimney, furnace or fire: above the building and the hexes behind it
+          // (it rises into them), below whatever stands in front of this hex
+          if (!dim && l.alpha === 1 && !ledge) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
           continue
         }
         const f = this.atlas.tex(l.name)

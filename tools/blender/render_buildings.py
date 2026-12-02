@@ -76,6 +76,36 @@ def pit(x, y, w, d, depth, col=ROCK, floor='#56524a'):
          solid('pitright', [(x1, y0, zb), (x1, y1, zb), (x1, y1, 0), (x1, y0, 0)], [(0, 1, 2, 3)], (col[2], col[2], col[2]))]
     o.append(box((x, y0 - 0.012, 0), (w + 0.02, 0.024, 0.006), '#5a4632', ('#5a4632',) * 3))  # the near lip, worn bare
     return tag(o, pit=1)
+def pit_poly(x, y, rx, ry, depth, n=13, col=('#9c8c72', '#7c6c56', '#5c4e3e'), deep=('#6c5e4a', '#54483a', '#3a3026'), floor='#2e2820', seed=5):
+    """An irregular sunk pit with two terraces cut down into the ground: only the walls the camera sees, the ledge, the floor."""
+    rnd = random.Random(seed); jit = [1 + rnd.uniform(-0.2, 0.2) for _ in range(n)]
+    def ring(sc, z): return [(x + math.cos(2 * math.pi * k / n) * rx * sc * jit[k], y + math.sin(2 * math.pi * k / n) * ry * sc * jit[k], z) for k in range(n)]
+    r0, r1 = ring(1.0, 0.0), ring(1.0, -depth * 0.5); r2 = ring(0.68, -depth * 0.5); r3 = ring(0.68, -depth)
+    o = []
+    def wall(top, bot, name, pal):
+        for k in range(n):
+            a, b = k, (k + 1) % n
+            ex, ey = top[b][0] - top[a][0], top[b][1] - top[a][1]
+            ln = math.hypot(ex, ey) or 1
+            inx, iny = -ey / ln, ex / ln  # into the pit
+            if iny > 0.25: continue  # the near side faces away
+            o.append(solid(name, _toward([bot[a], bot[b], top[b], top[a]], (inx, iny, 0)), [(0, 1, 2, 3)], pal))
+    wall(r0, r1, 'pitwall1', col); wall(r2, r3, 'pitwall2', deep)
+    for k in range(n):  # the ledge between the two walls, and the floor
+        a, b = k, (k + 1) % n
+        o.append(solid('pitledge', _toward([r1[a], r1[b], r2[b], r2[a]], (0, 0, 1)), [(0, 1, 2, 3)], ('#b0a488',) * 3))
+    o.append(solid('pitfloor', _toward(r3, (0, 0, 1)), [tuple(range(n))], (floor,) * 3))
+    for k in range(n):  # a pale worn rim all round the mouth, so it reads as an opening
+        a, b = k, (k + 1) % n
+        rim_o = ring(1.12, 0.004); rim_x = ring(1.2, 0.003)
+        o.append(solid('pitrim', _toward([r0[a], r0[b], rim_o[b], rim_o[a]], (0, 0, 1)), [(0, 1, 2, 3)], ('#d4c8a8',) * 3))
+        o.append(solid('pitedge', _toward([rim_o[a], rim_o[b], rim_x[b], rim_x[a]], (0, 0, 1)), [(0, 1, 2, 3)], ('#4a3a26',) * 3))  # a faint dark outline round it
+    for k in range(n):  # the near lip: a rough kerb of tumbled stone
+        px, py, _z = r0[k]
+        ex, ey = r0[(k + 1) % n][0] - px, r0[(k + 1) % n][1] - py
+        if ex / (math.hypot(ex, ey) or 1) > 0.25:  # the near side, where the walls face away
+            o.append(box((px, py - 0.02, 0), (0.09 + 0.04 * rnd.random(), 0.05, 0.03 + 0.03 * rnd.random()), STONE[0], STONE))
+    return tag(o, pit=1)
 def hut(x, y, A, B, h, r, roof='thatch', wall=PLASTER, timber=0, face='long', chim=1, hip=None, rz=0.0, open_=False):
     spec = dict(kind='cottage', A=A, B=B, h=h, r=r, roof=roof, timber=timber, hip=(roof == 'thatch') if hip is None else hip,
                 face=face, chim=chim, dx=0.0, wall=wall, open=open_)
@@ -165,7 +195,7 @@ def rect(x0, y0, x1, y1, step=0.12):
         L = math.hypot(bx - ax, by - ay); k = max(1, round(L / step))
         pts += [(ax + (bx - ax) * j / k, ay + (by - ay) * j / k) for j in range(k)]
     return pts
-def wheel(x, y, z, R, w=0.04, plane='xz', col=WOOD, spokes=8, paddles=True):
+def wheel(x, y, z, R, w=0.04, plane='xz', col=WOOD, spokes=8, paddles=True, rot=0.0, th=1.0):
     """A wheel standing upright: in the x-z plane (facing the camera) or the y-z plane (side on)."""
     o = []
     def P(a, r):
@@ -173,10 +203,10 @@ def wheel(x, y, z, R, w=0.04, plane='xz', col=WOOD, spokes=8, paddles=True):
     segs = 12
     for k in range(segs):
         a0, a1 = 2 * math.pi * k / segs, 2 * math.pi * (k + 1) / segs
-        o.append(bar(P(a0, R), P(a1, R), 0.016, col[1]))
+        o.append(bar(P(a0, R), P(a1, R), 0.016 * th, col[1]))
     for k in range(spokes):
-        a = 2 * math.pi * k / spokes + 0.2
-        o.append(bar(P(a, 0), P(a, R), 0.01, col[2]))
+        a = 2 * math.pi * k / spokes + 0.2 + rot
+        o.append(bar(P(a, 0), P(a, R), 0.01 * th, col[2]))
         if paddles:
             p0, p1 = P(a, R * 0.8), P(a, R * 1.12)
             if plane == 'xz': o.append(box(((p0[0] + p1[0]) / 2, y, (p0[2] + p1[2]) / 2 - w / 2), (0.02, w, w), col[0], col))
@@ -287,11 +317,18 @@ def b_field(_):  # wheat in rows, a scarecrow
     o.append(bar((0.2, -0.05, 0.0), (0.2, -0.05, 0.2), 0.014, LOG[1])); o.append(bar((0.14, -0.05, 0.15), (0.26, -0.05, 0.15), 0.012, LOG[1]))
     o.append(box((0.2, -0.05, 0.12), (0.05, 0.03, 0.06), '#5070b0', ('#5070b0',) * 3)); o.append(cone((0.2, -0.05, 0.19), 0.04, 0.04, WHEAT[1], segs=6))
     return o
-def b_irrigation(_):  # fields between water channels, a shaduf at the corner
-    o = b_field(None)
-    for y in (-0.2, 0.2): o.append(box((0, y, 0), (1.4 - abs(y) * 1.3, 0.04, 0.012), WATER, (WATER, '#3a70b8', '#2c5c9c')))
-    o.append(box((0, 0, 0), (0.04, 1.0, 0.012), WATER, (WATER, '#3a70b8', '#2c5c9c')))
-    o.append(bar((-0.62, 0.0, 0), (-0.62, 0.0, 0.2), 0.02, LOG[1])); o.append(bar((-0.75, 0.0, 0.05), (-0.45, 0.0, 0.3), 0.012, LOG[0]))
+def b_irrigation(_):  # green crop beds between bright, stone-edged water channels fed from a river-wheel, a shaduf at the corner
+    WT = (WATER, '#3a70b8', '#2c5c9c'); KERB = ('#d8d2c0', '#b8b2a0', '#8a8474')
+    o = []
+    for k, y in enumerate((-0.42, 0.0, 0.42)):  # three beds of young green crop
+        o += G([box((0.08, y, 0), (1.15 - abs(y) * 0.5, 0.22, 0.05), '#8cd058' if k % 2 == 0 else '#74bc48', ('#58963a', '#58963a', '#3c7028'))])
+    for y in (-0.21, 0.21):  # the channels, edged in stone
+        o += G([box((0.08, y, 0), (1.2, 0.17, 0.014), KERB[0], KERB), box((0.08, y, 0.014), (1.2, 0.11, 0.01), WATER, WT)])
+    o += G([box((-0.56, 0.0, 0), (0.17, 1.0, 0.014), KERB[0], KERB), box((-0.56, 0.0, 0.014), (0.11, 1.0, 0.01), WATER, WT)])  # the feeder
+    o += wheel(-0.56, -0.5, 0.2, 0.17, plane='yz', col=WOOD, spokes=8, paddles=True)  # a water wheel lifting the river into it
+    o += [box((-0.56, -0.58, 0), (0.05, 0.05, 0.22), STONE[0], STONE), box((-0.56, -0.42, 0), (0.05, 0.05, 0.22), STONE[0], STONE)]
+    o.append(bar((0.55, 0.62, 0), (0.55, 0.62, 0.26), 0.022, LOG[1])); o.append(bar((0.4, 0.62, 0.1), (0.7, 0.62, 0.38), 0.014, LOG[0]))  # a shaduf: pole and bucket
+    o += barrel(0.4, 0.62, 0.03, 0.05, DKWOOD, z=0.08)
     return o
 def b_orchard(_):
     o = patch(0, 0, 1.2, 0.8, '#90cc58')
@@ -307,7 +344,7 @@ def b_mill(_):  # windmill tower and bakery (the sails are drawn by mill_sails, 
     o.append(box((tx, ty - 0.2, hz - 0.03), (0.05, 0.06, 0.05), DKWOOD[0], DKWOOD))  # the windshaft
     o += hut(0.45, 0.3, 0.2, 0.15, 0.23, 0.13, 'tile', WHITE, 1)
     return o
-SAIL_FRAMES = 48  # over a quarter turn (the four sails look the same every 90 degrees)
+SAIL_FRAMES = 32  # over a quarter turn (the four sails look the same every 90 degrees)
 def mill_sails(turn):
     """The four sails at `turn` (0..1 of a quarter turn), standing in front of the tower."""
     tx, ty, hz = MILL; hy = ty - 0.25; R = 0.6; o = []
@@ -331,6 +368,8 @@ def b_shore_fishery(_):  # hut, drying racks, a boat pulled up
     o.append(cone((0.1, -0.4, 0.0), 0.12, 0.06, '#8a5a30', segs=4, r_top=0.17, shade=('#a87040', '#6a4020')))
     o[-1].scale = (1.4, 0.5, 1)
     return o + barrel(-0.4, -0.15) + barrel(-0.33, -0.2)
+ROOFS['dark'] = ('#8a6e5c', '#6c5444', '#4a3a2e')       # smoke-stained timber shingle
+ROOFS['verdigris'] = ('#8ed4b4', '#68b898', '#468a70')  # weathered copper
 DECK = 0.14  # how high a pier's deck stands above the water
 SHADOW = '#2f67b0'  # the shade a pier throws on the water
 def lift(objs, dz):
@@ -344,7 +383,16 @@ def _deck(x0, y0, x1, y1, w=0.18):
     """A plank walkway on posts, standing clear of the water (walked along: ground layer), with its shadow on the water."""
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     sx, sy = abs(x1 - x0) + w, abs(y1 - y0) + w
-    o = G([box((cx, cy, DECK), (sx, sy, 0.03), PLANK[0], PLANK)])
+    # a dark bed, and boards across the walk with a gap between them, in a few shades of wood
+    o = G([box((cx, cy, DECK), (sx, sy, 0.03), '#a87444', ('#a87444',) * 3)])
+    along = sy if x0 == x1 else sx; across = sx if x0 == x1 else sy
+    nb = max(1, round(along / 0.085)); bt = along / nb
+    tones = (PLANK[0], '#d3a46b', '#cc9d64', '#d6a870')
+    for k in range(nb):
+        c = tones[(k * 7 + k // 3) % 4]
+        pos = (cy - along / 2 + (k + 0.5) * bt) if x0 == x1 else (cx - along / 2 + (k + 0.5) * bt)
+        size = (across, bt - 0.012, 0.034) if x0 == x1 else (bt - 0.012, across, 0.034)
+        o += G([box((cx, pos, DECK) if x0 == x1 else (pos, cy, DECK), size, c, (c, PLANK[1], PLANK[2]))])
     o += G([box((cx, cy - 0.04, 0.003), (sx + 0.05, sy + 0.05, 0.004), SHADOW, (SHADOW,) * 3)])
     n = max(1, round(max(sx, sy) / 0.3))
     for k in range(n + 1):
@@ -354,29 +402,118 @@ def _deck(x0, y0, x1, y1, w=0.18):
             qx, qy = (px + sg * (w / 2 - 0.02), py) if x0 == x1 else (px, py + sg * (w / 2 - 0.02))
             o += G([bar((qx, qy, 0.0), (qx, qy, DECK + 0.01), 0.026, LOG[1])])
     return o
+def _toward(pts, d):
+    """Order a face's points so it looks along d (its normal has a positive dot with d)."""
+    a, b, c = (Vector(p) for p in pts[:3]); n = (b - a).cross(c - b)
+    return pts if n.dot(Vector(d)) >= 0 else pts[::-1]
+def _outward(pts, centre):
+    m = sum((Vector(p) for p in pts), Vector()) / len(pts)
+    return _toward(pts, m - Vector(centre))
+def _hull(L, B, H, pal=('#c08850', '#a87040', '#80502c'), strake='#8a5a2c', deck='#4e3018', n=10, trim=True):
+    """A boat's hull about the origin, stern at -x and bow at +x: planked sides rising to a sheer, a darker upper strake,
+    a deck or hold, a transom, a stem."""
+    st = []
+    for i in range(n + 1):
+        t = i / n; x = (t - 0.5) * L
+        w = B / 2 * max(0.0, math.sin(math.pi * (0.12 + 0.88 * t))) ** 0.7
+        h = H * (0.85 + 0.45 * t * t); kz = 0.015 + 0.07 * t ** 3
+        ch = kz + (h - kz) * 0.3
+        st.append(dict(bot=(x, 0, kz), cl=(x, -w * 0.55, ch), cr=(x, w * 0.55, ch), sl=(x, -w, h), sr=(x, w, h), dl=(x, -w * 0.9, h * 0.8), dr=(x, w * 0.9, h * 0.8)))
+    o = []
+    cen = (0, 0, H * 0.4)
+    def quad(name, pts, colours):
+        o.append(solid(name, _outward(list(pts), cen), [tuple(range(len(pts)))], colours))
+    for i in range(n):
+        a, b = st[i], st[i + 1]
+        quad('hl', (a['bot'], b['bot'], b['cl'], a['cl']), pal); quad('hr', (a['bot'], b['bot'], b['cr'], a['cr']), pal)
+        quad('sl', (a['cl'], b['cl'], b['sl'], a['sl']), (strake,) * 3); quad('sr', (a['cr'], b['cr'], b['sr'], a['sr']), (strake,) * 3)
+        o.append(solid('deck', _toward([a['dl'], b['dl'], b['dr'], a['dr']], (0, 0, 1)), [(0, 1, 2, 3)], (deck,) * 3))
+        if trim: o += [bar(a['sl'], b['sl'], 0.014, DKWOOD[1]), bar(a['sr'], b['sr'], 0.014, DKWOOD[1])]
+    t0 = st[0]
+    o.append(solid('transom', _toward([t0['bot'], t0['cr'], t0['sr'], t0['sl'], t0['cl']], (-1, 0, 0)), [tuple(range(5))], (strake,) * 3))
+    if trim: o.append(bar(st[-1]['bot'], (st[-1]['sl'][0], 0, H * 1.35), 0.026, DKWOOD[1]))
+    return o
+def _hullframe(L, B, H, planked=0.38, pal=('#e8c078', '#d0a458', '#a07838'), rib='#e8c078', n=12):
+    """A hull on the stocks, stern at -x and bow at +x: keel, stem and sternpost, ribs standing open, planked up from the stern end."""
+    st = []
+    for i in range(n + 1):
+        t = i / n; x = (t - 0.5) * L
+        w = B / 2 * max(0.0, math.sin(math.pi * (0.12 + 0.88 * t))) ** 0.7
+        h = H * (0.85 + 0.45 * t * t); kz = 0.015 + 0.07 * t ** 3
+        st.append(dict(t=t, bot=(x, 0, kz), cl=(x, -w * 0.55, kz + (h - kz) * 0.3), cr=(x, w * 0.55, kz + (h - kz) * 0.3), sl=(x, -w, h), sr=(x, w, h)))
+    o = [bar(st[0]['bot'], st[-1]['bot'], 0.04, DKWOOD[1])]
+    cen = (0, 0, H * 0.4)
+    for i in range(n):
+        a, b = st[i], st[i + 1]
+        if b['t'] <= planked:
+            for side in ('l', 'r'):
+                o.append(solid('pl', _outward([a['b' + 'ot'], b['bot'], b['c' + side], a['c' + side]], cen), [(0, 1, 2, 3)], pal))
+                o.append(solid('pu', _outward([a['c' + side], b['c' + side], b['s' + side], a['s' + side]], cen), [(0, 1, 2, 3)], ('#9a6c34',) * 3))
+        o.append(bar(a['sl'], b['sl'], 0.02, DKWOOD[1])); o.append(bar(a['sr'], b['sr'], 0.02, DKWOOD[1]))
+    for p in st:
+        if p['t'] > planked - 0.01 and 0 < p['t'] < 1:
+            for side in ('l', 'r'):
+                o.append(bar(p['bot'], p['c' + side], 0.026, rib)); o.append(bar(p['c' + side], p['s' + side], 0.026, rib))
+    o.append(bar(st[-1]['bot'], (st[-1]['sl'][0], 0, H * 1.4), 0.032, DKWOOD[1]))
+    o.append(bar(st[0]['bot'], (st[0]['sl'][0], 0, H * 1.1), 0.032, DKWOOD[1]))
+    return o
 def _boat(L=0.3, mast=False):
-    o = [cone((0, 0, 0.0), 0.1, 0.07, '#8a5a30', segs=4, r_top=0.14, shade=('#a87040', '#6a4020'))]
-    o[0].scale = (L / 0.2, 0.45, 1)
+    o = _hull(L, L * 0.42, 0.075, ('#a87040', '#8a5a30', '#6a4020'), '#6a4020', '#a88a58')
+    o.append(box((0, 0, 0.045), (0.02, L * 0.3, 0.012), WOOD[0], WOOD))  # a thwart
     if mast:
         o.append(bar((0, 0, 0.06), (0, 0, 0.45), 0.014, DKWOOD[1]))
         o.append(solid('sail', [(-0.005, -0.01, 0.12), (-0.005, -0.01, 0.42), (0.16, -0.01, 0.14)], [(0, 1, 2)], CLOTH))
     return o
-def b_docks(_):  # a pier from the shore (land is the +y edge; rotated for the other five), a boat moored alongside
+def _ship(L=0.7):
+    """A merchant ship about the origin, bow at +x: a deep hull, two masts under square sails, a stern cabin."""
+    o = _hull(L, L * 0.36, 0.15, ('#b88048', '#9a6234', '#74441e'), '#3e2a1c', '#7a5a34', 12)
+    o.append(box((-L * 0.34, 0, 0.14), (0.16, 0.16, 0.09), WOOD[0], WOOD))
+    for (mx, mh) in ((0.12, 0.62), (-0.14, 0.52)):
+        o.append(bar((mx, 0, 0.1), (mx, 0, mh), 0.016, DKWOOD[1]))
+        ca, sa = math.cos(0.5), math.sin(0.5)  # yard and sail turned about the mast, as if the wind were on the quarter
+        o.append(bar((mx - 0.13 * sa, -0.13 * ca, mh - 0.1), (mx + 0.13 * sa, 0.13 * ca, mh - 0.1), 0.012, DKWOOD[0]))
+        z0, z1 = mh - 0.1, 0.17
+        def pt(w, z, bil=0.0): return (mx + w * sa + bil * ca, w * ca - bil * sa, z)
+        for wind in ([(0, 1, 2, 3)], [(3, 2, 1, 0)]):
+            o.append(solid('sail', [pt(-0.13, z0), pt(0.13, z0), pt(0.12, z1, 0.035), pt(-0.12, z1, 0.035)], wind, CLOTH))
+    o.append(bar((L * 0.45, 0, 0.1), (L * 0.62, 0, 0.17), 0.012, DKWOOD[1]))  # bowsprit
+    o += flag(0.12, 0, 0.62, RED, 0.1, 0.09)
+    return o
+def _rack(x, y, rz=0.0):
+    """Two posts and a pole with a net hung to dry."""
+    o = [bar((-0.1, 0, 0), (-0.1, 0, 0.17), 0.016, LOG[1]), bar((0.1, 0, 0), (0.1, 0, 0.17), 0.016, LOG[1]), bar((-0.11, 0, 0.17), (0.11, 0, 0.17), 0.012, LOG[0])]
+    o.append(box((0, 0, 0.07), (0.17, 0.008, 0.1), '#8aa0a8', ('#8aa0a8', '#6c828a', '#52666e')))
+    return place(o, x, y, rz)
+def b_docks(_):  # a fishing wharf: a pier from the shore (land is the +y edge; rotated for the other five), rowing boats, nets, baskets of fish
     o = _deck(0, 0.87, 0, -0.3) + _deck(-0.3, -0.3, 0.3, -0.3)
-    o += place(_boat(0.38, True), 0.3, 0.2, math.pi / 2) + place(_boat(0.26), -0.29, 0.5, math.pi / 2)
-    o += lift(crate(-0.04, 0.6) + crate(0.04, 0.55) + barrel(0.0, 0.42, z=0.0), DECK + 0.03)
+    o += place(_boat(0.3), 0.27, 0.18, math.pi / 2) + place(_boat(0.24), -0.27, 0.5, math.pi / 2) + place(_boat(0.22), 0.24, -0.5, 0.2)
+    o += lift(_rack(-0.14, 0.58, math.pi / 2) + _rack(0.0, 0.1, 0) + barrel(-0.05, 0.4, 0.04, 0.07, DKWOOD) + barrel(0.06, 0.34, 0.04, 0.07, DKWOOD), DECK + 0.03)
     return o
-def b_shipyard(_):  # a hull on a slipway of planks standing out from the shore (land is the +y edge)
-    o = _deck(0, 0.87, 0, -0.25, 0.5)
-    hull = []
-    for k in range(9):
-        y = -0.18 + k * 0.065; s = 1 - abs(k - 4) / 6
-        for sx in (-1, 1): hull.append(bar((0, y, 0.04), (sx * 0.14 * s, y, 0.22 * s + 0.05), 0.016, PLANK[1]))
-    hull.append(bar((0, -0.22, 0.04), (0, 0.38, 0.04), 0.03, LOG[1]))
-    hull.append(solid('hull', [(-0.12, -0.18, 0.08), (-0.13, 0.33, 0.08), (-0.15, 0.33, 0.22), (-0.13, -0.15, 0.21)], [(0, 1, 2, 3)], WOOD))
-    o += lift(hull, DECK + 0.03)
-    o += lift(planks(0.2, 0.45, 4, 0.14), DECK + 0.03)
+VK = 0  # which of the six turns of a pier is being built
+def b_harbour(_):  # a quay for ocean trade: a merchant ship alongside, a crane, bales and barrels, a warehouse
+    o = _deck(0, 0.87, 0, -0.2, 0.24) + _deck(-0.4, -0.2, 0.4, -0.2, 0.24) + _deck(-0.34, 0.22, -0.34, 0.56, 0.3)
+    o += place(_ship(0.78), 0.1, -0.5, 0.0) if VK in (1, 4) else place(_ship(0.78), 0.4, 0.2, math.pi / 2)  # moored along the quay, or (where that would point it at the camera) across the pier head
+    crane = [bar((0.12, 0.06, 0), (0.12, 0.06, 0.42), 0.03, DKWOOD[1]), bar((0.12, 0.06, 0.42), (0.32, 0.06, 0.38), 0.022, DKWOOD[0]),
+             bar((0.12, 0.06, 0.2), (0.22, 0.06, 0.38), 0.012, DKWOOD[0]), bar((0.3, 0.06, 0.38), (0.3, 0.06, 0.26), 0.006, '#2a2a2a')]
+    crane.append(box((0.3, 0.06, 0.2), (0.07, 0.07, 0.06), CLOTH[0], CLOTH))
+    o += lift(crane + [box((-0.1, 0.55, 0), (0.08, 0.08, 0.07), CLOTH[0], CLOTH), box((-0.04, 0.48, 0), (0.08, 0.08, 0.07), '#c8b88c', ('#c8b88c', '#a89c74', '#80744e'))]
+              + barrel(0.1, -0.2, 0.04, 0.08) + barrel(-0.05, -0.22, 0.04, 0.08) + crate(-0.28, -0.2, 0.08) + crate(0.3, -0.2, 0.08), DECK + 0.03)
+    o += lift(nochim_hut(-0.35, 0.39, 0.12, 0.12, 0.12, 0.08, 'tile2', STONE), DECK + 0.03)
     return o
+HULL = ('#f0cc88', '#dcb06a', '#b48848')
+def b_shipyard(_):  # on the shore (the water is the +y edge; rotated for the other five): a hull on a slipway running down into the water, a workshop behind
+    o = G(patch(0, 0.45, 0.5, 0.95, '#d8c892'))  # trodden shingle and chips
+    o += G([box((0, 0.5, 0.0), (0.4, 0.8, 0.02), '#4a2c14', ('#5a3a1e','#4a2c14','#3a2210'))])
+    for sx in (-0.12, 0.12): o += G([bar((sx, 0.12, 0.012), (sx, 0.88, 0.012), 0.024, DKWOOD[1])])  # the ways the hull slides on
+    # a planked hull on blocks, lying broadside to the water (side-launched, as on lakes and rivers)
+    hull = lift(T(_hull(0.92, 0.46, 0.3, ('#f0cc88', '#dcb06a', '#b48848'), '#7a4a24', '#d8b878', 16, trim=False), 0, 0.3), 0.07)  # side-launched: the hull lies along the shore on cradles, the ways run down under it to the water
+    for sx in (-0.17, 0.17):  # blocks under the keel
+        for y in (0.05, 0.3, 0.5): hull.append(box((sx * 0.3, y, 0), (0.06, 0.05, 0.05), LOG[0], LOG))
+    sc = []
+    o += hull + sc
+    o += nochim_hut(0.52, -0.1, 0.16, 0.12, 0.15, 0.1, 'shingle', WOOD)
+    o += planks(-0.5, -0.1, 4, 0.22)
+    return o + barrel(0.1, -0.38, 0.035, 0.07, DKWOOD) + logs(0.45, -0.4, 2, 0.2, 0.04)
 def b_smokehouse(_):
     o = nochim_hut(-0.1, 0.12, 0.22, 0.17, 0.3, 0.15, 'shingle', DKWOOD)
     o += chimney(0.05, 0.12, 0.3, 0.2, 0.06) + [box((-0.1, -0.06, 0), (0.08, 0.02, 0.16), DARK, (DARK,) * 3)]
@@ -384,25 +521,29 @@ def b_smokehouse(_):
     o.append(bar((0.26, -0.15, 0.16), (0.5, -0.15, 0.16), 0.01, LOG[0]))
     for k in range(4): o.append(box((0.31 + k * 0.05, -0.15, 0.09), (0.016, 0.01, 0.065), '#c88850', ('#c88850',) * 3))
     return o + logs(-0.45, -0.2, 2, 0.2, 0.045) + barrel(0.2, -0.38)
-def b_salt_pans(_):  # shallow pans, some white with salt, and a heap
-    o = []
-    for j, y in enumerate((-0.35, -0.08, 0.19)):
-        for k, x in enumerate((-0.42, -0.14, 0.14, 0.42)):
-            o.append(box((x, y, 0), (0.24, 0.22, 0.02), CLAY[1], CLAY))
-            c = '#f4f4f0' if (j + k) % 3 == 0 else ('#c8e0f0' if (j + k) % 3 == 1 else '#7fb6e8')
-            o.append(box((x, y, 0.012), (0.2, 0.18, 0.012), c, (c, c, c)))
-    o += mound(0.35, 0.45, 0.12, 0.12, ('#ffffff', '#ecece8', '#c8c8c0'), segs=6, top=0.2)
-    return o + sack(-0.4, 0.42) + sack(-0.33, 0.45)
-def b_quarry(_):  # a pit cut into the ground, blocks stacked beside it, a derrick over it
-    o = pit(0.05, 0.22, 0.7, 0.4, 0.22) + tag([box((0.05, 0.36, -0.22), (0.66, 0.1, 0.1), ROCK[0], ROCK)], pit=1)
-    o += tag([box((-0.1, 0.1, -0.22), (0.12, 0.08, 0.06), STONE[0], STONE)], pit=1)
-    for (x, y) in ((-0.45, -0.25), (-0.33, -0.27), (-0.39, -0.17)): o.append(box((x, y, 0), (0.1, 0.08, 0.07), STONE[0], STONE))
-    o.append(box((-0.39, -0.25, 0.07), (0.1, 0.08, 0.07), STONE[0], STONE))
-    dx, dy = 0.5, -0.12
-    o.append(bar((dx, dy, 0), (dx, dy, 0.5), 0.03, LOG[1])); o.append(bar((dx, dy, 0.48), (0.15, 0.15, 0.52), 0.022, LOG[0]))
-    o.append(bar((0.15, 0.15, 0.52), (0.15, 0.15, 0.1), 0.004, '#3a3a3a')); o.append(box((0.15, 0.15, 0.03), (0.08, 0.07, 0.07), STONE[0], STONE))
+def b_salt_pans(_):  # hexagonal evaporation pans in a honeycomb, some white with salt, a heap
+    r = 0.165; sp = r * math.sqrt(3); o = []
+    cells = [(q, rr) for q in range(-2, 3) for rr in range(-2, 3) if abs(q + rr) <= 2]
+    for n, (q, rr) in enumerate(cells):
+        x = sp * (q * math.cos(math.radians(30)) + rr * 0); y = sp * (q * math.sin(math.radians(30)) + rr)
+        if (q, rr) in ((2, -1), (-2, 1)):  # two spots left for the salt heaps
+            o += mound(x, y, 0.13, 0.13, ('#ffffff', '#ecece8', '#c8c8c0'), segs=6, top=0.25)
+            continue
+        o.append(cone((x, y, 0), r, 0.024, CLAY[1], segs=6, r_top=r, shade=(CLAY[0], CLAY[2])))
+        k = (n * 7 + q * 3 + rr) % 4
+        c = '#f4f4f0' if k == 0 else ('#c8e0f0' if k == 1 else '#7fb6e8')
+        o.append(cone((x, y, 0.016), r * 0.84, 0.012, c, segs=6, r_top=r * 0.84, shade=(c, c)))
+    return o + sack(-0.62, -0.2) + sack(-0.55, -0.26) + sack(0.6, 0.25)
+def b_quarry(_):  # an irregular pit cut down in two terraces, blocks stacked beside it, a derrick over it
+    o = pit_poly(0.0, 0.12, 0.5, 0.34, 0.3, 13)
+    o += tag([box((0.12, 0.2, -0.3), (0.12, 0.08, 0.06), STONE[0], STONE), box((-0.14, 0.1, -0.5 * 0.3), (0.1, 0.07, 0.05), STONE[0], STONE)], pit=1)
+    for (x, y) in ((-0.55, -0.35), (-0.43, -0.37), (-0.49, -0.27)): o.append(box((x, y, 0), (0.1, 0.08, 0.07), STONE[0], STONE))
+    o.append(box((-0.49, -0.35, 0.07), (0.1, 0.08, 0.07), STONE[0], STONE))
+    dx, dy = 0.58, 0.0
+    o.append(bar((dx, dy, 0), (dx, dy, 0.52), 0.03, LOG[1])); o.append(bar((dx, dy, 0.5), (0.18, 0.12, 0.55), 0.022, LOG[0]))
+    o.append(bar((0.18, 0.12, 0.55), (0.18, 0.12, 0.1), 0.004, '#3a3a3a'))
     for (a, b) in (((dx - 0.1, dy - 0.08), (dx, dy)), ((dx + 0.1, dy - 0.08), (dx, dy))): o.append(bar((a[0], a[1], 0), (b[0], b[1], 0.3), 0.016, LOG[2]))
-    return o + cart(0.05, -0.38)
+    return o + cart(0.2, -0.45)
 def b_kiln(_):  # bottle kiln and stacks of bricks
     o = [cone((0.1, 0.12, 0), 0.24, 0.3, BRICK[1], segs=10, r_top=0.2, shade=(BRICK[0], BRICK[2])),
          cone((0.1, 0.12, 0.3), 0.2, 0.25, BRICK[1], segs=10, r_top=0.07, shade=(BRICK[0], BRICK[2])),
@@ -421,12 +562,6 @@ def shaft(x, y, s=0.2):
     o.append(bar((x + s * 0.62, y, 0.18), (x + s * 0.62, y - 0.06, 0.12), 0.012, DKWOOD[2]))  # the crank
     o.append(bar((x, y, 0.17), (x, y, 0.06), 0.004, '#2a2a2a')); o.append(cone((x, y, 0.03), 0.025, 0.035, WOOD[1], segs=6, r_top=0.03))
     return o
-def _mine(ore):
-    oc = ore_col(ore)
-    o = shaft(-0.05, 0.12)
-    o += mound(0.42, 0.18, 0.13, 0.08, oc, segs=6, top=0.2) + mound(-0.45, 0.2, 0.11, 0.06, ROCK, segs=6, top=0.2)
-    o += G(rails(-0.05, -0.02, 0.15, -0.5)) + minecart(0.1, -0.38, oc)
-    return o + logs(-0.45, -0.22, 2, 0.18, 0.04, 'y') + T(lantern(), 0.1, -0.02)
 def portal(ore, w=0.24, h=0.22):
     """A mine's way in on a mountainside: a timber frame round a dark opening, a little spoil tipped below.
     Drawn on the mountain at the height of its slope there, so it makes no hill of its own."""
@@ -438,30 +573,64 @@ def portal(ore, w=0.24, h=0.22):
     return o + T(lantern(), -0.18, -0.04)
 def lantern():
     return [bar((0, 0, 0), (0, 0, 0.12), 0.01, DKWOOD[1]), box((0, 0, 0.12), (0.025, 0.025, 0.03), '#ffd060', ('#ffd060',) * 3)]
-def b_copper_mine(_): return _mine('copper') + nochim_hut(0.5, -0.15, 0.13, 0.1, 0.15, 0.09, 'shingle', PLANK)
-def b_silver_mine(_):
-    o = _mine('silver')
-    o += [box((0.45 - k * 0.12, -0.12 - k * 0.04, 0.0), (0.14, 0.05, 0.03 + k * 0.03), PLANK[1], PLANK) for k in range(3)]  # sluice
+MINE_SPOIL = ('#8a8478', '#6a645a', '#4a463e')
+def _spoil():  # a heap of mixed spoil with flecks of every ore in it: one mine for copper, iron and silver
+    o = mound(0.42, 0.18, 0.15, 0.1, MINE_SPOIL, segs=6, top=0.25) + mound(-0.45, 0.2, 0.12, 0.07, ROCK, segs=6, top=0.2)
+    for (x, y, z, c) in ((0.38, 0.14, 0.09, '#58b890'), (0.47, 0.2, 0.07, '#b06040'), (0.42, 0.1, 0.1, '#e0e4ec'), (-0.45, 0.17, 0.06, '#b06040')): o.append(box((x, y, z), (0.03, 0.025, 0.02), c, (c, c, c)))
     return o
-def b_copper_mine_slope(_): return portal('copper')
-def b_silver_mine_slope(_): return portal('silver')
-def b_iron_mine_slope(_): return portal('iron', 0.27, 0.24)
+SHAFT = dict(col=('#6a5a46', '#54483a', '#3a3026'), deep=('#3a3026', '#2a221a', '#1a140e'), floor='#0e0b08')  # a dark hole going down
+def _windlass(x, y, s=0.2):
+    o = [bar((x + sx * s * 0.55, y, 0), (x + sx * s * 0.55, y, 0.2), 0.025, LOG[1]) for sx in (-1, 1)]
+    o.append(bar((x - s * 0.62, y, 0.2), (x + s * 0.62, y, 0.2), 0.03, LOG[0]))
+    o.append(bar((x + s * 0.62, y, 0.2), (x + s * 0.62, y - 0.06, 0.14), 0.012, DKWOOD[2]))  # the crank
+    return o + [bar((x, y, 0.19), (x, y, -0.05), 0.004, '#2a2a2a')]
+def b_mine(_):  # level 1: a hole sunk in the ground with a windlass over it, a heap of spoil, a hut
+    return pit_poly(-0.05, 0.1, 0.21, 0.15, 0.22, 10, seed=7, **SHAFT) + _windlass(-0.05, 0.2, 0.26) + _spoil() + planks(-0.45, -0.25, 3, 0.2) + T(lantern(), 0.18, -0.06) + nochim_hut(0.5, -0.15, 0.13, 0.1, 0.15, 0.09, 'shingle', PLANK)
+def b_mine_2(_):  # level 2: a bigger timbered shaft under a gallows frame with a pulley, a ladder down, more spoil
+    o = pit_poly(-0.05, 0.1, 0.27, 0.19, 0.3, 11, seed=9, **SHAFT)
+    for sx in (-1, 1): o += [bar((-0.05 + sx * 0.2, 0.06, 0), (-0.05 + sx * 0.08, 0.12, 0.42), 0.035, DKWOOD[1]), bar((-0.05 + sx * 0.2, 0.2, 0), (-0.05 + sx * 0.08, 0.12, 0.42), 0.03, DKWOOD[1])]
+    o += [bar((-0.18, 0.12, 0.42), (0.08, 0.12, 0.42), 0.035, DKWOOD[0])] + wheel(-0.05, 0.1, 0.4, 0.06, plane='xz', col=LOG, spokes=4, paddles=False, th=1.5)
+    o += [bar((-0.05, 0.1, 0.36), (-0.05, 0.1, 0.0), 0.005, '#2a2a2a'), bar((0.1, 0.06, -0.1), (0.14, 0.1, 0.12), 0.014, LOG[0])]  # rope; a ladder's rail
+    return o + _spoil() + mound(0.3, 0.4, 0.12, 0.08, MINE_SPOIL, segs=6, top=0.25) + planks(-0.45, -0.25, 4, 0.22) + nochim_hut(0.5, -0.15, 0.15, 0.11, 0.17, 0.1, 'shingle', PLANK)
+def b_mine_3(_):  # level 3: a tall dark headframe tower over the shaft, a big winding wheel, a stone hut
+    o = []  # (no square of trodden ground under it: it read as a hard shadow)
+    sx, sy = -0.1, 0.1
+    o.append(box((sx, sy, 0), (0.3, 0.3, 0.05), STONE[0], STONE)); o += tag([box((sx, sy, 0.045), (0.2, 0.2, 0.008), DARK, (DARK,) * 3)], pit=1)
+    for (dx, dy) in ((-0.15, -0.12), (0.15, -0.12), (-0.15, 0.12), (0.15, 0.12)):
+        o.append(bar((sx + dx, sy + dy, 0.03), (sx + dx * 0.3, sy + dy * 0.3, 0.85), 0.05, DKWOOD[1]))
+    for z in (0.25, 0.5):
+        o.append(bar((sx - 0.12, sy - 0.1, z), (sx + 0.12, sy - 0.1, z), 0.022, LOG[0])); o.append(bar((sx - 0.12, sy + 0.1, z), (sx + 0.12, sy + 0.1, z), 0.022, LOG[0]))
+    o.append(box((sx, sy, 0.84), (0.16, 0.16, 0.04), DKWOOD[0], DKWOOD))
+    # a small pulley wheel inside the top of the frame, under a little pitched cap (a big wheel read as horns)
+    o += wheel(sx, sy - 0.1, 0.78, 0.07, plane='xz', col=LOG, spokes=6, paddles=False, th=1.6)
+    o += T([gable(0.11, 0.11, 0.0, 0.09, ROOFS['dark'], 0.0)], sx, sy); o[-1].location.z += 0.88
+    o.append(bar((sx, sy - 0.1, 0.78), (sx, sy - 0.02, 0.05), 0.006, '#1a1a1a'))
+    o += nochim_hut(0.45, 0.25, 0.2, 0.15, 0.2, 0.12, 'dark', STONE)
+    o += mound(-0.48, -0.25, 0.24, 0.2, MINE_SPOIL, segs=7, top=0.3) + mound(-0.3, -0.42, 0.12, 0.1, ROCK, segs=6, top=0.3)
+    for (x, y, z, c) in ((-0.45, -0.22, 0.17, '#58b890'), (-0.52, -0.3, 0.14, '#b06040'), (-0.4, -0.28, 0.16, '#e0e4ec')): o.append(box((x, y, z), (0.04, 0.03, 0.025), c, (c, c, c)))
+    return o
+def _bigcart(x, y, ore):  # a mine cart a size up, in pale iron, so it reads at a glance
+    return [box((x, y, 0.02), (0.12, 0.085, 0.07), '#9aa0aa', ('#b8bec8', '#9aa0aa', '#6a707a')), box((x, y, 0.085), (0.1, 0.065, 0.022), ore[0], ore),
+            box((x - 0.04, y - 0.045, 0.0), (0.03, 0.01, 0.03), '#3a3a40', ('#3a3a40',) * 3), box((x + 0.04, y - 0.045, 0.0), (0.03, 0.01, 0.03), '#3a3a40', ('#3a3a40',) * 3)]
+def _carts(x0, y0, x1, y1):  # light rails on pale sleepers out from the shaft, two loaded carts: only for a village that has mine carts
+    o = []
+    n = int(math.hypot(x1 - x0, y1 - y0) / 0.06)
+    for k in range(n + 1):
+        t = k / max(1, n); o.append(box((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0), (0.09, 0.016, 0.006), '#b89a6a', ('#b89a6a',) * 3))
+    for sgn in (-1, 1): o.append(bar((x0 + sgn * 0.025, y0, 0.008), (x1 + sgn * 0.025, y1, 0.008), 0.008, '#c8ccd4'))
+    return G(o) + _bigcart(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75, ore_col('iron')) + _bigcart(x0 + (x1 - x0) * 0.35, y0 + (y1 - y0) * 0.35, ore_col('copper'))
+def b_mine_c(_): return b_mine(None) + _carts(0.0, -0.04, 0.15, -0.5)
+def b_mine_2_c(_): return b_mine_2(None) + _carts(0.0, -0.06, 0.15, -0.5)
+def b_mine_3_c(_): return b_mine_3(None) + _carts(-0.05, -0.05, 0.35, -0.32)
+def b_mine_slope(_): return portal('stone', 0.26, 0.23)
+def b_mine_2_slope(_): return portal('stone', 0.26, 0.23) + [bar((-0.2, -0.02, 0), (-0.14, -0.02, 0.3), 0.03, LOG[1]), bar((0.2, -0.02, 0), (0.14, -0.02, 0.3), 0.03, LOG[1])]  # props shoring the way in
+def b_mine_3_slope(_):  # a hoist beam and wheel over the portal
+    o = portal('stone', 0.28, 0.25)
+    o += [bar((-0.16, -0.02, 0), (-0.16, -0.02, 0.42), 0.04, DKWOOD[1]), bar((0.16, -0.02, 0), (0.16, -0.02, 0.42), 0.04, DKWOOD[1]), bar((-0.2, -0.02, 0.42), (0.2, -0.02, 0.42), 0.045, DKWOOD[0])]
+    return o + wheel(0.0, -0.04, 0.38, 0.09, plane='xz', col=LOG, spokes=6, paddles=False)
 def b_quarry_slope(_):  # blocks cut from the mountainside, stacked on a ledge
     o = [box((-0.05, 0, 0), (0.1, 0.08, 0.07), STONE[0], STONE), box((0.07, 0.0, 0), (0.1, 0.08, 0.07), STONE[0], STONE), box((0.01, 0.0, 0.07), (0.1, 0.08, 0.07), STONE[0], STONE)]
     o += [bar((-0.18, 0.02, 0), (-0.18, 0.02, 0.3), 0.025, LOG[1]), bar((-0.18, 0.02, 0.29), (0.05, 0.05, 0.32), 0.02, LOG[0])]
-    return o
-def b_iron_mine(_):  # a deep mine: headframe and winding wheel over a shaft
-    o = G(patch(0, -0.05, 0.9, 0.7, '#8a7a64'))
-    sx, sy = -0.05, 0.05
-    o.append(box((sx, sy, 0), (0.24, 0.24, 0.04), LOG[0], LOG)); o += tag([box((sx, sy, 0.035), (0.16, 0.16, 0.008), DARK, (DARK,) * 3)], pit=1)
-    for (dx, dy) in ((-0.12, -0.12), (0.12, -0.12), (-0.12, 0.12), (0.12, 0.12)):
-        o.append(bar((sx + dx, sy + dy, 0.03), (sx + dx * 0.35, sy + dy * 0.35, 0.65), 0.04, LOG[1]))
-    o.append(bar((sx - 0.12, sy - 0.12, 0.3), (sx + 0.12, sy - 0.12, 0.3), 0.018, LOG[0]))
-    o.append(box((sx, sy, 0.63), (0.1, 0.1, 0.03), LOG[0], LOG))
-    o += wheel(sx, sy - 0.02, 0.72, 0.12, plane='xz', col=DKWOOD, spokes=6, paddles=False)
-    o.append(bar((sx, sy - 0.02, 0.72), (sx, sy, 0.05), 0.004, '#2a2a2a'))
-    o += nochim_hut(0.45, 0.2, 0.18, 0.14, 0.2, 0.12, 'slate', STONE) + chimney(0.55, 0.2, 0.2, 0.18)
-    o += mound(-0.45, -0.3, 0.17, 0.12, ore_col('iron'), segs=6, top=0.2) + minecart(-0.1, -0.32, ore_col('iron')) + G(rails(-0.05, -0.08, -0.25, -0.5))
     return o
 def _furnace(x, y, r=0.13, h=0.42, col=STONE, glow=True):
     o = [cone((x, y, 0), r, h, col[1], segs=8, r_top=r * 0.7, shade=(col[0], col[2]))]
@@ -472,20 +641,24 @@ def b_smelter(_):
     o += mound(-0.45, -0.25, 0.13, 0.09, ore_col('copper'), segs=6, top=0.2) + mound(0.4, -0.3, 0.1, 0.07, ('#4a4a4a', '#333333', '#222222'), 6, 0.2)
     o += [box((0.05, -0.3, 0), (0.12, 0.05, 0.03), '#d08850', ('#d08850', '#b06838', '#804828'))]  # ingots
     return o + logs(0.0, -0.45, 2, 0.2, 0.04)
-def b_roasting_heap(_):  # ore piled on burning wood, smoking
-    o = mound(0, 0.05, 0.4, 0.2, ('#7a6a5a', '#5e5040', '#40362a'), segs=9, top=0.4)
-    for k in range(5):
-        a = -0.6 - k * 0.5
-        o.append(box((math.cos(a) * 0.3, 0.05 + math.sin(a) * 0.22, 0.02), (0.05, 0.04, 0.04), FIRE[1], FIRE))
-    o += [box((0, 0.05, 0.2), (0.3, 0.2, 0.008), '#c04a20', ('#c04a20',) * 3)]
-    return o + logs(-0.5, -0.4, 3, 0.25, 0.045) + mound(0.5, -0.35, 0.12, 0.08, ore_col('copper'), 6, 0.2)
+def b_roasting_heap(_):  # ore piled in uneven heaps over burning wood, crusted with sulfur, smoking
+    o = []
+    cols = [('#7a6a5a', '#5e5040', '#40362a'), ore_col('iron'), ('#8a8a84', '#6a6a64', '#4c4c46'), ('#6a5a48', '#524434', '#3a3024')]
+    for n, (x, y, r, h) in enumerate(((0.0, 0.05, 0.3, 0.22), (-0.47, 0.1, 0.18, 0.13), (0.47, 0.12, 0.19, 0.14), (-0.27, -0.18, 0.17, 0.11), (0.27, -0.2, 0.17, 0.1), (-0.25, 0.3, 0.15, 0.1), (0.25, 0.33, 0.15, 0.1))):
+        o += mound(x, y, r, h, cols[n % 4], segs=5 + n % 3, top=0.35)
+        o[-1].rotation_euler = (0, 0, n * 0.7)
+    for (x, y, z) in ((0.1, -0.1, 0.07), (-0.45, 0.1, 0.1), (0.5, 0.14, 0.1), (-0.2, 0.3, 0.06), (0.0, 0.1, 0.21), (0.3, -0.18, 0.06)):
+        o.append(box((x, y, z), (0.05, 0.04, 0.035), FIRE[1], FIRE))   # embers showing through
+    for (x, y, z) in ((0.12, 0.0, 0.2), (-0.12, 0.08, 0.2), (0.55, 0.1, 0.14), (-0.55, 0.04, 0.12), (0.06, -0.3, 0.1), (-0.3, -0.2, 0.1)):
+        o.append(box((x, y, z), (0.045, 0.03, 0.012), '#e8d848', ('#e8d848',) * 3))  # sulfur crust
+    return o + logs(-0.55, -0.4, 3, 0.25, 0.045) + mound(0.5, -0.35, 0.12, 0.08, ore_col('copper'), 6, 0.2)
 def b_bloomery(_):  # a clay shaft furnace, bellows, a smith's block
     o = _furnace(-0.1, 0.12, 0.13, 0.4, CLAY) + shed(0.3, 0.12, 0.17, 0.13, 0.2, 0.1, 'thatch')
     o.append(box((0.08, 0.02, 0), (0.1, 0.06, 0.04), HIDE[1], HIDE))
     o.append(box((0.0, -0.3, 0), (0.07, 0.07, 0.08), LOG[0], LOG)); o.append(box((0.0, -0.3, 0.08), (0.09, 0.04, 0.03), IRON, (IRON,) * 3))
     return o + mound(-0.45, -0.25, 0.12, 0.08, ore_col('iron'), 6, 0.2) + logs(0.4, -0.35, 2, 0.2, 0.04)
 def b_silver_refinery(_):
-    o = nochim_hut(0.05, 0.15, 0.3, 0.18, 0.26, 0.14, 'slate', STONE) + chimney(0.25, 0.15, 0.26, 0.24, 0.07)
+    o = nochim_hut(0.05, 0.15, 0.3, 0.18, 0.26, 0.14, 'verdigris', STONE) + chimney(0.25, 0.15, 0.26, 0.24, 0.07)
     o += _furnace(-0.45, -0.1, 0.1, 0.22, BRICK) + [box((-0.15, -0.3, 0), (0.16, 0.06, 0.03), '#e0e4ec', ('#e0e4ec', '#b4bcc8', '#848c9a'))]
     return o + crate(0.4, -0.3) + barrel(0.48, -0.22)
 def b_bronze_foundry(_):
@@ -494,10 +667,23 @@ def b_bronze_foundry(_):
     o += [box((-0.1, -0.3, 0), (0.3, 0.12, 0.03), '#c8a070', ('#c8a070', '#a88050', '#806038'))]  # moulds in sand
     o += [box((0.25, -0.3, 0), (0.1, 0.05, 0.03), '#d8a040', ('#d8a040', '#b88028', '#8a5c18'))]
     return o + barrel(0.48, -0.2)
-def b_forager_camp(_):
-    o = lean_to(-0.2, 0.15) + fire(0.15, -0.05)
-    for (x, y) in ((0.35, 0.2), (0.42, 0.1), (-0.45, -0.2)): o += [cone((x, y, 0), 0.04, 0.06, '#c8a060', segs=8, r_top=0.05, shade=('#e0c080', '#a88040'))]
-    return o + broadleaf(0.5, 0.42, 0.9) + broadleaf(-0.55, 0.35, 0.8, '#7040a0')
+def b_forager_camp(_):  # a lean-to, a fire with a pot, a drying rack of herbs, baskets of berries, mushrooms, fruiting bushes
+    o = [cone((-0.25, 0.2, 0), 0.2, 0.36, '#c8a878', segs=7, r_top=0.01, shade=('#e4c898', '#8a6c44')),
+         box((-0.25, 0.0, 0), (0.07, 0.03, 0.12), '#2a1c10', ('#2a1c10',) * 3)] + [bar((-0.25, 0.2, 0.34), (-0.25, 0.2, 0.44), 0.012, LOG[1])] + fire(0.12, 0.0)
+    o += [cone((0.12, 0.0, 0.0), 0.05, 0.05, '#2a2a2e', segs=8, r_top=0.045, shade=('#44444a', '#1c1c20'))]  # pot over the fire
+    for sx in (0.04, 0.2): o.append(bar((sx, 0.0, 0), (sx, 0.0, 0.1), 0.01, LOG[1]))
+    o.append(bar((0.04, 0.0, 0.1), (0.2, 0.0, 0.1), 0.01, LOG[0]))
+    # a rack hung with bundles of herbs
+    for sx in (-0.5, -0.12): o.append(bar((sx, -0.3, 0), (sx, -0.3, 0.2), 0.016, LOG[1]))
+    o.append(bar((-0.5, -0.3, 0.19), (-0.12, -0.3, 0.19), 0.012, LOG[0]))
+    for k, c in enumerate(('#6aa04a', '#c8a050', '#8a5a9a', '#6aa04a', '#c8a050')):
+        o.append(box((-0.46 + k * 0.08, -0.3, 0.1), (0.035, 0.02, 0.085), c, (c, c, c)))
+    # baskets of berries and roots, mushrooms
+    for (x, y, c) in ((0.38, -0.1, '#b03050'), (0.46, -0.22, '#d0a050'), (0.28, -0.32, '#8a5a9a')):
+        o += barrel(x, y, 0.045, 0.06, WOOD) + [box((x, y, 0.055), (0.07, 0.07, 0.012), c, (c, c, c))]
+    for (x, y) in ((-0.05, -0.1), (0.0, -0.18), (0.55, 0.05)):
+        o += [cone((x, y, 0), 0.016, 0.04, '#f0e4cc', segs=6), cone((x, y, 0.035), 0.034, 0.03, '#c04830', segs=8, r_top=0.005, shade=('#d85840', '#903020'))]
+    return o + broadleaf(0.5, 0.42, 1.0, '#c02848') + broadleaf(-0.6, 0.38, 0.9, '#7040a0') + broadleaf(0.05, 0.5, 0.7, '#e0c020')
 def b_lumber_camp(_):
     o = hut(-0.3, 0.25, 0.2, 0.15, 0.22, 0.13, 'shingle', WOOD)
     o += logs(0.25, -0.05, 3, 0.4, 0.055) + logs(-0.15, -0.35, 2, 0.32, 0.05)
@@ -526,9 +712,21 @@ def b_sawmill(_):  # a mill on the stream: wheel turning the saw in an open shed
     o.append(box((0.0, 0.05, 0.06), (0.5, 0.06, 0.03), LOG[0], LOG))  # saw bench
     o.append(box((0.0, 0.05, 0.09), (0.36, 0.04, 0.04), LOG[0], (LOGEND, LOG[1], LOGEND)))
     o.append(box((0.0, 0.0, 0.06), (0.01, 0.01, 0.16), '#c8c8d0', ('#c8c8d0',) * 3))
-    o += [box((0.42, 0.1, 0), (0.06, 0.4, 0.012), WATER, (WATER, '#3a70b8', '#2c5c9c'))]
-    o += wheel(0.42, 0.05, 0.15, 0.14, plane='yz', col=WOOD)
     return o + planks(-0.35, -0.38) + logs(0.15, -0.4, 3, 0.32, 0.05)
+SAWMILL_FRAMES = 12  # over an eighth turn (eight paddles look the same every 45 degrees)
+def sawmill_wheel(turn):
+    """The sawmill's undershot water wheel at `turn` (0..1 of an eighth turn): it dips into a flowing stream along its foot
+    (still water wouldn't turn it), facing the camera beside the shed."""
+    WT = (WATER, '#3a70b8', '#2c5c9c'); KB = ('#d8d2c0', '#b8b2a0', '#8a8474')
+    o = [box((0.5, 0.0, 0), (0.8, 0.26, 0.014), KB[0], KB), box((0.5, 0.0, 0.014), (0.8, 0.18, 0.01), WATER, WT)]  # the stream, stone-banked
+    for k in range(3): o.append(box((0.22 + k * 0.28, -0.03, 0.026), (0.07, 0.012, 0.004), '#d8ecf8', ('#d8ecf8',) * 3))  # flecks of current
+    o += wheel(0.5, 0.0, 0.19, 0.2, w=0.07, plane='xz', col=('#b07840', '#8a5a2c', '#5a3818'), spokes=8, paddles=True, rot=-turn * math.pi / 4, th=2.6)
+    for k in range(32):  # a dark ring just outside the paddles: the same outline in every frame
+        a0, a1 = 2 * math.pi * k / 32, 2 * math.pi * (k + 1) / 32
+        o.append(bar((0.5 + math.cos(a0) * 0.235, -0.04, 0.19 + math.sin(a0) * 0.235), (0.5 + math.cos(a1) * 0.235, -0.04, 0.19 + math.sin(a1) * 0.235), 0.022, '#1a1008'))
+    o += [bar((0.12, 0.02, 0.19), (0.5, 0.0, 0.19), 0.03, DKWOOD[1])]  # the shaft to the saw
+    for x in (0.3, 0.7): o.append(bar((x, 0.0, 0), (x, 0.0, 0.19), 0.0, DKWOOD[1])) if False else None
+    return o
 def b_pen(_):  # sheep fold: hurdles round a shelter
     o = fence(ring(0.62, 14, 0.75), h=0.08, gaps=(10,))
     return o + nochim_hut(0.1, 0.2, 0.2, 0.12, 0.13, 0.1, 'thatch', PLANK) + [box((-0.25, -0.15, 0), (0.18, 0.05, 0.05), PLANK[1], PLANK)] + sack(-0.4, 0.2, 0.035, WHEAT)
@@ -537,7 +735,8 @@ def b_dairy(_):
     for k in range(3): o += [cone((-0.35 + k * 0.08, -0.25, 0), 0.03, 0.09, '#b4b8c0', segs=8, r_top=0.022, shade=('#d4d8e0', '#8c9098'))]
     o += [box((0.32, -0.25, 0), (0.18, 0.1, 0.06), WOOD[0], WOOD)]
     for k in range(3): o.append(cone((0.27 + k * 0.05, -0.25, 0.06), 0.022, 0.02, '#f0d070', segs=8, r_top=0.022))  # cheeses
-    return o + fence(rect(-0.45, 0.36, 0.45, 0.56, 0.15), closed=False)
+    o += [box((-0.1, -0.42, 0), (0.34, 0.08, 0.07), WOOD[0], WOOD)] + mound(-0.5, -0.38, 0.1, 0.08, ('#ecd488', '#d4b464', '#a88a40'), 7, 0.3)  # a trough, a hay heap
+    return o
 def b_stable(_):  # a long low stable, stall doors open
     o = [box((0, 0.15, 0), (0.8, 0.28, 0.2), PLANK[1], PLANK), gable(0.43, 0.19, 0.19, 0.36, ROOFS['thatch'], 0.15)]
     o[-1].location.y += 0.15
@@ -550,38 +749,68 @@ def b_cart_shed(_):
     o = shed(0.0, 0.15, 0.32, 0.18, 0.22, 0.12, 'shingle')
     o += cart(-0.1, 0.05) + cart(0.45, -0.3) + T(wheel(0, 0, 0.06, 0.06, plane='yz', col=DKWOOD, spokes=6, paddles=False), -0.45, -0.25)
     return o + logs(-0.3, -0.4, 2, 0.2, 0.04)
-def b_nitre_beds(_):  # long thatched heaps of dung, earth and ash
+def b_nitre_beds(_):  # long dark windrows of dung and ash, white with saltpetre where it blooms, a leaching tub
     o = []
-    for y in (-0.35, -0.05, 0.25):
-        o.append(box((0, y, 0), (1.0 - abs(y), 0.16, 0.08), '#8a7050', ('#7a6040', '#6a5038', '#503c28')))
-        o.append(gable(0.5 - abs(y) / 2 + 0.03, 0.1, 0.07, 0.16, ROOFS['thatch'], 0.0)); o[-1].location.y += y
-    return o + barrel(0.55, -0.45) + [bar((-0.6, -0.45, 0), (-0.55, -0.4, 0.2), 0.01, LOG[1])]
+    dark = ('#6a4a32', '#523624', '#382416')
+    for y in (0.05, 0.42):
+        for k in range(5):
+            x = -0.45 + k * 0.2 + (y * 0.15)
+            o += mound(x, y, 0.15, 0.12 + 0.02 * ((k + int(y * 10)) % 2), dark, segs=7, top=0.3)
+            if (k + int(y * 10)) % 2 == 0: o.append(box((x, y - 0.02, 0.115), (0.07, 0.05, 0.012), '#f4f4ee', ('#f4f4ee',) * 3))  # the white bloom
+    o += barrel(0.6, -0.2, 0.07, 0.14, DKWOOD) + barrel(0.5, -0.3, 0.06, 0.12, DKWOOD)
+    return o + mound(-0.62, 0.3, 0.09, 0.06, ('#a8a49c', '#8a867e', '#6a665e'), 6, 0.3)
 def b_powder_mill(_):  # stone mill on a race, set apart, with a wheel
-    o = nochim_hut(-0.05, 0.15, 0.26, 0.17, 0.24, 0.14, 'slate', STONE)
+    o = nochim_hut(-0.05, 0.15, 0.26, 0.17, 0.24, 0.14, 'shingle', STONE)
     o += [box((0.32, 0.12, 0), (0.08, 0.5, 0.014), WATER, (WATER, '#3a70b8', '#2c5c9c'))] + wheel(0.27, 0.1, 0.15, 0.15, plane='yz', col=WOOD)
-    o += barrel(-0.4, -0.25, col=DKWOOD) + barrel(-0.32, -0.3, col=DKWOOD) + barrel(-0.36, -0.22, col=DKWOOD, z=0.075)
+    for (x, y) in ((-0.45, -0.28), (-0.35, -0.32), (-0.4, -0.2)):  # powder kegs: pale staves, iron hoops, a lid
+        o += barrel(x, y, 0.05, 0.12, WOOD) + [box((x, y, 0.035), (0.108, 0.108, 0.01), '#4a4a52', ('#4a4a52',) * 3), box((x, y, 0.085), (0.108, 0.108, 0.01), '#4a4a52', ('#4a4a52',) * 3)]
+    o += sack(-0.25, -0.34, 0.045, ('#c8b890', '#a89870', '#80704c'))
     return o + flag(-0.55, 0.3, 0.0, RED, 0.35)
-def b_gun_foundry(_):  # a big brick foundry, tall stack, a cannon barrel cooling
-    o = nochim_hut(0.0, 0.18, 0.38, 0.2, 0.3, 0.16, 'slate', BRICK) + chimney(0.25, 0.25, 0.0, 0.8, 0.1, BRICK)
-    o.append(box((-0.1, -0.025, 0), (0.12, 0.02, 0.18), '#3a1a10', ('#3a1a10',) * 3))
-    o.append(bar((-0.35, -0.35, 0.035), (0.05, -0.35, 0.05), 0.06, '#5a5a60'))
-    o += [box((0.0, -0.35, 0), (0.06, 0.06, 0.03), DKWOOD[0], DKWOOD), box((-0.3, -0.35, 0), (0.06, 0.06, 0.03), DKWOOD[0], DKWOOD)]
-    for k in range(3): o.append(cone((0.35 + (k % 2) * 0.05, -0.3 - (k // 2) * 0.05, 0), 0.025, 0.04, '#333338', segs=6, r_top=0.02))
-    return o
-def b_gunsmith(_):
-    o = hall(0.0, 0.12, 0.3, 0.2, 0.26, 0.15, 0.16, 'tile', PLASTER)
-    o += [bar((0.36, -0.12, 0), (0.36, -0.12, 0.3), 0.012, DKWOOD[1]), bar((0.36, -0.12, 0.28), (0.48, -0.12, 0.28), 0.01, DKWOOD[1])]
-    o += [box((0.46, -0.12, 0.2), (0.08, 0.012, 0.07), '#e0c070', ('#e0c070',) * 3)]  # sign
-    return o + crate(-0.4, -0.25) + crate(-0.32, -0.28) + [box((-0.1, -0.32, 0), (0.2, 0.06, 0.06), WOOD[0], WOOD)]
-def b_siege_workshop(_):  # a great open frame; a ram and a catapult half-built
+def _musket(x, y, lean=0.1, z=0.0, L=0.26):
+    """A long gun stood against a rail: grey barrel over a brown stock."""
+    return [bar((x, y, z), (x + lean, y, z + L), 0.014, '#5a5a62'), bar((x, y, z), (x + lean * 0.4, y, z + L * 0.42), 0.026, '#7a4a28')]
+def b_gunsmith(_):  # a workshop with muskets racked outside, a big crossed-guns sign, an anvil and barrel blanks, powder kegs
+    o = hall(0.0, 0.2, 0.3, 0.2, 0.26, 0.15, 0.16, 'tile', PLASTER, 0)
+    for k in range(6): o += _musket(-0.4 + k * 0.07, -0.3, 0.04 + 0.01 * (k % 2), 0.0, 0.3)           # a rack of muskets
+    o += [bar((-0.43, -0.3, 0.0), (-0.43, -0.3, 0.14), 0.016, LOG[1]), bar((0.01, -0.3, 0.0), (0.01, -0.3, 0.14), 0.016, LOG[1]), bar((-0.44, -0.3, 0.14), (0.02, -0.3, 0.14), 0.014, LOG[0])]
+    o += [bar((0.42, -0.12, 0), (0.42, -0.12, 0.38), 0.016, DKWOOD[1]), box((0.42, -0.12, 0.26), (0.2, 0.014, 0.14), '#e8d8a0', ('#e8d8a0',) * 3)]  # the sign
+    o += [bar((0.33, -0.13, 0.28), (0.51, -0.13, 0.36), 0.014, '#5a5a62'), bar((0.33, -0.13, 0.36), (0.51, -0.13, 0.28), 0.014, '#5a5a62')]  # two guns crossed on it
+    o += [box((0.5, -0.32, 0), (0.1, 0.08, 0.05), IRON, ('#5c5c66', '#4a4a52', '#36363c')), box((0.5, -0.32, 0.05), (0.14, 0.05, 0.03), '#7a7a84', ('#8a8a94', '#6a6a74', '#4a4a54'))]  # anvil
+    for k in range(3): o.append(bar((0.2, -0.38 + k * 0.03, 0.01 + k * 0.03), (0.38, -0.38 + k * 0.03, 0.01 + k * 0.03), 0.026, '#5a5a62'))  # barrel blanks
+    return o + barrel(-0.5, 0.0, 0.04, 0.08, DKWOOD) + barrel(-0.44, 0.08, 0.04, 0.08, DKWOOD)
+def _siege(what):  # an open-sided shed; on its floor what is in production (k_siege_workshop_<order>), or nothing yet
     o = []
     for (x, y) in ((-0.5, -0.1), (0.5, -0.1), (-0.5, 0.35), (0.5, 0.35)): o.append(bar((x, y, 0), (x, y, 0.4), 0.03, LOG[1]))
     o += [bar((-0.5, -0.1, 0.4), (0.5, -0.1, 0.4), 0.03, LOG[0]), bar((-0.5, 0.35, 0.4), (0.5, 0.35, 0.4), 0.03, LOG[0])]
     o += T([gable(0.55, 0.27, 0.39, 0.55, ROOFS['shingle'], 0.0)], 0, 0.125)
-    o += [box((-0.15, 0.15, 0.03), (0.5, 0.18, 0.03), WOOD[0], WOOD), bar((-0.4, 0.15, 0.1), (0.1, 0.15, 0.1), 0.05, LOG[0])]  # ram
-    o += [box((0.0, -0.4, 0), (0.3, 0.14, 0.05), WOOD[0], WOOD), bar((-0.08, -0.4, 0.05), (0.0, -0.4, 0.22), 0.02, LOG[1]),
-          bar((0.08, -0.4, 0.05), (0.0, -0.4, 0.22), 0.02, LOG[1]), bar((0.0, -0.4, 0.08), (-0.25, -0.4, 0.3), 0.02, LOG[0])]
-    return o + logs(0.45, -0.45, 2, 0.25, 0.045) + planks(-0.5, -0.45, 3)
+    if what == 'ram':  # a ram log slung in a wheeled frame, an iron head
+        o += [box((-0.08, -0.3, 0.07), (0.56, 0.16, 0.03), WOOD[0], WOOD), bar((-0.4, -0.3, 0.17), (0.2, -0.3, 0.17), 0.09, LOG[0]), box((0.25, -0.3, 0.17), (0.1, 0.09, 0.09), '#6a6a74', ('#8a8a94', '#6a6a74', '#4a4a54'))]
+        o += [bar((-0.28, -0.3, 0.08), (-0.2, -0.3, 0.17), 0.016, LOG[1]), bar((0.08, -0.3, 0.08), (0.0, -0.3, 0.17), 0.016, LOG[1])]
+        o += wheel(-0.24, -0.4, 0.07, 0.07, plane='xz', col=DKWOOD, spokes=6, paddles=False, th=1.6) + wheel(0.1, -0.4, 0.07, 0.07, plane='xz', col=DKWOOD, spokes=6, paddles=False, th=1.6)
+    elif what == 'siege_tower':  # a broad timber tower on two big wheels: floors as ledges, a crenellated top, the drawbridge raised
+        X, Y, W, D, H = 0.55, -0.28, 0.3, 0.26, 0.82
+        FR = '#3a2412'
+        for (dx, dy) in ((-1, -1), (1, -1), (-1, 1), (1, 1)): o.append(bar((X + dx * W / 2, Y + dy * D / 2, 0.08), (X + dx * W * 0.42, Y + dy * D * 0.42, H), 0.05, FR))
+        o += [box((X, Y, 0.08), (W * 0.92, D * 0.92, H - 0.08), '#9a6a3a', ('#b07a44', '#9a6a3a', '#74502a'))]  # plank walls
+        for z in (0.3, 0.55): o.append(box((X, Y, z), (W + 0.04, D + 0.04, 0.025), FR, (FR,) * 3))  # the floors, standing out as ledges
+        o.append(box((X, Y, H), (W * 0.9, D * 0.9, 0.03), FR, (FR,) * 3))
+        for (dx, dy) in ((-0.11, -0.1), (0.11, -0.1), (-0.11, 0.1), (0.11, 0.1), (0.0, -0.1)): o.append(box((X + dx, Y + dy, H + 0.03), (0.06, 0.05, 0.06), '#9a6a3a', ('#b07a44', '#9a6a3a', '#74502a')))  # merlons
+        o.append(box((X, Y - D / 2 - 0.02, H - 0.2), (0.2, 0.02, 0.24), '#c0905a', ('#d8a870', '#c0905a', '#8a6038')))  # the drawbridge, raised
+        o += [box((X, Y, 0.0), (W + 0.06, 0.06, 0.08), DKWOOD[0], DKWOOD)]  # the axle beam
+        o += wheel(X - W / 2 - 0.02, Y - D / 2 - 0.01, 0.1, 0.1, plane='xz', col=LOG, spokes=6, paddles=False, th=1.6) + wheel(X + W / 2 + 0.02, Y - D / 2 - 0.01, 0.1, 0.1, plane='xz', col=LOG, spokes=6, paddles=False, th=1.6)
+        o += [bar((X, Y, H + 0.09), (X, Y, H + 0.25), 0.014, FR)] + flag(X, Y, H + 0.25, RED, 0.12, 0.12)
+    elif what == 'cannonballs':  # a pyramid of cast shot, a mould, a charcoal sack
+        for (x, y, z, n) in ((-0.1, -0.3, 0.0, 3), (0.1, -0.3, 0.0, 2)):
+            for i in range(n):
+                for j in range(n - i): o.append(cone((x + (i * 0.5 + j) * 0.055 - n * 0.03, y - i * 0.0, z + i * 0.045), 0.03, 0.05, '#3a3a40', segs=6, r_top=0.022))
+        o += [box((-0.4, -0.3, 0), (0.14, 0.1, 0.05), '#6a6a74', ('#6a6a74', '#54545e', '#3e3e46'))] + sack(0.35, -0.3, 0.05, ('#4a4a4a', '#333333', '#222222'))
+    elif what == 'cannon':  # a bronze cannon on its carriage
+        o += [bar((-0.25, -0.3, 0.1), (0.25, -0.3, 0.15), 0.11, '#d09a40'), box((0.0, -0.3, 0.03), (0.3, 0.13, 0.05), DKWOOD[0], DKWOOD)]
+        o += wheel(-0.1, -0.38, 0.07, 0.07, plane='xz', col=DKWOOD, spokes=6, paddles=False) + wheel(0.1, -0.38, 0.07, 0.07, plane='xz', col=DKWOOD, spokes=6, paddles=False)
+    else:  # nothing ordered yet: bare floor, a trestle and some tools
+        o += [box((-0.2, -0.3, 0), (0.3, 0.12, 0.08), WOOD[0], WOOD)]
+    return o + logs(0.45, -0.1, 2, 0.25, 0.045) + planks(-0.5, -0.45, 3)
+def b_siege_workshop(_): return _siege('')
 def b_weaver(_):  # a weaver's house, cloth drying on lines
     o = hall(-0.1, 0.18, 0.32, 0.2, 0.26, 0.15, 0.16, 'tile2', PLASTER2)
     for (x0, x1, y) in ((-0.5, 0.0, -0.3), (0.15, 0.6, -0.2)):
@@ -590,23 +819,19 @@ def b_weaver(_):  # a weaver's house, cloth drying on lines
             xx = x0 + (k + 0.6) * (x1 - x0) / 3.4
             o.append(box((xx, y, 0.1), (0.1, 0.008, 0.12), c, (c, c, c)))
     return o + sack(0.55, 0.35, 0.05, ('#f4f0e8', '#e4dccc', '#c0b8a4'))
-def b_scout_camp(_):  # tents and a lookout tower
-    o = tent(-0.35, 0.15, 0.13, 0.2, CLOTH) + tent(-0.1, 0.35, 0.12, 0.18, ('#d8c8a0', '#bca878', '#94805a')) + fire(-0.2, -0.15)
-    tx, ty = 0.32, 0.1
-    for (dx, dy) in ((-0.07, -0.07), (0.07, -0.07), (-0.07, 0.07), (0.07, 0.07)): o.append(bar((tx + dx * 1.4, ty + dy * 1.4, 0), (tx + dx, ty + dy, 0.62), 0.04, LOG[1]))
-    o += [box((tx, ty, 0.6), (0.18, 0.18, 0.025), PLANK[0], PLANK), box((tx, ty - 0.085, 0.625), (0.18, 0.012, 0.06), PLANK[1], PLANK)]
-    o += [bar((tx + 0.02, ty - 0.1, 0.0), (tx + 0.02, ty - 0.1, 0.6), 0.008, LOG[0])]
-    o += flag(tx + 0.08, ty + 0.08, 0.62, '#3a6ec8', 0.22, 0.1)
-    return o + pine(-0.6, -0.1, 0.8) + pine(0.6, 0.45, 0.9)
-def b_outfitter(_):  # a leatherworker's and armourer's shop, a mannequin in mail
-    o = hut(-0.1, 0.18, 0.3, 0.19, 0.27, 0.15, 'shingle', PLASTER, 1)
-    o += [bar((0.4, -0.2, 0), (0.4, -0.2, 0.15), 0.014, LOG[1]), box((0.4, -0.2, 0.1), (0.07, 0.04, 0.09), '#9098a4', ('#b0b8c4', '#9098a4', '#6a707c')),
-          cone((0.4, -0.2, 0.19), 0.028, 0.03, '#9098a4', segs=6)]
-    o.append(box((-0.35, -0.25, 0.0), (0.02, 0.15, 0.16), LOG[1], LOG)); o.append(box((-0.33, -0.25, 0.03), (0.01, 0.12, 0.11), HIDE[1], HIDE))
-    o += [bar((0.15, -0.35, 0), (0.25, -0.3, 0.2), 0.01, LOG[0]), bar((0.18, -0.35, 0), (0.26, -0.32, 0.2), 0.01, LOG[0])]  # spears leaning
-    return o + crate(0.55, 0.2)
+def b_outfitter(_):  # a leatherworker's and armourer's: hides stretched on frames, a wall of shields, bows, a mannequin in mail
+    o = hut(-0.1, 0.22, 0.3, 0.19, 0.27, 0.15, 'shingle', PLASTER, 1)
+    for k, c in enumerate(('#c03030', '#2c58b0', '#e0b020', '#2c58b0', '#c03030')):  # shields on a long rail
+        o.append(box((-0.45 + k * 0.1, -0.3, 0.07), (0.085, 0.014, 0.1), c, (c, c, c))); o.append(box((-0.45 + k * 0.1, -0.31, 0.11), (0.03, 0.012, 0.03), '#d8d8dc', ('#d8d8dc',) * 3))
+    o += [bar((-0.5, -0.3, 0), (-0.5, -0.3, 0.2), 0.016, LOG[1]), bar((0.0, -0.3, 0), (0.0, -0.3, 0.2), 0.016, LOG[1]), bar((-0.51, -0.3, 0.19), (0.01, -0.3, 0.19), 0.014, LOG[0])]
+    for k in range(2):  # a hide stretched on a frame
+        x = 0.28 + k * 0.17
+        o += [bar((x - 0.06, -0.2, 0), (x - 0.06, -0.2, 0.22), 0.012, LOG[1]), bar((x + 0.06, -0.2, 0), (x + 0.06, -0.2, 0.22), 0.012, LOG[1]), box((x, -0.2, 0.04), (0.11, 0.01, 0.15), '#d0a070', ('#d0a070', '#b88858', '#946838'))]
+    o += [bar((0.55, 0.0, 0), (0.55, 0.0, 0.3), 0.014, LOG[1]), bar((0.55, 0.0, 0.25), (0.62, 0.0, 0.2), 0.012, LOG[0]), bar((0.62, 0.0, 0.2), (0.55, 0.0, 0.1), 0.004, '#e0d8c0')]  # a bow
+    o += [bar((0.45, 0.2, 0), (0.45, 0.2, 0.18), 0.014, LOG[1]), box((0.45, 0.2, 0.1), (0.09, 0.05, 0.1), '#9098a4', ('#b0b8c4', '#9098a4', '#6a707c')), cone((0.45, 0.2, 0.2), 0.032, 0.035, '#9098a4', segs=6)]  # mail on a stand
+    return o + sack(-0.55, 0.0, 0.05, ('#b08858', '#8a6a40', '#6a4c2a'))
 def b_smithy(_):  # an open forge under a roof, anvil in front
-    o = [box((0.0, 0.25, 0), (0.6, 0.05, 0.22), STONE[1], STONE)] + shed(0.0, 0.12, 0.3, 0.17, 0.22, 0.14, 'slate', back=False)
+    o = [box((0.0, 0.25, 0), (0.6, 0.05, 0.22), STONE[1], STONE)] + shed(0.0, 0.12, 0.3, 0.17, 0.22, 0.14, 'dark', back=False)
     o += [box((-0.1, 0.17, 0), (0.18, 0.12, 0.1), STONE[1], STONE), box((-0.1, 0.17, 0.1), (0.1, 0.06, 0.008), FIRE[1], FIRE)]
     o += chimney(-0.1, 0.22, 0.1, 0.38, 0.07)
     o += [box((0.15, -0.2, 0), (0.06, 0.06, 0.06), LOG[0], LOG), box((0.15, -0.2, 0.06), (0.1, 0.04, 0.03), IRON, (IRON,) * 3)]
@@ -727,15 +952,18 @@ CAT = {f'k_{k[2:]}': fn for k, fn in list(globals().items()) if k.startswith('b_
 DOORS = {'k_mill': (0.1, -0.3), 'k_palisade': (0.0, -0.3)}
 # docks and shipyards stand in the water with their pier running to the one shore hex that holds them up: a sprite
 # for each of the six edges it can be (edge k is at 30 + 60k degrees; the model has the land at +y, edge 1)
-for _name in ('docks', 'shipyard'):
+for _w in ('ram', 'siege_tower', 'cannonballs', 'cannon'): CAT[f'k_siege_workshop_{_w}'] = (lambda _x=None, _w=_w: _siege(_w))
+for _name in ('docks', 'harbour', 'shipyard'):
     _fn = CAT.pop(f'k_{_name}')
     for _k in range(6):
         def _make(_unused=None, _f=_fn, _k=_k):
+            global VK
+            VK = _k
             objs = _f(None); bpy.context.view_layer.update()
             T(objs, 0, 0, math.radians(60 * (_k - 1)))
             return objs
         CAT[f'k_{_name}_r{_k}'] = _make
-        _a = math.radians(30 + 60 * _k); DOORS[f'k_{_name}_r{_k}'] = (math.cos(_a) * 0.55, math.sin(_a) * 0.55)
+        _a = math.radians(30 + 60 * _k + (180 if _name == 'shipyard' else 0)); DOORS[f'k_{_name}_r{_k}'] = (math.cos(_a) * 0.55, math.sin(_a) * 0.55)
 if True:
     only = os.environ.get('ONLY'); W = 64; H = 96; ax, ay = W // 2, H - W // 4
     reset_scene(); os.makedirs(OUT, exist_ok=True); done = []
@@ -776,6 +1004,11 @@ if True:
         door, cut = door_of(key, grid, DOORS.get(key, (0.0, -0.45)))
         if cut: print(f'WARNING {key}: {cut} edge(s) cut off from the door')
         meta['walk'][key] = pack_grid(grid); meta['doors'][key] = door
+    if not only or 'k_sawmill' in only:
+        for f in range(SAWMILL_FRAMES):
+            clear_objects(); objs = sawmill_wheel(f / SAWMILL_FRAMES)
+            shoot(f'k_sawmill_s{f}', objs, lambda ob: True, ss=4)
+        meta['frames']['k_sawmill_s'] = SAWMILL_FRAMES
     if not only or 'k_mill' in only:
         for f in range(SAIL_FRAMES):
             clear_objects(); objs = mill_sails(f / SAIL_FRAMES)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
 import { fmtLb, stepOf } from '../game/units'
-import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -354,7 +354,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           })}
         </div>
       )}
-      {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={i} depth={here.building.depth ?? 1} />}
+      {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} />}
       {here && BUILDINGS[here.building.type].smelts && here.village.id === v.id && <Works game={game} p={p} station={here.building.type} />}
       {dungeon && (
         <p style={{ margin: '4px 0' }}>
@@ -484,7 +484,7 @@ function Reserves({ left, wild, game: animals, building }: {
     const loose = left.ore === 'stone' ? 'loose stone' : `${name} at the surface`
     if (left.surface >= 1) lines.push(`${about(left.surface)} ${loose}`)
     else if (left.start > 0) lines.push(left.ore === 'stone' ? 'picked clean of stone' : `${name}: worked out at the surface`)
-    if (left.deep >= 1 && DIGGER[left.ore]) lines.push(`${about(left.deep)} more below${building && ['quarry', 'copper_mine', 'iron_mine', 'silver_mine'].includes(building) ? '' : ` (needs ${DIGGER[left.ore]})`}`)
+    if (left.deep >= 1 && DIGGER[left.ore]) lines.push(`${about(left.deep)} more below${building && ['quarry', 'mine'].includes(building) ? '' : ` (needs ${DIGGER[left.ore]})`}`)
     else if (left.deep < 1 && left.surface < 1 && left.ore !== 'stone') lines.push('nothing left')
   }
   if (wild > 0) lines.push(animals >= wild ? `game: ${wild} animals` : `game: ${Math.floor(animals)} of ${wild}, about ${GAME_REGROW} back a day`)

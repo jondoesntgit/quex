@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { distance as distanceOf } from '../world/hex'
+import { distance as distanceOf, neighbours } from '../world/hex'
 import { generateWorld } from '../world/generate'
 import type { World } from '../world/types'
 import { addDays, weekSeason } from './calendar'
-import { actionSize, apply, BRIDGES_FROM, ROLELESS_FROM, buildCost, SABBATH_FROM, TREES_FROM, cellIndex, dayScore, foodStock, inTerritory, landAt, newGame, pendingTicks, validate } from './reducer'
+import { actionSize, apply, BRIDGES_FROM, ROLELESS_FROM, buildCost, SABBATH_FROM, TREES_FROM, cellIndex, dayScore, digTarget, foodStock, inTerritory, landAt, newGame, pendingTicks, validate } from './reducer'
 import { spiral } from '../world/hex'
 import { hasTrees, isOpen, isVillageSite, cellLand } from '../world/land'
 import type { GameEvent, GameState } from './types'
@@ -97,7 +97,7 @@ describe('land: clear ground, trees, mountains', () => {
     expect(land.terrain).toBe('grass')
     expect(validate(s, world, ev('act', 'ann', at, { tokenId: med.id, action: 'build', building: 'house', ...t }))).toBeNull()
   })
-  it('mountains take mines and quarries, not houses', () => {
+  it('nothing new is built on a mountain: a quarry stands at its foot and digs into it', () => {
     const s = newGame(world, SUN)
     const site = sites.find((x) => x.role === 'mining')!
     apply(s, world, ev('join', 'ann', `${SUN}T08:00:00Z`, { name: 'Ann', role: 'mining', site, resetHour: 0, tz: 0 }))
@@ -107,7 +107,13 @@ describe('land: clear ground, trees, mountains', () => {
     apply(s, world, ev('progress', 'ann', at, { date: SUN, slot: 1, status: 'full' }))
     const med = s.players.ann.tokens[0]
     expect(validate(s, world, ev('act', 'ann', at, { tokenId: med.id, action: 'build', building: 'house', ...m }))).toMatch(/steep/)
-    expect(validate(s, world, ev('act', 'ann', at, { tokenId: med.id, action: 'build', building: 'quarry', ...m }))).toBeNull()
+    expect(validate(s, world, ev('act', 'ann', at, { tokenId: med.id, action: 'build', building: 'quarry', ...m }))).toMatch(/foot of the mountain/)
+    // on the hex next to it, the quarry works the mountain's rock
+    const foot = findIn(s, (i) => world.cells[i].terrain !== 'rock' && world.cells[i].terrain !== 'snow' && neighbours(world.cells[i].col, world.cells[i].row).some(([c, r]) => world.cells[r * world.width + c]?.terrain === 'rock'))
+    if (!foot) return
+    const v = s.villages.v_ann
+    const j = digTarget(world, s, v, BUILDINGS.quarry, foot.col, foot.row)!
+    expect(world.cells[j].terrain).toBe('rock')
   })
 })
 

@@ -48,6 +48,9 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `giveWells` | `wellsGiven` | a well for every pen, dairy and stable without water |
 | `giveStaff` | `staffGiven` | people (and a House) for villages short of workers |
 | `warnOfOrcs` | `orcWarning` | the orc warning note (Arrivals kind `orcs`) to every village, and each one's nearest orc camp revealed |
+| `mergeMines` | `minesMerged` | the copper, iron and silver mines became one `mine` (2026-12-01): every standing one is renamed. Old events that build `copper_mine` / `iron_mine` / `silver_mine` are read as `mine` (`OLD_MINES`, `currentNames` in reducer.ts) |
+| `stockTools` | `toolsStocked` | tools stopped being `Village.tools` flags and became goods (2026-12-01): each village that had tools is given the goods for its crews, the flags are cleared. Old `equip` events are refused |
+| `removeScoutCamps` | `scoutsGone` | the Scout camp was taken out of the game (2026-12-01): every one standing is pulled down, its timber refunded and a medium token given back (slot 99). `scout_camp` is no longer a `BuildingId`, so the conversion reads it as a string |
 | `moveWells` | `wellsMoved` | moves each 3+ hex square's well to the corner (levelling the odd hex, `levelled`), lays its homes out again, turns finished granaries into barns and neighbouring Houses into cobbles and cottages |
 
 All of them are called at the top of `apply()`. Arrivals.tsx has the matching one-off notes (`update`, `food`).
@@ -63,6 +66,7 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
 - `GameState.roadWork` (2026-11-27): unset in older worlds; `digRoads` fills it once from each team's `Village.roadDone`
   (the part-dug hex it was on). `roadDone` is now just a copy of the shared work on the team's next hex.
 - `Building.sown`: unset counts as fully sown (fields built before sowing existed).
+- `Building.dig` (2026-12-01): unset means the mine or quarry works its own hex. From then on nothing new is built on a mountain (mines and quarries go at its foot and dig the hex next door); mines and quarries already on mountains stay and keep working.
 - `DayRecord.slots`: `dayScore` treats it as empty if missing (some test fixtures, very old days).
 
 ## Kept ids and buildings

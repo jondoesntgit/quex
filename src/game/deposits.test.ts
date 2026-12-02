@@ -105,7 +105,7 @@ describe('deposits', () => {
 describe('mines, level by level', () => {
   const copperHex = world.cells.findIndex((c) => c.resource === 'copper')
   const ironHex = world.cells.findIndex((c) => c.resource === 'iron')
-  function withMine(type: 'copper_mine' | 'iron_mine', i: number, depth = 1) {
+  function withMine(type: 'mine', i: number, depth = 1) {
     const s = setup()
     const v = s.villages[s.players.ann.villageId]
     v.buildings.push({ id: 'm', type, col: world.cells[i].col, row: world.cells[i].row, progress: 1, depth })
@@ -113,7 +113,7 @@ describe('mines, level by level', () => {
   }
 
   it('dig the surface first, then level 1, and stop where the shaft ends', () => {
-    const { s } = withMine('copper_mine', copperHex)
+    const { s } = withMine('mine', copperHex)
     const r = reserveAt(world, copperHex)!
     const first = mineDig(world, s, copperHex, 1, r.surface)
     expect(Object.keys(first)).toEqual(['copper_ore']) // malachite at the surface
@@ -137,7 +137,7 @@ describe('mines, level by level', () => {
   })
 
   it('a shaft is sunk with a big task and shoring timber, to level 3 at most', () => {
-    const { s, v } = withMine('copper_mine', copperHex)
+    const { s, v } = withMine('mine', copperHex)
     const c = world.cells[copperHex]
     v.goods = { timber: 20, planks: 10 }
     expect(act(s, 'deepen', c.col, c.row, AFTER, 'big')).toBeNull()
@@ -192,7 +192,7 @@ describe('dungeons', () => {
     const s = setup()
     const v = s.villages[s.players.ann.villageId]
     const c = world.cells[hex]
-    v.buildings.push({ id: 'm', type: 'iron_mine', col: c.col, row: c.row, progress: 1 })
+    v.buildings.push({ id: 'm', type: 'mine', col: c.col, row: c.row, progress: 1 })
     v.goods = { timber: 20, planks: 10 }
     expect(act(s, 'expedition', c.col, c.row, AFTER, 'big')).toMatch(/No monsters/)
     act(s, 'deepen', c.col, c.row, AFTER, 'big')

@@ -3,7 +3,7 @@ import { generateWorld } from '../world/generate'
 import { apply, caravanCarry, newGame, produce, validate } from './reducer'
 import { weekSeason } from './calendar'
 import { HEADS } from './data'
-import { CARRY_EACH, autoJobs, jobs, spare, staffing, stepsFor } from './workers'
+import { CARRY_EACH, autoJobs, jobs, spare, staffing, stepsFor, toolMult, needOf } from './workers'
 import { strongholdsOf, wallsAfter, WALLS } from './strongholds'
 import type { GameEvent, GameState } from './types'
 
@@ -119,15 +119,138 @@ describe('workshops and powder', () => {
   it('make what they are ordered to', () => {
     const s = setup()
     const v = s.villages.v_ann
-    v.buildings.push({ id: 'g', type: 'gun_foundry', col: 0, row: 0, progress: 1 })
+    v.buildings.push({ id: 'g', type: 'siege_workshop', col: 0, row: 0, progress: 1 })
     v.population = 10 * HEADS
-    v.goods = { iron: 5, bronze: 9, charcoal: 20 }
+    v.goods = { pig_iron: 5, steel: 9, charcoal: 20 }
+    expect(run(s, { t: 'order', id: 'o0', at: AT, playerId: 'ann', building: 'g', recipe: 'cannonballs' })).toBeNull()
     expect(night(s).cannonballs).toBeGreaterThan(0)
     expect(run(s, { t: 'order', id: 'o', at: AT, playerId: 'ann', building: 'g', recipe: 'cannon' })).toBeNull()
     const made = night(s)
     expect(made.cannon).toBeGreaterThan(0)
     expect(made.cannonballs).toBeUndefined()
     expect(run(s, { t: 'order', id: 'o2', at: AT, playerId: 'ann', building: 'g', recipe: 'musket' })).toMatch(/can't make/)
+  })
+
+  it('nitre beds cost no grain: only a sheep pen beside them', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.buildings.push({ id: 'p', type: 'pen', col: 0, row: 0, progress: 1 }, { id: 'n', type: 'nitre_beds', col: 0, row: 1, progress: 1 })
+    v.population = 10 * HEADS
+    v.goods = {}
+    expect(night(s).saltpetre).toBeGreaterThan(0)
+  })
+
+  it('a smithy forges scythes and fishing spears, which any village can hold and use', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods = { iron: 2, timber: 2, charcoal: 2, copper: 1 }
+    v.buildings.push({ id: 's', type: 'smithy', col: 0, row: 1, progress: 1 })
+    v.population = 10 * HEADS
+    expect(run(s, { t: 'order', id: 'os', at: AT, playerId: 'ann', building: 's', recipe: 'scythes' })).toBeNull()
+    expect(night(s).scythe).toBeGreaterThan(0)
+    expect(run(s, { t: 'order', id: 'os2', at: AT, playerId: 'ann', building: 's', recipe: 'fishing_spears' })).toBeNull()
+    expect(night(s).fishing_spear).toBeGreaterThan(0)
+  })
+
+  it('the scout camp is gone: standing ones are pulled down and refunded, timber and a token each', () => {
+    const s = setup()
+    const v = s.villages.v_ann, p = s.players.ann
+    v.goods = { timber: 1 }
+    const before = p.tokens.length
+    v.buildings.push({ id: 'sc', type: 'scout_camp' as never, col: 0, row: 0, progress: 1 })
+    s.scoutsGone = false
+    apply(s, world, { t: 'progress', id: `pr${++n}`, at: AT, playerId: 'ann', date: DAY, slot: 3, status: 'none' })
+    expect(v.buildings.some((b) => (b.type as string) === 'scout_camp')).toBe(false)
+    expect(v.goods.timber).toBe(3)
+    expect(p.tokens.length).toBe(before + 1)
+    expect(p.tokens.at(-1)).toMatchObject({ size: 'medium', strength: 1 })
+    expect(s.log.some((l) => /Scout camp has been taken out/.test(l.text))).toBe(true)
+  })
+
+  it('the three ore mines became one Mine: old ones are renamed once, depth kept, and old build events still read', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    s.minesMerged = false
+    v.buildings.push({ id: 'cm', type: 'copper_mine' as never, col: 0, row: 0, progress: 1, depth: 2 }, { id: 'sm', type: 'silver_mine' as never, col: 0, row: 1, progress: 1 })
+    apply(s, world, { t: 'progress', id: `pr${++n}`, at: AT, playerId: 'ann', date: DAY, slot: 3, status: 'none' })
+    expect(v.buildings.filter((b) => b.type === 'mine').map((b) => b.depth ?? 1)).toEqual([2, 1])
+    expect(v.buildings.some((b) => (b.type as string).endsWith('_mine'))).toBe(false)
+    expect(s.log.some((l) => /all just Mines now/.test(l.text))).toBe(true)
+    // an old log's "build a copper mine" is read as the Mine
+    const ev = { t: 'act', id: `a${++n}`, at: AT, playerId: 'ann', tokenId: 'none', action: 'build', col: 0, row: 0, building: 'copper_mine' } as unknown as GameEvent
+    expect(validate(s, world, ev) ?? '').not.toMatch(/Unknown building/)
+  })
+
+  it('muskets take two steps: a smithy forges barrels, the gunsmith stocks them', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 's', type: 'smithy', col: 0, row: 1, progress: 1 }, { id: 'g', type: 'gunsmith', col: 0, row: 2, progress: 1 })
+    v.goods = { iron: 4, charcoal: 4, planks: 4 }
+    expect(run(s, { t: 'order', id: 'ob', at: AT, playerId: 'ann', building: 's', recipe: 'musket_barrels' })).toBeNull()
+    const first = night(s)
+    expect(first.musket_barrel ?? 0).toBeGreaterThan(0)
+    expect(night(s).musket ?? 0).toBeGreaterThan(0) // the next night, from the barrels in the stores
+  })
+
+  it('mine carts are a tool for miners', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 'm', type: 'mine', col: 0, row: 0, progress: 1 })
+    const plain = toolMult(v, 'mine', 'autumn')
+    v.goods.mine_cart = needOf(v.buildings.at(-1)!) / 5 // a cart a crew of five
+    expect(plain).toBe(1)
+    expect(toolMult(v, 'mine', 'autumn')).toBeCloseTo(1.3)
+  })
+
+  it('galena leaves lead beside the silver, and the gunsmith casts it into shot', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 'r', type: 'silver_refinery', col: 0, row: 1, progress: 1 }, { id: 'g', type: 'gunsmith', col: 0, row: 2, progress: 1 })
+    v.goods = { silver_ore: 4, charcoal: 6 }
+    const made = night(s)
+    expect(made.silver ?? 0).toBeGreaterThan(0)
+    expect(made.lead ?? 0).toBeGreaterThan(made.silver ?? 0)
+    expect(run(s, { t: 'order', id: 'osh', at: AT, playerId: 'ann', building: 'g', recipe: 'shot' })).toBeNull()
+    expect(night(s).shot ?? 0).toBeGreaterThan(0)
+  })
+
+  it('iron stoves halve what a household burns on the winter night', async () => {
+    const { toolsAtWork } = await import('./workers')
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 40
+    expect(toolsAtWork(v, 'winter', 'homes').efficiency).toBe(1)
+    v.goods.stove = 2 // twenty a stove: everyone
+    expect(toolsAtWork(v, 'winter', 'homes').efficiency).toBeCloseTo(1.5)
+  })
+
+  it('a tool worn to less than one whole is no use; one and a half do one and a half tools\' work', async () => {
+    const { toolsAtWork } = await import('./workers')
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 'm', type: 'mine', col: 0, row: 0, progress: 1 })
+    v.goods.mine_cart = 0.8
+    expect(toolsAtWork(v, 'autumn', 'mining').equipped).toBe(0)
+    v.goods.mine_cart = 1.5
+    expect(toolsAtWork(v, 'autumn', 'mining').equipped).toBeCloseTo(7.5) // a cart serves five
+  })
+
+  it('a bloomery makes wrought iron, or fired hotter, pig iron for casting', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 'b', type: 'bloomery', col: 0, row: 0, progress: 1 })
+    v.goods = { iron_ore: 4, charcoal: 20 }
+    expect(night(s).iron ?? 0).toBeGreaterThan(0)
+    expect(run(s, { t: 'order', id: 'op', at: AT, playerId: 'ann', building: 'b', recipe: 'pig' })).toBeNull()
+    v.goods.iron_ore = 4
+    const made = night(s)
+    expect(made.pig_iron ?? 0).toBeGreaterThan(0)
+    expect(made.iron).toBeUndefined()
   })
 
   it('a smokehouse smokes fish, or cures game with a pinch of salt a ration if ordered to', () => {
@@ -191,7 +314,7 @@ describe('the staffing gift', () => {
     s.staffGiven = true
     apply(s, world, { t: 'join', id: 'ja', at: '2026-11-16T08:00:00Z', playerId: 'ann', name: 'Ann', site: sites[0], resetHour: 0, tz: 0 })
     const v = s.villages.v_ann
-    v.buildings.push({ id: 'm', type: 'copper_mine', col: 0, row: 0, progress: 1 }, { id: 'f', type: 'field', col: 0, row: 1, progress: 1 }, { id: 'k', type: 'kiln', col: 0, row: 2, progress: 1 })
+    v.buildings.push({ id: 'm', type: 'mine', col: 0, row: 0, progress: 1 }, { id: 'f', type: 'field', col: 0, row: 1, progress: 1 }, { id: 'k', type: 'kiln', col: 0, row: 2, progress: 1 })
     s.staffGiven = undefined
     apply(s, world, { t: 'resetHour', id: 'r', at: AT, playerId: 'ann', hour: 0 })
     expect(v.population).toBe(6 * HEADS) // the 5 households, and the one more it takes to staff 3 + 2 + 1 buildings

@@ -21,11 +21,13 @@ export interface HouseArt {
   ground: (key: string) => Texture | null
   /** an animation's frames (`k_mill_s` -> the windmill's sails), or [] */
   anim: (key: string) => Texture[]
+  /** where a building's smoke leaves it: px from the sprite's ground point (x right, y down) and a size, or [] */
+  smoke: (key: string) => { x: number; y: number; size: number; dust?: boolean }[]
 }
 
 interface Sheet {
   w: number; h: number; ax: number; ay: number; hash?: string; frames: Record<string, [number, number]>
-  buildings?: { grid: SiteGrid; walk: Record<string, string>; doors: Record<string, [number, number]>; ground: string[]; anim: Record<string, number> }
+  buildings?: { grid: SiteGrid; walk: Record<string, string>; doors: Record<string, [number, number]>; ground: string[]; anim: Record<string, number>; smoke?: Record<string, [number, number, number, number, string?][]> }
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -63,6 +65,8 @@ export async function loadHouseArt(): Promise<HouseArt> {
       return sites.get(key)!
     },
     ground: (key) => (B?.ground.includes(key) ? tex(`${key}_g`) : null),
+    // model units to px: 32 across, 32/sqrt(3) up the screen per unit back, 32*sin(tilt) up per unit of height
+    smoke: (key) => (B?.smoke?.[key] ?? []).map(([x, y, z, size, kind]) => ({ x: x * 32, y: -y * 18.475 - z * 26.13, size, dust: kind === 'dust' })),
     anim: (key) => Array.from({ length: B?.anim[key] ?? 0 }, (_, k) => tex(`${key}${k}`)).filter((t): t is Texture => !!t),
   }
 }

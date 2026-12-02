@@ -117,8 +117,8 @@ export const INDUSTRIES: Industry[] = [
   { id: 'quarry', name: 'Quarry', chain: ['quarry'], makes: ['stone'], meets: ['building'], from: 'your hills', possible: (l) => l.quarry },
   { id: 'bricks', name: 'Bricks', chain: ['kiln'], makes: ['bricks'], meets: ['building'], from: 'your clay', possible: (l) => l.clay },
   { id: 'charcoal', name: 'Charcoal', chain: ['charcoal_kiln'], makes: ['charcoal'], meets: ['fuel'], from: 'your trees', possible: (l) => l.trees },
-  { id: 'copper', name: 'Copper', chain: ['copper_mine', 'smelter'], makes: ['copper'], meets: ['metal'], from: 'your copper deposit', possible: (l) => l.res.has('copper') },
-  { id: 'iron', name: 'Iron', chain: ['iron_mine', 'bloomery'], makes: ['iron'], meets: ['metal'], from: 'your iron deposit', possible: (l) => l.res.has('iron') },
+  { id: 'copper', name: 'Copper', chain: ['mine', 'smelter'], makes: ['copper'], meets: ['metal'], from: 'your copper deposit', possible: (l) => l.res.has('copper') },
+  { id: 'iron', name: 'Iron', chain: ['mine', 'bloomery'], makes: ['iron'], meets: ['metal'], from: 'your iron deposit', possible: (l) => l.res.has('iron') },
   { id: 'salt', name: 'Salt', chain: ['salt_pans'], makes: ['salt'], meets: ['winter'], from: 'the beach', possible: (l) => l.terr.has('beach') || l.terr.has('desert') },
 ]
 

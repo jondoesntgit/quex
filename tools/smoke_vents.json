@@ -1,0 +1,148 @@
+{
+ "_": "Where smoke leaves each building: [x, y, z, size] in the Blender model's units (render_buildings.py: x right, y back, z up; the tip of the chimney, furnace or fire). Copied into houses.json by pack_houses.py; src/render/smoke.ts draws the puffs. Change together with the models.",
+ "k_smokehouse": [
+  [
+   0.05,
+   0.12,
+   0.5,
+   1
+  ]
+ ],
+ "k_smelter": [
+  [
+   -0.15,
+   0.1,
+   0.5,
+   1.2
+  ]
+ ],
+ "k_roasting_heap": [
+  [
+   0,
+   0.05,
+   0.2,
+   1.6
+  ],
+  [
+   0.14,
+   -0.02,
+   0.18,
+   1.1
+  ]
+ ],
+ "k_bloomery": [
+  [
+   -0.1,
+   0.12,
+   0.4,
+   1
+  ]
+ ],
+ "k_silver_refinery": [
+  [
+   0.25,
+   0.15,
+   0.5,
+   0.9
+  ],
+  [
+   -0.45,
+   -0.1,
+   0.22,
+   0.7
+  ]
+ ],
+ "k_bronze_foundry": [
+  [
+   0.3,
+   0.2,
+   0.54,
+   1.1
+  ],
+  [
+   -0.35,
+   0.05,
+   0.3,
+   0.8
+  ]
+ ],
+ "k_forager_camp": [
+  [
+   0.15,
+   -0.05,
+   0.07,
+   0.6
+  ]
+ ],
+ "k_hunting_lodge": [
+  [
+   0.2,
+   0.15,
+   0.46,
+   0.8
+  ]
+ ],
+ "k_charcoal_kiln": [
+  [
+   -0.05,
+   0.08,
+   0.3,
+   1.6
+  ],
+  [
+   -0.4,
+   -0.35,
+   0.06,
+   0.6
+  ]
+ ],
+ "k_smithy": [
+  [
+   -0.1,
+   0.22,
+   0.48,
+   0.9
+  ]
+ ],
+ "k_kiln": [
+  [
+   0.1,
+   0.12,
+   0.63,
+   1.3
+  ]
+ ],
+ "k_lair_orcs": [
+  [
+   0.05,
+   -0.1,
+   0.12,
+   1.2
+  ]
+ ],
+ "k_lair_goblins": [
+  [
+   -0.25,
+   -0.3,
+   0.07,
+   0.6
+  ]
+ ],
+ "k_sawmill": [
+  [
+   0.0,
+   -0.12,
+   0.08,
+   1,
+   "dust"
+  ]
+ ],
+ "k_mine_3": [
+  [
+   0.45,
+   0.25,
+   0.3,
+   0.8
+  ]
+ ]
+}

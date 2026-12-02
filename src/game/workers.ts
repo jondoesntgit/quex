@@ -8,7 +8,7 @@
  *
  *  More people come once a year, the Sunday after the Saturday winter, when there's room
  *  in the homes, morale is reasonable, and nobody went hungry on the winter night (see tick). */
-import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, producesIn, type BuildingId, type Good, type Goods } from './data'
+import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
 import type { WeekSeason } from './calendar'
 import { penCrew } from './herds'
 import type { Building, Village } from './types'
@@ -16,11 +16,11 @@ import type { Building, Village } from './types'
 /** Hands each building needs to run at full strength (none: houses, walls, halls...). */
 export const WORKERS: Partial<Record<BuildingId, number>> = {
   garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 2,
-  shore_fishery: 2, smokehouse: 1, salt_pans: 1, docks: 3, shipyard: 3,
-  quarry: 2, kiln: 1, copper_mine: 3, iron_mine: 3, silver_mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
+  shore_fishery: 2, smokehouse: 1, salt_pans: 1, docks: 3, harbour: 3, shipyard: 3,
+  quarry: 2, kiln: 1, mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
   forager_camp: 1, lumber_camp: 2, hunting_lodge: 2, charcoal_kiln: 1, sawmill: 2,
   pen: 1, dairy: 1, weaver: 1, stable: 1, cart_shed: 1,
-  nitre_beds: 1, powder_mill: 2, gun_foundry: 3, gunsmith: 2, siege_workshop: 2,
+  nitre_beds: 1, powder_mill: 2, gunsmith: 2, siege_workshop: 2,
   smithy: 1, outfitter: 1,
 }
 /** Weight each person carries on a caravan. */
@@ -109,6 +109,49 @@ export function jobs(v: Village, season: WeekSeason): Record<string, number> {
     left -= k
   }
   return out
+}
+
+/** How many of a tool can be used: none if there's less than one whole one, else all of it. */
+export const usableTools = (n: number | undefined) => ((n ?? 0) >= 1 ? n! : 0)
+
+/** The tools of one family at work: the people doing that work, the tools in the stores handed out among them
+ *  best first (one each), how many of each are in use, and so what each worker makes on average (1 with no tool). */
+export function toolsAtWork(v: Village, season: WeekSeason, family: ToolFamily) {
+  const users = TOOL_FAMILIES[family].users
+  const j = jobs(v, season)
+  // stoves warm everyone; the other tools go to a building's crew
+  const workers = family === 'homes' ? people(v) : v.buildings.filter((b) => b.progress >= 1 && users.includes(b.type)).reduce((a, b) => a + (j[b.id] ?? 0), 0)
+  let left = workers, gain = 0
+  const inUse: { id: Good; n: number; wear: number }[] = []
+  for (const t of TOOLS.filter((x) => x.family === family).sort((a, b) => b.boost - a.boost)) {
+    const per = t.per ?? 1
+    // under one whole tool is a worn-out part, no use until it's put together with another (1.5 tools do 1.5 tools' work)
+    const have = usableTools(v.goods[t.id])
+    const n = Math.min(left, have * per) // workers equipped
+    if (n <= 0) continue
+    left -= n
+    gain += n * (t.boost - 1)
+    inUse.push({ id: t.id, n: n / per, wear: t.wear })
+  }
+  return { workers, equipped: workers - left, efficiency: workers ? 1 + gain / workers : 1, inUse }
+}
+
+/** What the village's tools do for a building tonight: its workers' average for each kind of tool it uses, with the
+ *  tools shared out (a field takes both scythes and ploughshares; 1 with none). */
+export function toolMult(v: Village, type: BuildingId, season: WeekSeason): number {
+  return toolFamiliesOf(type).reduce((m, f) => m * toolsAtWork(v, season, f).efficiency, 1)
+}
+
+/** Tools in use wear a little each night; what wears out is gone from the stores. */
+export function wearTools(v: Village, season: WeekSeason) {
+  for (const f of Object.keys(TOOL_FAMILIES) as ToolFamily[]) {
+    if (f === 'homes' && season !== 'winter') continue // stoves are lit only on the winter night
+    for (const u of toolsAtWork(v, season, f).inUse) {
+      const left = Math.round(((v.goods[u.id] ?? 0) - u.n * u.wear) * 100) / 100
+      if (left <= 0.005) delete v.goods[u.id]
+      else v.goods[u.id] = left
+    }
+  }
 }
 
 /** How well staffed a building is (0..1); buildings that need no hands always run. */

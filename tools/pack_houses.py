@@ -7,7 +7,7 @@ Run: python3 tools/pack_houses.py <render dir>   ->  public/art/houses/houses.pn
 (the render dir comes from: REPO=$PWD OUT=<dir> Blender --background --factory-startup --python tools/blender/render_houses.py)
  then the hex buildings and the road ramps into the same dir: ... --python tools/blender/render_buildings.py, then
  render_ramps.py; run from the repo root with PYTHONPATH=tools"""
-import hashlib, json, os, sys
+import re, hashlib, json, os, sys
 from PIL import Image
 from unbrace import unbrace
 SRC = sys.argv[1]
@@ -43,12 +43,12 @@ masks = {}
 for n, k in enumerate(keys):
     x, y = (n % COLS) * W, (n // COLS) * H
     raw = Image.open(os.path.join(SRC, k + '.png')).convert('RGBA')
-    sails = k.startswith('k_mill_s') and not k.endswith('_g')
+    sails = bool(re.match(r'k_(mill|sawmill)_s\d+$', k))
     if raw.size != (W, H):  # rendered at several times the size: shrink with the edges blended (antialiased)
         raw = raw.convert('RGBa').resize((W, H), Image.BOX).convert('RGBA')
     elif k.startswith('k_'): despeckle(raw)  # stray pixels from the render
     # a building's ground layer (crops, yards, pits) lies flat on the land: no outline
-    sprite = raw if k.endswith('_g') or k.startswith('r_') or sails else outline(raw, 0.25 if k.startswith(('k_docks', 'k_shipyard')) else 0.45)  # piers stand out against the water  # ramps join the road: no outline either
+    sprite = raw if k.endswith('_g') or k.startswith('r_') or sails else outline(raw, 0.25 if k.startswith(('k_docks', 'k_harbour')) else 0.45)  # piers stand out against the water  # ramps join the road: no outline either
     unbrace(sprite)  # no dashed diagonal braces on the walls
     sheet.alpha_composite(sprite, (x, y))
     frames[k] = [x, y]
@@ -66,5 +66,7 @@ bp = os.path.join(SRC, 'buildings.json')
 if os.path.exists(bp):
     b = json.load(open(bp))
     out['buildings'] = {'grid': b['grid'], 'walk': b['walk'], 'doors': b['doors'], 'ground': b['ground'], 'anim': b['frames']}
+    # where smoke leaves each building (tools/smoke_vents.json)
+    out['buildings']['smoke'] = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'smoke_vents.json'))).items() if k.startswith('k_')}
 json.dump(out, open(f'{OUT}/houses.json', 'w'))
 print(len(keys), 'sprites', sheet.size)

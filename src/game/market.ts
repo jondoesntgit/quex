@@ -27,11 +27,11 @@ export const VALUE: Record<Good, number> = {
   grain: 1, fish: 1, timber: 1, peat: 1, rice: 1, stone: 1, clay: 1, berries: 1.5, game: 1.5, wool: 1.5, herbs: 2, worts: 1, turnips: 1.3, salt: 0.0267,
   copper_ore: 2, chalcopyrite: 1.5, limonite: 2, iron_ore: 2.5, magnetite: 3, silver_ore: 4, tin: 6,
   bread: 2, smoked_fish: 2.5, cheese: 0.2, milk: 0.1, cured_meat: 0.22, biscuit: 2, dried_peas: 1.5, honey: 4, bricks: 2, charcoal: 1.5, planks: 2, leather: 3, cloth: 4,
-  copper: 5, iron: 7, bronze: 10, steel: 15, silver: 50,
+  copper: 5, iron: 7, pig_iron: 5, bronze: 10, steel: 15, silver: 50,
   relic: 25, dragon_scale: 40,
   tusk_ivory: 45, warg_pelt: 30, war_banner: 35, black_iron: 40, amber: 30, chieftain_torc: 60, war_horn: 35, troll_pearl: 70, goblin_gold: 50,
   saltpetre: 4, sulfur: 4, gunpowder: 12, cannonballs: 6, musket: 25, cannon: 120, ram: 30, siege_tower: 60,
-  spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
+  scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
 }
 
 /** A worth (in grain) as copper. */
@@ -48,11 +48,11 @@ export const WEIGHT: Record<Good, number> = {
   grain: 20, fish: 40, timber: 1000, peat: 800, rice: 20, stone: 1000, clay: 1000, berries: 40, game: 30, wool: 400, herbs: 100, worts: 30, turnips: 50, salt: 0.05,
   copper_ore: 1000, chalcopyrite: 1000, limonite: 1000, iron_ore: 1000, magnetite: 1000, silver_ore: 1000, tin: 25,
   bread: 22, smoked_fish: 18, cheese: 1.6, milk: 3, cured_meat: 1.2, biscuit: 12, dried_peas: 15, honey: 14, bricks: 1000, charcoal: 500, planks: 500, leather: 200, cloth: 200,
-  copper: 50, iron: 50, bronze: 50, steel: 50, silver: 12,
+  copper: 50, iron: 50, pig_iron: 50, bronze: 50, steel: 50, silver: 12,
   relic: 10, dragon_scale: 50,
   tusk_ivory: 20, warg_pelt: 15, war_banner: 10, black_iron: 50, amber: 2, chieftain_torc: 3, war_horn: 25, troll_pearl: 1, goblin_gold: 12,
   saltpetre: 200, sulfur: 200, gunpowder: 200, cannonballs: 1000, musket: 20, cannon: 1500, ram: 800, siege_tower: 4000,
-  spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
+  scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 2, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
 }
 
 export const weightOf = (g: Goods) => Object.entries(g).reduce((a, [x, n]) => a + (n ?? 0) * WEIGHT[x as Good], 0)
@@ -108,6 +108,7 @@ export interface Reach {
   roads: number
   market: boolean
   docks: boolean
+  harbour: boolean
   shipyard: boolean
 }
 
@@ -131,14 +132,14 @@ export function reach(world: World, v: Village): Reach {
     if (c.tier > 0 && c.riverTo !== -1) river = true
   }
   const built = (type: string) => v.buildings.some((b) => b.type === type && b.progress >= 1)
-  const market = built('market'), docks = built('docks'), shipyard = built('shipyard')
+  const market = built('market'), docks = built('docks'), harbour = built('harbour'), shipyard = built('shipyard')
   const roads = v.roads.length
   let score = 0
-  if (coast) score += 0.3 + (docks ? 0.1 : 0) + (shipyard ? 0.2 : 0)
+  if (coast) score += 0.3 + (docks ? 0.1 : 0) + (shipyard ? 0.1 : 0) + (harbour ? 0.2 : 0)
   if (river) score += 0.2
   score += Math.min(roads, 10) * 0.03
   if (market) score += 0.15
-  return { score: Math.min(1, Math.round(score * 100) / 100), coast, river, roads, market, docks, shipyard }
+  return { score: Math.min(1, Math.round(score * 100) / 100), coast, river, roads, market, docks, harbour, shipyard }
 }
 
 /** Their asking price, as a multiple of a good's value, and what they pay for yours. */
@@ -168,9 +169,9 @@ export interface Merchant {
 function outfit(kind: MerchantKind, r: Reach): { name: string; blurb: string; cap: number; size: number } {
   const k = KINDS[kind]
   switch (kind) {
-    case 'ship': return r.docks || r.shipyard
-      ? { name: 'Merchant ship', blurb: 'A deep-hulled trading ship, tied up at your docks.', cap: 60000, size: 1.6 }
-      : { name: 'Coasting boat', blurb: 'A small boat working along the shore. Docks would bring the big ships.', cap: 12000, size: 1.1 }
+    case 'ship': return r.harbour
+      ? { name: 'Merchant ship', blurb: 'A deep-hulled trading ship, tied up at your harbour.', cap: 60000, size: 1.6 }
+      : { name: 'Coasting boat', blurb: 'A small boat working along the shore. A harbour would bring the big ships.', cap: 12000, size: 1.1 }
     case 'barge': return { name: k.name, blurb: k.blurb, cap: 30000, size: 1.1 }
     case 'caravan': return r.roads >= WAGON_ROADS
       ? { name: 'Wagon caravan', blurb: 'Ox wagons, rolling in on your long roads.', cap: 9000, size: 1.3 }

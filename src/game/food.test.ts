@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
 import { neighbours } from '../world/hex'
 import { weekSeason } from './calendar'
-import { BUILDINGS, FOOD, HEADS, TOOLS, producesIn, toolMult, type BuildingId } from './data'
+import { BUILDINGS, FOOD, HEADS, TOOLS, producesIn, type BuildingId } from './data'
 import { gameLeft } from './deposits'
 import { FOOD_FROM, apply, foodStock, newGame, produce, tonight, validate } from './reducer'
 import { LEAN_DAYS, age, lamb, mutton, pastureCap, slaughter } from './herds'
-import { WORKERS, autoJobs, needOf } from './workers'
+import { WORKERS, autoJobs, needOf, toolMult, toolsAtWork } from './workers'
 import type { Building, GameEvent, GameState } from './types'
 
 const world = generateWorld('test-seed')
@@ -126,27 +126,51 @@ describe('hunting', () => {
 })
 
 describe('tools', () => {
-  it('multiply what a building makes, best one counting, and cost goods', () => {
-    expect(toolMult(undefined, 'hunting_lodge')).toBe(1)
-    expect(toolMult(['bows'], 'hunting_lodge')).toBe(1.5)
-    expect(toolMult(['bows', 'muskets'], 'hunting_lodge')).toBe(2)
-    expect(toolMult(['fishing_spears', 'boats'], 'shore_fishery')).toBeCloseTo(10 / 3)
-    expect(toolMult(['scythes'], 'garden')).toBe(1)
-    expect(Object.keys(TOOLS)).toHaveLength(5)
+  const lodge = (s: GameState) => {
+    const v = s.villages.v_ann
+    v.buildings.push({ id: 'h', type: 'hunting_lodge', col: 0, row: 0, progress: 1 })
+    v.population = 10 * HEADS
+    return v
+  }
+  it('are goods handed out one a worker, best first; a worker with none makes the plain amount', () => {
+    const s = setup()
+    const v = lodge(s)
+    const crew = needOf(v.buildings.at(-1)!)
+    expect(toolsAtWork(v, 'autumn', 'hunting').workers).toBe(crew)
+    expect(toolMult(v, 'hunting_lodge', 'autumn')).toBe(1)
+    v.goods.hunting_bow = crew
+    expect(toolMult(v, 'hunting_lodge', 'autumn')).toBeCloseTo(1.5)
+    v.goods.hunting_bow = crew / 2
+    expect(toolMult(v, 'hunting_lodge', 'autumn')).toBeCloseTo(1.25) // half of them have one
+    expect(toolMult(v, 'garden', 'autumn')).toBe(1)
+    expect(TOOLS.map((t) => t.id)).toEqual(['scythe', 'fishing_spear', 'boat', 'ploughshare', 'pot', 'anvil', 'stove', 'mine_cart', 'hunting_bow'])
   })
 
-  it('are made once, with the goods, and in order', () => {
+  it('wear out in use, not in the stores, harder in softer materials', () => {
     const s = setup()
-    const v = s.villages.v_ann
-    v.goods = { timber: 5, copper: 1, planks: 6, cloth: 2 }
-    const equip = (tool: string): GameEvent => ({ t: 'equip', id: `e${++n}`, at: at(SUN), playerId: 'ann', tool })
-    expect(validate(s, world, equip('boats'))).toMatch(/Build a Docks first|fishing spears first/)
-    expect(validate(s, world, equip('fishing_spears'))).toBeNull()
-    apply(s, world, equip('fishing_spears'))
-    expect(v.tools).toEqual(['fishing_spears'])
-    expect(v.goods.timber).toBe(3)
-    expect(validate(s, world, equip('fishing_spears'))).toMatch(/already/)
-    expect(validate(s, world, equip('scythes'))).toMatch(/Build a Wheat field first/)
+    const v = lodge(s)
+    v.goods = { hunting_bow: 20, scythe: 5 }
+    const before = v.goods.hunting_bow!
+    make(s, day(4))
+    expect(v.goods.hunting_bow!).toBeLessThan(before)
+    expect(v.goods.scythe).toBe(5) // no fields at work: nothing wears
+    expect(before - v.goods.hunting_bow!).toBeLessThan(needOf(v.buildings.at(-1)!) * 0.04) // only those in use, a few percent
+  })
+
+  it('are no longer made with an action', () => {
+    const s = setup()
+    const eq: GameEvent = { t: 'equip', id: `e${++n}`, at: at(SUN), playerId: 'ann', tool: 'scythes' }
+    expect(validate(s, world, eq)).toMatch(/goods now/)
+  })
+
+  it('old tool flags become goods for the crews that used them, once', () => {
+    const s = setup()
+    s.toolsStocked = false
+    const v = lodge(s)
+    v.tools = ['bows']
+    apply(s, world, { t: 'progress', id: `pr${++n}`, at: at(SUN), playerId: 'ann', date: SUN, slot: 3, status: 'none' })
+    expect(v.tools).toEqual([])
+    expect(v.goods.hunting_bow).toBe(needOf(v.buildings.at(-1)!))
   })
 
   it('make a fishery bring in more', () => {
@@ -156,7 +180,7 @@ describe('tools', () => {
     const c = world.cells[i]
     v.buildings.push({ id: 'w', type: 'shore_fishery', col: c.col, row: c.row, progress: 1 })
     const plain = make(s, day(2)).fish ?? 0
-    v.tools = ['fishing_spears']
+    v.goods.fishing_spear = needOf(v.buildings.at(-1)!)
     expect(make(s, day(2)).fish ?? 0).toBeCloseTo(plain * (5 / 3), 1)
   })
 })

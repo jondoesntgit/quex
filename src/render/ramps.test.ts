@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
 import { hexToPixel, neighbours } from '../world/hex'
-import { RAMP_ANGLE, RAMP_WIDTH, rampBetween, rampKey, rampsAround } from './ramps'
+import { edgeIndex, RAMP_ANGLE, RAMP_WIDTH, rampBetween, rampKey, rampsAround, shoreEdge, waterEdge } from './ramps'
 import { buildRoute, insideHex, routeTime, sample, type RampWay, type RouteHex } from './walk'
 
 const W = 64, TP = 8
@@ -77,5 +77,26 @@ describe('ramps where a road meets a cliff', () => {
       }
     }
     expect(n).toBe(400)
+  })
+})
+
+describe('shipyards and piers face the other way', () => {
+  it('a slipway points at open water, a pier at its shore, and the two edges are opposite', () => {
+    let n = 0
+    world.cells.forEach((c, i) => {
+      if (!c.tier) return
+      const waterEdges: number[] = []
+      for (const [nc, nr] of neighbours(c.col, c.row)) {
+        if (nc < 0 || nr < 0 || nc >= world.width || nr >= world.height) continue
+        const j = nr * world.width + nc
+        if (world.cells[j].tier !== 0) continue
+        waterEdges.push(edgeIndex(world, i, j, W))
+        // seen from the water hex, the shore is on the opposite edge
+        expect(shoreEdge(world, j, W, (k) => k === i)).toBe((edgeIndex(world, i, j, W) + 3) % 6)
+        n++
+      }
+      if (waterEdges.length) expect(waterEdges).toContain(waterEdge(world, i, W))
+    })
+    expect(n).toBeGreaterThan(100)
   })
 })

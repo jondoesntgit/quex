@@ -14,7 +14,7 @@ import { generateWorld } from '../world/generate'
 import { levelWorld } from '../game/city'
 import type { World } from '../world/types'
 import { playerDate } from '../game/calendar'
-import { apply, newGame, pendingTicks, validate } from '../game/reducer'
+import { apply, newGame, pendingTicks, upgradeState, validate } from '../game/reducer'
 import type { GameEvent, GameState } from '../game/types'
 
 const worlds = new Map<string, World>()
@@ -44,9 +44,11 @@ export function act(state: GameState, world: World, proposed: GameEvent, now: Da
   const ev = { ...proposed, at: now.toISOString() } as GameEvent
   // the ground as this world's state has levelled it (squares on one level)
   levelWorld(world, state.levelled)
-  const err = serverProblem(state, ev, now) ?? validate(state, world, ev)
-  if (err) return { ok: false, error: err }
+  // a state saved before a rename is brought up to date first (see upgradeState)
   const next = structuredClone(state)
+  upgradeState(next, ev.at)
+  const err = serverProblem(next, ev, now) ?? validate(next, world, ev)
+  if (err) return { ok: false, error: err }
   apply(next, world, ev)
   return { ok: true, state: next, event: ev }
 }

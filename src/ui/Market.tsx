@@ -42,6 +42,7 @@ export function Market({ game, p }: { game: Game; p: Player }) {
     r.roads >= WAGON_ROADS && r.roads < 10 && 'longer roads',
     !r.market && 'a market',
     r.coast && !r.docks && 'docks',
+    r.coast && !r.harbour && 'a harbour (the big ships)',
     r.coast && !r.shipyard && 'a shipyard',
   ].filter(Boolean) as string[]
   return (

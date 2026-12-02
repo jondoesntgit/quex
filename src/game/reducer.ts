@@ -9,7 +9,7 @@ import { hasTrees, isOpen, isVillageSite, MOUNTAIN_TERRAIN, treeCount, type Land
 import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
-  ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOLS, producesIn, toolMult, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, weightOf } from './market'
@@ -17,7 +17,7 @@ import { shown } from './amount'
 import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
-import { CARRY_EACH, idle, people, spare, staffing, needOf, jobs } from './workers'
+import { CARRY_EACH, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
 import { CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
@@ -57,9 +57,9 @@ export function ensureDay(p: Player, date: ISODate): DayRecord {
   })
 }
 
-/** How far a scouting party sees: three hexes with a whole action, two with half; a Scout camp adds one. */
-export function scoutRadius(v: Village, strength: number): number {
-  return (strength >= 1 ? 3 : 2) + (done(v).some((b) => b.type === 'scout_camp') ? 1 : 0)
+/** How far a scouting party sees: three hexes with a whole action, two with half. */
+export function scoutRadius(_v: Village, strength: number): number {
+  return strength >= 1 ? 3 : 2
 }
 
 /** Would scouting from this hex show any land you haven't seen? (A hex of unknown land always would.) */
@@ -353,6 +353,28 @@ const onRole = (v: Village, def: BuildingDef, at: string) => at < ROLELESS_FROM 
 /** Can this building stand on this hex at all (the ground, the water, the deposit, the shore)? Says why not.
  *  Leaves out what is already built here, what it needs first and what it costs: the build list uses this
  *  to show only what the hex could take. */
+/** The hex a mine or quarry built at (col, row) would work: a matching deposit on that hex, else one on the mountain or
+ *  hill next to it (mountains themselves aren't built on: mines stand at their foot). A quarry prefers the rock next
+ *  door, which holds far more stone. Each deposit is worked by one mine. null: nothing for it to dig. */
+export function digTarget(world: World, s: GameState, v: Village, def: BuildingDef, col: number, row: number): number | null {
+  if (!def.mine) return null
+  const i = cellIndex(world, col, row)
+  const worked = new Set(Object.values(s.villages).flatMap((o) => o.buildings.filter((b) => BUILDINGS[b.type].mine).map((b) => b.dig ?? cellIndex(world, b.col, b.row))))
+  const next = neighbours(col, row)
+    .filter(([c, r]) => c >= 0 && r >= 0 && c < world.width && r < world.height)
+    .map(([c, r]) => cellIndex(world, c, r))
+    .filter((j) => world.cells[j].tier > 0 && !worked.has(j) && !Object.values(s.villages).some((o) => o.id !== v.id && inTerritory(o, world.cells[j].col, world.cells[j].row)))
+  if (def.resource) {
+    const fits = (j: number) => { const r = landAt(world, s, j).resource; return !!r && def.resource!.includes(r) }
+    if (fits(i) && !worked.has(i)) return i
+    // a deposit on open ground or hills is mined where it lies; only a mountain's is reached from next door
+    return next.find((j) => fits(j) && MOUNTAIN_TERRAIN.includes(landAt(world, s, j).terrain)) ?? null
+  }
+  return next.find((j) => MOUNTAIN_TERRAIN.includes(landAt(world, s, j).terrain)) ?? i
+}
+/** The hex a mine's deposit is on. */
+export const digHex = (world: World, b: Building) => b.dig ?? cellIndex(world, b.col, b.row)
+
 export function buildSiteError(world: World, s: GameState, v: Village, def: BuildingDef, col: number, row: number): string | null {
   const i = cellIndex(world, col, row)
   const cell = world.cells[i]
@@ -360,7 +382,7 @@ export function buildSiteError(world: World, s: GameState, v: Village, def: Buil
   const terr = land.terrain
   if (!inTerritory(v, col, row)) return 'Only inside your territory'
   if (def.shallows) {
-    // docks and shipyards stand out in the shallows, reached from your own shore
+    // docks and harbours stand out in the shallows, reached from your own shore (a shipyard stands on the shore)
     if (cell.tier > 0) return `${def.name} is built out over the shallows, not on land`
     if (terr !== 'shallow') return `${def.name} needs the shallows: the water is too deep out here`
     const shore = neighbours(col, row).some(([nc, nr]) => nc >= 0 && nr >= 0 && nc < world.width && nr < world.height && world.cells[nr * world.width + nc].tier > 0 && inTerritory(v, nc, nr))
@@ -372,10 +394,19 @@ export function buildSiteError(world: World, s: GameState, v: Village, def: Buil
   // a sawmill stands by its stream in the woods, where the logs and the water both are
   const woodland = def.terrain?.includes('forest') || (def.riverWoods && cell.riverTo !== -1)
   if (hasTrees(land) && !woodland) return def.riverWoods ? 'Fell the trees here first, or build it where a river runs through the woods' : 'Fell the trees here first'
-  if (MOUNTAIN_TERRAIN.includes(terr) && !def.mountain) return 'Too steep: only mines and quarries go on a mountain'
+  // nothing new is built on a mountain: mines and quarries stand at its foot and dig into it (older ones on the slopes stay)
+  if (MOUNTAIN_TERRAIN.includes(terr)) return def.mine ? 'Too steep to build on: put it at the foot of the mountain, on a hex next to it' : 'Too steep: nothing is built on a mountain'
   if (terr === 'swamp' && !def.terrain?.includes('swamp')) return 'Too boggy to build on'
   if (def.terrain && !def.terrain.includes(terr)) return `${def.name} needs ${def.terrain.join('/')}`
-  if (def.resource && !(land.resource && def.resource.includes(land.resource))) return `${def.name} needs a ${def.resource.join('/')} deposit`
+  if (def.resource && digTarget(world, s, v, def, col, row) === null) return `${def.name} needs a ${def.resource.join('/')} deposit here or on a hex next to it (one mine a deposit)`
+  if (def.upgrades) {
+    // an upgrade goes on one of your own finished buildings, here
+    const here = buildingAt(s, col, row)
+    if (!here || here.village.id !== v.id || here.building.type !== def.upgrades || here.building.progress < 1) return `${def.name} is dug on a finished ${BUILDINGS[def.upgrades].name.toLowerCase()} of yours: build one here first`
+    // irrigation wants water: a river, spring or pond within a hex (a well doesn't carry it)
+    const w = def.id === 'irrigation' ? hasWater(world, s, i) : null
+    if (def.id === 'irrigation' && (!w || w.kind === 'well' || w.dry)) return 'Irrigation needs running water within a hex: a river, a spring or a pond'
+  }
   if (def.nearTerrain && !spiral({ col, row }, 1).some((o) => {
     if (o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) return false
     const j = cellIndex(world, o.col, o.row)
@@ -419,7 +450,12 @@ const seasonAt = (p: Player, at: string) => weekSeason(playerDate(at, p.resetHou
 // ------------------------------------------------------------------ validation
 
 /** Returns null if the event is legal, otherwise a human-readable reason. */
-export function validate(s: GameState, world: World, ev: GameEvent): string | null {
+/** The three ore mines became one Mine (2026-12-01): old events that name them are read as the Mine. */
+const OLD_MINES = new Set(['copper_mine', 'iron_mine', 'silver_mine'])
+const currentNames = (ev: GameEvent): GameEvent => (ev.t === 'act' && ev.building && OLD_MINES.has(ev.building) ? { ...ev, building: 'mine' as BuildingId } : ev)
+
+export function validate(s: GameState, world: World, ev0: GameEvent): string | null {
+  const ev = currentNames(ev0)
   const p = s.players[ev.playerId]
   if (ev.t === 'join') {
     if (p) return 'Already joined'
@@ -485,15 +521,7 @@ export function validate(s: GameState, world: World, ev: GameEvent): string | nu
       if (Object.values(j).reduce((a, n) => a + n, 0) > people(v)) return `Only ${people(v)} people at home`
       return null
     }
-    case 'equip': {
-      const t = TOOLS[ev.tool]
-      if (!t) return 'No such tool'
-      if (v.tools?.includes(t.id)) return `You already have ${t.name.toLowerCase()}`
-      if (t.needs && !done(v).some((b) => b.type === t.needs)) return `Build a ${BUILDINGS[t.needs].name} first`
-      if (t.after && !v.tools?.includes(t.after)) return `Make ${TOOLS[t.after].name.toLowerCase()} first`
-      if (!hasGoods(v, t.cost, 1)) return `Needs ${fmtGoods(t.cost, 1)}`
-      return null
-    }
+    case 'equip': return 'Tools are goods now: a smithy, outfitter or shipyard makes them, and workers pick them up from the stores' 
     case 'order': {
       const b = v.buildings.find((x) => x.id === ev.building)
       if (!b) return 'No such building'
@@ -960,8 +988,10 @@ export function fmtGoods(g: Goods, k = 1) {
  *  cleared the whole hex and saplings grew into forest in three days. */
 export const TREES_FROM = '2026-11-19T13:00:00.000Z'
 
-export function apply(s: GameState, world: World, ev: GameEvent): GameState {
+export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
+  const ev = currentNames(ev0)
   levelWorld(world, s.levelled)
+  upgradeState(s, ev.at)
   const err = validate(s, world, ev)
   s.version++
   deliverCaravans(s, ev.at)
@@ -1058,14 +1088,7 @@ export function apply(s: GameState, world: World, ev: GameEvent): GameState {
       b.order = ev.recipe
       return s
     }
-    case 'equip': {
-      const v = s.villages[p.villageId]
-      const t = TOOLS[ev.tool]
-      addGoods(v, t.cost, -1)
-      v.tools = [...(v.tools ?? []), t.id]
-      log(s, ev.at, p.id, `${V(v)} made ${t.name.toLowerCase()}: ${t.blurb}`, 'good')
-      return s
-    }
+    case 'equip': return s // refused in validate: tools are goods now
     case 'split': {
       const k = p.tokens.findIndex((x) => x.id === ev.tokenId)
       const t = p.tokens[k]
@@ -1610,9 +1633,13 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     case 'build': {
       const def = BUILDINGS[ev.building!]
       let existing = buildingAt(s, ev.col, ev.row)
+      const target = def.mine ? digTarget(world, s, v, def, ev.col, ev.row) : null
+      const digOf = (_d: typeof def) => (target !== null && target !== i ? { dig: target } : {})
+      let carried: Pick<Building, 'sown' | 'sownWet'> = {}
       if (existing && !(existing.building.type === def.id && existing.building.progress < 1)) {
         // pulled down to make room: the materials come back
         const old = existing.building
+        if (def.upgrades) carried = { sown: old.sown, sownWet: old.sownWet } // an upgraded field keeps its crop
         addGoods(v, refundOf(v, old, ev.at))
         v.buildings = v.buildings.filter((b) => b !== old)
         log(s, ev.at, p.id, `${P(p)} pulled down the ${BUILDINGS[old.type].name.toLowerCase()}: ${fmtGoods(refundOf(v, old, ev.at)) || 'nothing'} back in the stores.`, 'info')
@@ -1621,7 +1648,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       addGoods(v, buildCost(v, def, ev.at), -k)
       if (existing) existing.building.progress = Math.min(1, existing.building.progress + k)
       // a workshop does nothing until someone picks what it makes (from RAIDS_FROM; '' is nothing picked yet)
-      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(def.recipes && ev.at >= RAIDS_FROM ? { order: '' } : {}) })
+      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
       const b = buildingAt(s, ev.col, ev.row)!.building
       log(s, ev.at, p.id, b.progress >= 1 ? `${P(p)} built ${an(def.name.toLowerCase())}!` : `${P(p)} half-built ${an(def.name.toLowerCase())}.`, 'good')
       break
@@ -1678,12 +1705,13 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const depth = (b.depth ?? 1) + 1
       addGoods(v, DEEPEN_COST[depth], -1)
       b.depth = depth
-      const lv = levels(world, s, i)
+      const di = digHex(world, b)
+      const lv = levels(world, s, di)
       log(s, ev.at, p.id, `${V(v)} sank its ${BUILDINGS[b.type].name.toLowerCase()} to level ${depth}${lv && lv[depth] > 0.5 ? '' : ': no ore down there'}.`, 'good')
       // deep under a mountain, the miners may break into something
-      const d = dungeonUnder(world, i)
-      if (d && depth >= d.level && !s.dungeons?.[i]) {
-        ;(s.dungeons ??= {})[i] = { kind: d.kind, villageId: v.id, raids: d.raids, strength: d.strength, found: ev.at }
+      const d = dungeonUnder(world, di)
+      if (d && depth >= d.level && !s.dungeons?.[di]) {
+        ;(s.dungeons ??= {})[di] = { kind: d.kind, villageId: v.id, raids: d.raids, strength: d.strength, found: ev.at }
         log(s, ev.at, p.id, `${P(p)}'s miners broke through into ${DUNGEON[d.kind].name}! An expedition could raid it.`, 'monster')
       }
       break
@@ -1692,11 +1720,11 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const fort = strongholdAt(world, i)!
       const state = ((s.sieges ??= {})[i] ??= { strength: fort.strength })
       const g = gearWith(s, v)
-      // the guns: each cannon needs 2 shot and 2 powder, each musket a charge of powder
+      // the guns: each cannon needs 2 cannonballs and 2 powder, each musket a charge of powder and a lead shot
       let powder = v.goods.gunpowder ?? 0
       const cannon = Math.min(Math.floor(g.cannon ?? 0), Math.floor((v.goods.cannonballs ?? 0) / 2), Math.floor(powder / 2))
       powder -= cannon * 2
-      const muskets = Math.min(Math.floor(g.musket ?? 0), Math.floor(powder))
+      const muskets = Math.min(Math.floor(g.musket ?? 0), Math.floor(powder), Math.floor(g.shot ?? 0))
       const walls = wallsAfter(v.goods, cannon)
       const food = Math.min(6, (v.goods.bread ?? 0) / foodUnit('bread') + (v.goods.cheese ?? 0) / foodUnit('cheese') + (v.goods.smoked_fish ?? 0))
       const pw = (4 + (people(v) + troopsAt(s, v)) * 0.5 / HEADS + Math.min(g.bronze ?? 0, 5) * 2 + Math.min(g.iron ?? 0, 5) * 2.5 +
@@ -1706,7 +1734,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       // what the assault uses up, win or lose: powder, shot, and the engines thrown at the walls
       const spent: Goods = {}
       if (cannon) { spent.cannonballs = cannon * 2; spent.gunpowder = cannon * 2 }
-      if (muskets) spent.gunpowder = (spent.gunpowder ?? 0) + muskets
+      if (muskets) { spent.gunpowder = (spent.gunpowder ?? 0) + muskets; spent.shot = muskets }
       if (v.goods.ram) spent.ram = Math.min(Math.floor(v.goods.ram), 3)
       if (v.goods.siege_tower) spent.siege_tower = Math.floor(v.goods.siege_tower)
       for (const f of ['bread', 'cheese', 'smoked_fish'] as const) if ((v.goods[f] ?? 0) >= foodUnit(f)) spent[f] = (spent[f] ?? 0) + foodUnit(f)
@@ -2035,6 +2063,71 @@ function giveWells(s: GameState, world: World, at: string) {
     n++
   }
   if (n) log(s, at, null, `Herds need fresh water now. ${n === 1 ? 'A pen with none nearby was' : `${n} pens, dairies and stables with none nearby were`} given a well of ${n === 1 ? 'its' : 'their'} own.`, 'good')
+}
+
+/** One-time conversions that rename or remove buildings and goods the code no longer knows (scout camps, the three
+ *  ore mines, tool flags). They run before anything reads the state: on every event (before it is checked), and when a
+ *  client or the server loads a saved state, so nothing meets an id that isn't in BUILDINGS. Each runs once (flags). */
+export function upgradeState(s: GameState, at: string) {
+  removeScoutCamps(s, at)
+  stockTools(s, at)
+  mergeMines(s, at)
+}
+
+/** The copper, iron and silver mines became one Mine: every one standing is renamed (its depth is kept). */
+function mergeMines(s: GameState, at: string) {
+  if (s.minesMerged) return
+  s.minesMerged = true
+  let n = 0
+  for (const v of Object.values(s.villages)) for (const b of v.buildings) if (OLD_MINES.has(b.type as string)) { b.type = 'mine'; n++ }
+  if (n) log(s, at, null, `The copper, iron and silver mines are all just Mines now: each digs whatever ore lies under it, and grows carts and a headframe tower as the shaft goes deeper. ${n === 1 ? 'The one' : `All ${n}`} standing ${n === 1 ? 'was' : 'were'} renamed; nothing else changed.`, 'info')
+}
+
+/** Tools used to be flags a village made once (`Village.tools`). They are goods now, one a worker, wearing out in use:
+ *  each village that had tools is given the goods for the crews that use them, and the flags are cleared. */
+function stockTools(s: GameState, at: string) {
+  if (s.toolsStocked) return
+  s.toolsStocked = true
+  const OLD: Record<string, { good: Good; family: ToolFamily }> = {
+    scythes: { good: 'scythe', family: 'harvest' }, fishing_spears: { good: 'fishing_spear', family: 'fishing' }, boats: { good: 'boat', family: 'fishing' },
+    bows: { good: 'hunting_bow', family: 'hunting' }, muskets: { good: 'hunting_bow', family: 'hunting' },
+    // (no mine carts were ever a tool flag)
+  }
+  for (const v of Object.values(s.villages)) {
+    if (!v.tools?.length) continue
+    const given: Goods = {}
+    for (const id of v.tools) {
+      const o = OLD[id]
+      if (!o || (id === 'muskets' && v.tools.includes('bows'))) continue
+      const crew = v.buildings.filter((b) => b.progress >= 1 && TOOL_FAMILIES[o.family].users.includes(b.type)).reduce((a, b) => a + needOf(b), 0)
+      if (crew > 0 && !given[o.good]) given[o.good] = crew
+    }
+    v.tools = []
+    if (!Object.keys(given).length) continue
+    addGoods(v, given)
+    log(s, at, v.playerId, `Tools are goods in the stores now, a tool for each worker, wearing out in use. ${V(v)} was given ${fmtGoods(given)} for the tools it had made.`, 'good')
+  }
+}
+
+/** The Scout camp (it let scouts see one hex further) was taken out of the game: every one standing is pulled
+ *  down, its timber goes back to the stores, and the action it took to build comes back as a token. */
+const SCOUT_CAMP = { cost: { timber: 2 } as Goods, size: 'medium' as const }
+function removeScoutCamps(s: GameState, at: string) {
+  if (s.scoutsGone) return
+  s.scoutsGone = true
+  for (const v of Object.values(s.villages)) {
+    const camps = v.buildings.filter((b) => (b.type as string) === 'scout_camp')
+    if (!camps.length) continue
+    v.buildings = v.buildings.filter((b) => (b.type as string) !== 'scout_camp')
+    const p = s.players[v.playerId]
+    let tokens = 0
+    for (const b of camps) {
+      const share = Math.min(1, b.progress)
+      addGoods(v, Object.fromEntries(Object.entries(SCOUT_CAMP.cost).map(([g, n]) => [g, round2((n ?? 0) * share)])) as Goods)
+      if (p) { p.tokens.push({ id: `scout-camp-refund:${b.id}`, size: SCOUT_CAMP.size, strength: share, date: playerDate(at, p.resetHour, p.tz), slot: 99 }); tokens++ }
+    }
+    log(s, at, v.playerId, `The Scout camp has been taken out of the game. ${camps.length === 1 ? 'Yours was' : `Your ${camps.length} were`} pulled down: ${fmtGoods(SCOUT_CAMP.cost)}${camps.length > 1 ? ' each' : ''} back in the stores${tokens ? `, and ${tokens === 1 ? 'a medium action' : `${tokens} medium actions`} given back to spend` : ''}.`, 'good')
+  }
 }
 
 /** When buildings started needing workers, every village short of hands for the buildings it
@@ -2388,9 +2481,9 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   if (opts.why) {
     const need = needOf(b, season)
     if (need) why(`Workers: ${jobs(v, season)[b.id] ?? 0} of ${need}`, times(st))
-    mul('Tools', toolMult(v.tools, b.type))
+    mul('Tools', toolMult(v, b.type, season))
   }
-  k *= st * toolMult(v.tools, b.type)
+  k *= st * toolMult(v, b.type, season)
   if (k <= 0) return {}
   const made: Goods = {}
   const note = (g: Goods, m = 1) => { for (const [x, n] of Object.entries(g)) if (n) made[x as Good] = round2((made[x as Good] ?? 0) + n * m) }
@@ -2402,7 +2495,10 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   }
   if (def.mine) {
     // the shaft brings up whatever lies at the level it's working
-    const got = mineDig(world, s, i, b.depth ?? 1, (MINE_RATE[b.type] ?? 0) * k, opts.roll ?? date, opts.odds)
+    // silver lies thin: three-quarters the rate of copper or iron
+    const di = digHex(world, b)
+    const thin = landAt(world, s, di).resource === 'silver' ? 0.75 : 1
+    const got = mineDig(world, s, di, b.depth ?? 1, (MINE_RATE[b.type] ?? 0) * thin * k, opts.roll ?? date, opts.odds)
     addGoods(v, got)
     note(got)
     return made
@@ -2414,10 +2510,13 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
       const o = ORES[ore]!
       if (room <= 0.005) break
       if (o.with && !done(v).some((x) => x.type === o.with)) continue
-      const n = round2(Math.min(room, v.goods[ore] ?? 0, (v.goods.charcoal ?? 0) / o.fuel))
+      // a bloomery fired hotter runs pig iron: half again the charcoal, and a little less metal
+      const pig = o.metal === 'iron' && recipe?.id === 'pig'
+      const fuel = o.fuel * (pig ? 1.5 : 1)
+      const n = round2(Math.min(room, v.goods[ore] ?? 0, (v.goods.charcoal ?? 0) / fuel))
       if (n <= 0.005) continue
-      addGoods(v, { [ore]: -n, charcoal: -n * o.fuel })
-      const metal: Goods = { [o.metal]: round2(n * o.yield) }
+      addGoods(v, { [ore]: -n, charcoal: -n * fuel })
+      const metal: Goods = { [pig ? 'pig_iron' : o.metal]: round2(n * o.yield * (pig ? 0.85 : 1)) }
       for (const [x, q] of Object.entries(o.byproduct ?? {})) metal[x as Good] = round2((metal[x as Good] ?? 0) + (q ?? 0) * n)
       addGoods(v, metal)
       note(metal)
@@ -2472,7 +2571,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   if (HUNTS.has(b.type) && yields.game) {
     // the game within two hexes limits what the crew brings back (and the hides with it), but is never all taken
     const want = yields.game * k
-    const got = huntRange(world, s, b, date, want, HUNT_SHARE * toolMult(v.tools, b.type) * st)
+    const got = huntRange(world, s, b, date, want, HUNT_SHARE * toolMult(v, b.type, season) * st)
     const r = want > 0 ? got / want : 0
     mul('Game within two hexes', r)
     out = { ...yields, game: yields.game * r, ...(yields.leather ? { leather: yields.leather * r } : {}) }
@@ -2524,6 +2623,7 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
       trace.push({ label: def.name, delta: goodsDiff(before, v.goods), factors: why!, makes, type: b.type })
     }
   }
+  wearTools(v, weekSeason(date))
   return made
 }
 
@@ -2700,7 +2800,9 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
 
   // 2b. the winter night: wood or peat on the fire, a unit for every FUEL_PEOPLE people (peat first)
   if (winter) {
-    const want = round2(pop / FUEL_PEOPLE)
+    // households with an iron stove burn less (see TOOLS: stove)
+    const stoves = toolsAtWork(v, 'winter', 'homes')
+    const want = round2(pop / FUEL_PEOPLE / stoves.efficiency)
     let burn = want
     const burned: Goods = {}
     traced('Kept warm', () => {
@@ -2708,7 +2810,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
         const n = round2(Math.min(burn, v.goods[g] ?? 0))
         if (n > 0) { addGoods(v, { [g]: -n }); burned[g] = n; burn = round2(burn - n) }
       }
-    }, () => [{ label: `${pop} people`, value: `1 for each ${FUEL_PEOPLE}, peat first` }])
+    }, () => [{ label: `${pop} people`, value: `1 for each ${FUEL_PEOPLE}, peat first` }, ...(stoves.equipped ? [{ label: `Iron stoves for ${Math.floor(stoves.equipped)}`, value: `÷${Math.round(stoves.efficiency * 100) / 100}` }] : [])])
     if (burn > 0.005) {
       v.morale -= 6
       notes.push('no wood or peat to burn: a cold night')

@@ -71,6 +71,8 @@ export interface Building {
   progress: number
   /** mines: how many levels deep the shaft goes (1 if not set) */
   depth?: number
+  /** mines and quarries: the hex whose deposit it works, when that's the mountain next to it (unset: its own hex) */
+  dig?: number
   /** workshops with several recipes: what it's been ordered to make */
   order?: string
   /** fields: how much of this year's crop was sown (0..1; unset counts as sown, see shift) */
@@ -137,7 +139,7 @@ export interface Village {
   hungryWinter?: ISODate
   /** last night's work, step by step, shown to the player in the morning (see tick) */
   lastNight?: NightReport
-  /** tools the village has made: better kit for fishing, hunting and the harvest (see TOOLS) */
+  /** old save: tools the village had made (now goods in the stores: see stockTools) */
   tools?: string[]
 
   planted: { cell: number; date: ISODate }[]
@@ -261,6 +263,12 @@ export interface GameState {
   ponds?: Record<number, ISODate>
   /** villages short of workers for their buildings have been given the people (and a house) */
   staffGiven?: boolean
+  /** the copper, iron and silver mines have been renamed to Mines (see mergeMines) */
+  minesMerged?: boolean
+  /** the old tool flags have been turned into tool goods (see stockTools) */
+  toolsStocked?: boolean
+  /** the scout camps have been pulled down and refunded (see removeScoutCamps) */
+  scoutsGone?: boolean
   /** the free wells for herds that had no water have been handed out */
   wellsGiven?: boolean
   /** the last winter riverbanks, marshes and springs filled with clay again */
@@ -329,7 +337,7 @@ export type GameEvent =
   | (Base & { t: 'jobs'; auto: boolean; jobs?: Record<string, number> })
   /** tell a workshop with several recipes which to make */
   | (Base & { t: 'order'; building: string; recipe: string })
-  /** make a tool (see TOOLS): the goods are spent, the village is better at its work from then on */
+  /** (old logs only: tools were made once with an action; they are goods in the stores now, see TOOLS) */
   | (Base & { t: 'equip'; tool: string })
   /** split a whole action into smaller ones: big → medium + small, medium → two small (never the other way) */
   | (Base & { t: 'split'; tokenId: string })

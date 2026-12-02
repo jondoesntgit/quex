@@ -164,6 +164,16 @@ export function rampsAround(world: World, i: number, W: number, TP: number, road
   return out
 }
 
+/** Which edge (0..5) of the shore hex at i faces open water (the shipyard's slipway runs that way); 1 if none. */
+export function waterEdge(world: World, i: number, W: number): number {
+  const c = world.cells[i]
+  const water = neighbours(c.col, c.row)
+    .filter(([nc, nr]) => nc >= 0 && nr >= 0 && nc < world.width && nr < world.height)
+    .map(([nc, nr]) => nr * world.width + nc)
+    .filter((j) => world.cells[j].tier === 0)
+  return water.length ? edgeIndex(world, i, water[0], W) : 1
+}
+
 /** Which edge (0..5) of the water hex at i the land that holds a pier up is on: the neighbour's, preferring one
  *  `prefer` accepts (your own shore), else any land. Docks and shipyards have a sprite for each. */
 export function shoreEdge(world: World, i: number, W: number, prefer: (j: number) => boolean): number {

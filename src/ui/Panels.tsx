@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor } from '../game/units'
-import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good } from '../game/data'
-import { GROW_MORALE, WELCOME_DAYS, welcomeOpen, validate, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
+import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
+import { GROW_MORALE, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
-import { hands, jobs, needOf, people, spare, storesFull } from '../game/workers'
+import { hands, jobs, needOf, people, spare, storesFull, toolsAtWork } from '../game/workers'
 import { away, garrison, nightsOf, troopsAt } from '../game/garrison'
 import type { Habit, Player, TaskStatus, Village } from '../game/types'
 import { SEASON_ICON, addDays, isSabbath, weekSeason, weekday } from '../game/calendar'
@@ -904,18 +904,24 @@ function RoadPlanner({ game, p }: { game: Game; p: Player }) {
 /** Kit that makes the work go further: made once, from the stores. */
 function Tools({ game, p }: { game: Game; p: Player }) {
   const v = game.state.villages[p.villageId]
-  const mine = new Set(v.tools ?? [])
-  const make = (tool: string) => void game.dispatch({ t: 'equip', id: eventId(), at: game.now().toISOString(), playerId: p.id, tool })
+  const season = weekSeason(game.today(p.id))
   return (
     <>
       <h3 style={{ margin: '10px 0 2px' }}>Tools</h3>
-      <p className="muted" style={{ margin: '0 0 4px' }}>Better kit means fewer people on food, and more for everything else.</p>
-      {Object.values(TOOLS).map((t) => {
-        const why = mine.has(t.id) ? null : validate(game.state, game.world, { t: 'equip', id: 'check', at: game.now().toISOString(), playerId: p.id, tool: t.id })
+      <p className="muted" style={{ margin: '0 0 4px' }}>Tools are kept in the stores: give every worker one for full output. The best go round first; a worker with none works at the plain rate, and tools in use slowly wear out.</p>
+      {(Object.keys(TOOL_FAMILIES) as ToolFamily[]).map((f) => {
+        const fam = TOOL_FAMILIES[f], at = toolsAtWork(v, season, f)
+        const has = TOOLS.filter((t) => t.family === f)
+        if (!v.buildings.some((b) => b.progress >= 1 && fam.users.includes(b.type)) && !has.some((t) => (v.goods[t.id] ?? 0) >= 1)) return null
         return (
-          <div key={t.id} className="row worker-row">
-            <span><Icon name={t.id} size={32} /> <b>{t.name}</b> <span className="muted">· {t.blurb} {!mine.has(t.id) && `(${fmtGoods(t.cost, 1)})`}</span>{why && !mine.has(t.id) && <small className="deal-no"> {why}</small>}</span>
-            {mine.has(t.id) ? <span className="deal-yes">✓ made</span> : <button className="btn" disabled={!!why} onClick={() => make(t.id)}>Make</button>}
+          <div key={f} className="row worker-row" style={{ alignItems: 'flex-start' }}>
+            <span>
+              <b>{fam.name}</b> <span className="muted">· {at.workers ? `${Math.floor(at.equipped)} of ${at.workers} workers have a tool` : 'no one working at it now'}{at.workers ? `, output ×${Math.round(at.efficiency * 100) / 100}` : ''}</span>
+              {has.map((t) => (
+                <div key={t.id} className="muted" style={{ marginLeft: 8 }}><Icon name={t.id} size={16} /> {t.name}: {Math.floor((v.goods[t.id] ?? 0) * 10) / 10}{(v.goods[t.id] ?? 0) > 0 && (v.goods[t.id] ?? 0) < 1 ? ' (worn out: no use until another is added to it)' : ''} · ×{Math.round(t.boost * 100) / 100}{t.per ? ` · one serves ${t.per}` : ''} · {t.material}, wears {Math.round(t.wear * 100)}% a night in use</div>
+              ))}
+              <div className="muted" style={{ marginLeft: 8 }}>Made at {fam.makers}, or bought from a neighbour.</div>
+            </span>
           </div>
         )
       })}
