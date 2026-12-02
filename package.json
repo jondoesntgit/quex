@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "demo": "vite --open /demo/village.html",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && tsx site/build.ts && pagefind --site dist --quiet",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
@@ -14,7 +14,8 @@
     "ios": "npm run build && npx cap sync ios && npx cap open ios",
     "world": "tsx scripts/dump-world.ts",
     "deploy": "bash scripts/deploy.sh",
-    "build:functions": "esbuild src/server/act.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=supabase/functions/quex-act/game.js"
+    "build:functions": "esbuild src/server/act.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=supabase/functions/quex-act/game.js",
+    "site": "tsx site/build.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.2",
@@ -30,7 +31,9 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "marked": "^18.4.0",
     "oxlint": "^1.90.0",
+    "pagefind": "^1.6.0",
     "playwright": "^1.53.0",
     "tsx": "^4.23.15",
     "typescript": "~7.0.2",

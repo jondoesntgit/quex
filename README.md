@@ -12,10 +12,23 @@ Design notes live in the Quex book on the BookStack wiki.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173: the landing page; the game is at /game/
 npm test             # world generator + game rules
-npm run build        # static site in dist/
+npm run build        # static site in dist/: landing page, game, /news/ and /almanac/ (with search)
 ```
+
+## The site
+
+| Path | What | Source |
+|---|---|---|
+| `/` | Landing page | `index.html`, `src/landing/` |
+| `/game/` | The game | `game/index.html`, `src/main.tsx` |
+| `/news/` | Developer notes, the changelog and an RSS feed | `site/news/*.md`, `src/app/news.ts` |
+| `/almanac/` | How the game works; reference pages made from the rules | `site/almanac/*.md`, `site/almanac.ts` |
+
+`site/build.ts` writes `/news/` and `/almanac/` into `dist/` after Vite, then Pagefind indexes them for search.
+In `npm run dev` they're served fresh on every request. `/guide`, `/wiki` and `/docs` redirect to the Almanac
+(`public/_redirects`).
 
 The game runs entirely offline by default (state lives in `localStorage`). The **Party** tab has **+ Local friend** (hot-seat co-op on one device) and **Skip to tomorrow** (runs the nightly tick), so you can playtest before any backend exists.
 

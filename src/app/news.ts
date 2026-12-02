@@ -1,0 +1,141 @@
+/** What's new: the changelog players see in the game ("What's new", from the ? menu and once after an update) and
+ *  on the site (/news/changelog/). Newest first.
+ *
+ *  Add an entry in the same commit as a change players will notice: one line per change, saying what it means for
+ *  them, not how it was done. `post` names a developer note in news/posts/ (its file name without .md) that tells
+ *  the story behind it. */
+export interface NewsEntry {
+  /** the day it went live, YYYY-MM-DD; also its id */
+  date: string
+  title: string
+  items: string[]
+  post?: string
+}
+
+export const NEWS: NewsEntry[] = [
+  {
+    date: '2026-12-02',
+    title: 'Roads, stone and asking first',
+    post: 'hello',
+    items: [
+      'What\'s new: this list! It opens once after each update, and any time from the ? button.',
+      'Roads lead home: the road team digs from your village outwards, and no longer branches off to every building.',
+      'Loose stone is only found where a quarry could go (hills and rocky ground). Each stone left lying on a field, garden or orchard costs it a tenth of its crop, down to half: clear it off.',
+      'An extra shift ("Work it") asks first, showing what it will use and make, and warns you when the stores run short.',
+      'Sending troops home, or turning them back, asks first.',
+      'When your caravan arrives, you\'re told. A host can send goods home with a caravan that came to them.',
+      'Goods are counted in hundredths: stock rounds down and costs round up, so the numbers you see are the numbers you have.',
+      'Coal seams are rarer: about a tenth of the unused stone deposits.',
+    ],
+  },
+  {
+    date: '2026-12-01',
+    title: 'Coal and steel',
+    items: [
+      'The end of the metal ladder: coal seams, the coke oven, the blast furnace (pig iron) and the steelworks (steel for cannon).',
+      'Harbours for ocean trade, and shipyards on the shore that launch boats.',
+      'Tools are goods: the smithy, outfitter and shipyard make them, they trade, and they wear out with use.',
+      'Iron comes in two kinds: wrought iron for forging, pig iron for casting.',
+      'One mine dug from a mountain\'s foot reaches its ore.',
+      'Miners go down the mine and back up; doors open as villagers come and go; sawmill wheels turn in the river.',
+      'Siege parties build their rams and towers on site.',
+    ],
+  },
+  {
+    date: '2026-11-27',
+    title: 'Monsters and new buildings',
+    items: [
+      'Light peril: orc camps with garrisons. Scout a camp, raid it with your neighbours, and share the hoard by the soldiers each village sent.',
+      'New art for every building, with windmills, mine heads and piers on every shore.',
+      'Tap a hex to see who owns it.',
+      'The chapel and market stand in the village, on the cobbles.',
+      'Villagers taste every food, then fill up on fresh food before what keeps, so less spoils.',
+    ],
+  },
+  {
+    date: '2026-11-26',
+    title: 'Barns, wells and deer',
+    items: [
+      'Barns in the city replace granaries.',
+      'Wells go on the corner of the square, on level ground.',
+      'Deer on hexes rich in game.',
+      'Roads run through the cobbles, and a paved road can pass through a building.',
+      'Road plans shared between villages are dug together.',
+    ],
+  },
+  {
+    date: '2026-11-25',
+    title: 'Streaks and rain',
+    items: [
+      'Perfect-day streak: each perfect day in a row makes your village work 10% harder that night, up to +100%.',
+      'Tap the people and morale button to see your streak, morale and bonuses.',
+      'Rain (the water habit) helps a field twice: on the day it\'s sown in spring and the day it\'s reaped in autumn.',
+      'Gardens grow vegetables only: worts in spring, peas in summer, turnips in autumn.',
+      'Roads can run beyond your land.',
+      'The log says who did what, and lets you welcome a new neighbour with a free caravan.',
+      'Each task takes an action of its own size, so a big one is never spent by accident.',
+    ],
+  },
+  {
+    date: '2026-11-24',
+    title: 'Winter outlook and the morning report',
+    items: [
+      'Newcomers arrive only on the Sunday after winter, and only if nobody went hungry.',
+      'A winter food forecast that counts the harvest still to reap.',
+      'A morning report of last night\'s work.',
+      'Tap a good in Stores to see tonight\'s breakdown: each building\'s shift, eating and spoiling.',
+      'The season popup shows the world\'s days left.',
+      'Paved roads from the build menu (2 stone, with a stone bridge over a river). Dirt roads come from the road team.',
+      'Sheep pens need a shepherd for every four sheep, and give milk all year.',
+    ],
+  },
+  {
+    date: '2026-11-23',
+    title: 'The food rebalance',
+    items: [
+      'Fields are sown in spring and reaped in autumn; gardens change with the seasons; hunting has a range; sheep come in flocks; tools help.',
+      'Peat from swamps and wild rice from marshes.',
+      'On the winter night villages burn wood or peat: one unit for every 100 people.',
+      'A road planner: a team of villagers digs your planned dirt roads, a hex a day for ten people.',
+      'Your land reaches three hexes from the village; outposts and scouting reach one further. Villages stand at least 10 apart.',
+      'Docks and shipyards are built out over the shallows from your own shore.',
+      'Pick the colours of your borders and villagers in Account.',
+    ],
+  },
+  {
+    date: '2026-11-22',
+    title: 'Cities',
+    items: [
+      'Your village is a city of cobbled squares, cottages and town houses.',
+      'People are counted one by one, and immigrants arrive with food for the road.',
+      'Real weights: a wagon load is 1,000 lb, and food is counted in rations.',
+      'Villagers walk from door to door.',
+      'The game now runs on a server, so every device sees the same world.',
+    ],
+  },
+  {
+    date: '2026-11-21',
+    title: 'Merchants and the Sabbath',
+    items: [
+      'Merchants call to trade, paid in copper and silver coin. Silver ore, and resources that run out.',
+      'Saturday is the Sabbath: no tasks, only habits. The villagers rest, read, pray and make music.',
+      'Two half-done actions of the same size join into a whole one, and actions keep until the season ends.',
+    ],
+  },
+  {
+    date: '2026-11-18',
+    title: 'Plan your week',
+    items: [
+      'Plan ahead: name your tasks up to six days ahead from the Today tab.',
+      'Forgot to tick something off? Do it the next day: it still earns its action.',
+      'The Party tab shows each player\'s last seven days.',
+      'A winter checklist: what the village needs for Saturday and which tasks fix it.',
+      'Deposits you can see, and a prospect button (⛏) to show what\'s in the ground.',
+      'Mountains, rivers, streams, waterfalls and surf, redrawn.',
+      'The sandbox: a world anyone can play in.',
+    ],
+  },
+]
+
+/** The notice id for an entry (see ui/notices.ts). */
+export const newsId = (e: NewsEntry) => `news:${e.date}`

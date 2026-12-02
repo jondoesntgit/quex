@@ -2,16 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Quex: your to-do list builds a tiny village</title>
+    <script>
+      // Links into the game from before it moved to /game/ (shared hexes, invites, guardian links, sign-in emails),
+      // home-screen apps installed then, and the iOS app all go straight to the game, keeping the rest of the address.
+      ;(function () {
+        var q = location.search, h = location.hash
+        var link = /[?&](seed|at|invite|guardian|preview|code|token_hash|type|error|error_description|demo)=/.test(q) || /access_token=|error=/.test(h)
+        var app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true
+        var native = location.protocol === 'capacitor:' || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+        if (link || app || native) location.replace('/game/' + q + h)
+      })()
+    </script>
     <meta name="description" content="A cosy co-op pixel-art hex game. Finish your real-life 1-2-3 daily tasks to earn actions, then build up a little village alongside friends and family." />
     <meta name="theme-color" content="#141424" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Quex" />
+    <link rel="alternate" type="application/rss+xml" title="Quex news" href="/news/feed.xml" />
+    <link rel="preload" as="image" href="/landing/hero.png" />
 
     <!-- link previews -->
     <meta property="og:type" content="website" />
@@ -28,8 +39,66 @@
     <meta name="twitter:description" content="Finish your real-life daily tasks to earn actions, then build a little pixel-art village alongside friends and family." />
     <meta name="twitter:image" content="__SITE_URL__/og.png" />
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="landing">
+    <header class="top">
+      <a class="logo" href="/">QUEX</a>
+      <nav>
+        <a href="/news/">News</a>
+        <a href="/almanac/">Almanac</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <!-- When the gameplay video is recorded, put it here (muted loop, poster = the still):
+      <video class="hero-media" autoplay muted loop playsinline poster="/landing/hero.png">
+        <source src="/landing/hero.webm" type="video/webm" /><source src="/landing/hero.mp4" type="video/mp4" />
+      </video> -->
+      <div class="hero-media" role="img" aria-label="A Quex village: cobbled squares, cottages, fields and a river"></div>
+      <div class="hero-text">
+        <h1>Your to-do list builds a tiny village.</h1>
+        <p>A cosy co-op pixel-art strategy game. Finish your real-life tasks to earn actions, then spend them building a
+          village through the seasons, alongside friends and family.</p>
+        <div class="cta">
+          <a class="btn primary" id="play" href="/game/">Play now</a>
+          <a class="btn" href="/game/?seed=quex-sandbox&amp;preview=1">Look around first</a>
+        </div>
+        <p class="soon">Plays in your browser, on phone or computer. <b>iPhone app coming soon.</b></p>
+      </div>
+    </section>
+
+    <section class="features">
+      <div class="feature">
+        <div class="tokens" aria-hidden="true"><span class="tok big">B</span><span class="tok medium">M</span><span class="tok small">S</span></div>
+        <h2>Real tasks, real progress</h2>
+        <p>Six tasks a day: one big, two medium, three small. Each one you finish earns an action of the same size for your village.</p>
+      </div>
+      <div class="feature">
+        <div class="icons" aria-hidden="true"><img src="/icons/grain.png" alt="" /><img src="/icons/turnips.png" alt="" /><img src="/icons/timber.png" alt="" /></div>
+        <h2>A year every week</h2>
+        <p>Sow on Sunday, reap on Thursday, and get through Saturday's winter night with full stores. A good day means a good harvest.</p>
+      </div>
+      <div class="feature">
+        <div class="icons" aria-hidden="true"><img src="/icons/boat.png" alt="" /><img src="/icons/copper.png" alt="" /><img src="/icons/cloth.png" alt="" /></div>
+        <h2>Better together</h2>
+        <p>Share one map with friends and family. Farm, mine or fish, send caravans to neighbours, and raid the orc camps together.</p>
+      </div>
+      <div class="feature">
+        <div class="icons" aria-hidden="true"><img src="/icons/salt.png" alt="" /><img src="/icons/bread.png" alt="" /><img src="/icons/cheese.png" alt="" /></div>
+        <h2>Your list stays yours</h2>
+        <p>Neighbours see whether you finished your tasks, never what they were. A few minutes a day is plenty.</p>
+      </div>
+    </section>
+
+    <section class="latest">
+      <h2>What's new</h2>
+      <div id="latest"></div>
+      <p><a href="/news/">All the news →</a> · <a href="/almanac/">How the game works →</a></p>
+    </section>
+
+    <footer class="foot">
+      <span>Quex is in playtest.</span>
+      <a href="/news/">News</a> · <a href="/almanac/">The Almanac</a> · <a href="/news/feed.xml">RSS</a>
+    </footer>
+    <script type="module" src="/src/landing/main.ts"></script>
   </body>
 </html>

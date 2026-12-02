@@ -87,6 +87,14 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
 - `OLD_LINES` in `src/ui/Panels.tsx` (`logLine`): log lines saved before 2026-11-26 said "A dirt road was laid."
   and didn't name who; they're reworded on show ("Abigail laid a dirt road."). Anything else old gets "Name: " in front.
 
+## Links and installs from before the game moved to /game/ (2026-12-02)
+
+- The landing page (`index.html`, inline script) forwards any address with a game query (`seed`, `at`, `invite`,
+  `guardian`, `preview`, sign-in `code`/`token_hash`, an auth `#access_token`…) to `/game/` with the rest kept, so
+  shared links, invites and sign-in emails sent before the move still work. It also forwards home-screen apps
+  installed before the move (their start address is `/`). Keep the iOS app (`capacitor:`) branch: that one stays.
+- `public/sw.js` serves the cached game for `/` when offline, for those same old home-screen apps.
+
 ## Client storage keys
 
 - `quex:state:v2:<world>` (the cached server state) and `quex:outbox:v1:<world>` (unsent actions) in

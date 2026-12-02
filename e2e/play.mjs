@@ -7,7 +7,7 @@ const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` })
-await page.goto('http://localhost:5199/')
+await page.goto('http://localhost:5199/game/')
 await page.evaluate(() => localStorage.clear())
 await page.reload()
 await page.waitForSelector('text=Found village')

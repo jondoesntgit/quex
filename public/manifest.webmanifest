@@ -2,7 +2,7 @@
   "name": "Quex",
   "short_name": "Quex",
   "description": "Your to-do list builds a tiny village. A cosy co-op pixel-art hex game.",
-  "start_url": "/",
+  "start_url": "/game/",
   "display": "standalone",
   "background_color": "#141424",
   "theme_color": "#141424",

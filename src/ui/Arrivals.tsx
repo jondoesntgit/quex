@@ -7,7 +7,7 @@ import { TRAVEL_DAYS } from '../game/immigrants'
 import { BASE_CAP } from '../game/reducer'
 import { HOMES } from '../game/city'
 import type { Arrival, Player, Village } from '../game/types'
-import { fresh, hadNotice, markNotice, onScreen } from './notices'
+import { fresh, hadNotice, markNotice, onScreen, closeNotice } from './notices'
 import type { Game } from '../app/store'
 import { Icon } from './Icon'
 
@@ -43,7 +43,7 @@ export function Arrivals({ game, p }: { game: Game; p: Player }) {
   }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!v || !a) return null
   const goods = (Object.entries(a.goods) as [Good, number][]).filter(([, n]) => n > 0)
-  const done = () => { onScreen.delete(a.id); bump((x) => x + 1) }
+  const done = () => { closeNotice(a.id); bump((x) => x + 1) }
   if (a.kind === 'orcs') {
     const raided = (a.raided ?? []).filter((r) => r.village !== v.id)
     const me = (a.raided ?? []).filter((r) => r.village === v.id)

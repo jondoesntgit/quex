@@ -5,7 +5,7 @@
 //   VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= npx vite --port 5199
 import { chromium } from 'playwright'
 const out = process.argv[2] ?? '.'
-const url = process.argv[3] ?? 'http://localhost:5199/'
+const url = process.argv[3] ?? 'http://localhost:5199/game/'
 const mobile = process.argv[4] === 'mobile'
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
 const page = await browser.newPage(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true } : { viewport: { width: 1280, height: 800 } })

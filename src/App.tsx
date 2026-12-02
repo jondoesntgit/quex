@@ -13,6 +13,7 @@ import { loadHouseArt } from './render/houseart'
 import { Confirm } from './ui/Confirm'
 import { Arrivals } from './ui/Arrivals'
 import { MorningReport } from './ui/NightReport'
+import { WhatsNewCard, WhatsNewNotice } from './ui/WhatsNew'
 import { MapView } from './render/MapView'
 import { SEASON_ICON, SEASON_WEEKS, seasonWeek, weekSeason } from './game/calendar'
 import { dayScore, foundingBlockedCells } from './game/reducer'
@@ -147,6 +148,7 @@ function Main({ game }: { game: Game }) {
   const [toast, setToast] = useState<string | null>(null)
   const [showAccount, setShowAccount] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  const [showNews, setShowNews] = useState(false)
   const [showCaravans, setShowCaravans] = useState(false)
   const [showSeason, setShowSeason] = useState(false)
   const [showVillage, setShowVillage] = useState(false)
@@ -328,6 +330,7 @@ function Main({ game }: { game: Game }) {
       {p && !placing && <Arrivals game={game} p={p} />}
       {import.meta.env.DEV && <DemoBar game={game} />}
       {p && !placing && <MorningReport game={game} p={p} />}
+      {p && !placing && <WhatsNewNotice game={game} p={p} />}
 
       {p && splitting && (() => {
         const t = p.tokens.find((x) => x.id === splitting)
@@ -380,7 +383,8 @@ function Main({ game }: { game: Game }) {
           onDone={() => { setOnboard(null); setPlacing(false); setPreview(null); centred.current = null }} />
       )}
       {showAccount && <Account game={game} onClose={() => setShowAccount(false)} notify={notify} />}
-      {showHelp && <Help onClose={() => setShowHelp(false)} />}
+      {showHelp && <Help onClose={() => setShowHelp(false)} onNews={() => { setShowHelp(false); setShowNews(true) }} />}
+      {showNews && <WhatsNewCard onClose={() => setShowNews(false)} />}
       {showCaravans && <Caravans game={game} onClose={() => setShowCaravans(false)} />}
       {showSeason && <Season game={game} onClose={() => setShowSeason(false)} />}
       {showVillage && p && <VillageInfo game={game} p={p} onClose={() => setShowVillage(false)} />}

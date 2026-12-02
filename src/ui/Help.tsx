@@ -1,10 +1,12 @@
 import { ACTIONS, BUILDINGS, GOOD_LABEL, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, SIZE_POINTS, STATION_RATE, STREAK_MAX, STREAK_STEP, type Good } from '../game/data'
 import { SEASON_WEEKS } from '../game/calendar'
+import { VILLAGE_RADIUS } from '../game/reducer'
 import { ROLE_INFO } from './helpers'
+import { siteLink } from '../app/site'
 
 /** The player's guide. Numbers come from the game's own data so the guide
  *  stays true when the rules change. */
-export function Help({ onClose }: { onClose: () => void }) {
+export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => void }) {
   const actions = Object.values(ACTIONS)
   const bySize = (size: 'small' | 'medium' | 'big') => actions.filter((a) => a.size === size)
   const roleBuildings = (role: string) => Object.values(BUILDINGS).filter((b) => b.role === role).map((b) => b.name).join(', ')
@@ -15,6 +17,11 @@ export function Help({ onClose }: { onClose: () => void }) {
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>How to play</h2>
           <button className="btn ghost" onClick={onClose} aria-label="close">✕</button>
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
+          {onNews && <button className="btn" onClick={onNews}>📰 What's new</button>}
+          <a className="btn" href={siteLink('/almanac/')} target="_blank" rel="noopener">📖 The Almanac</a>
+          <a className="btn" href={siteLink('/news/')} target="_blank" rel="noopener">✍ Developer notes</a>
         </div>
         <p>
           Quex turns your real to-do list into a little village. Finish today's tasks, spend the actions they earn on
@@ -72,7 +79,7 @@ export function Help({ onClose }: { onClose: () => void }) {
         <details>
           <summary>Your village</summary>
           <p>
-            You found your village by tapping a spot on the map. Your land is the hexes within two of the village
+            You found your village by tapping a spot on the map. Your land is the hexes within {VILLAGE_RADIUS} of the village
             (yellow border); outposts add more. Villagers eat one ration of food each a day, homes to live in,
             and good morale to grow (newcomers come each spring, the Sunday after winter). The <b>Village</b> tab shows people, defence, food in store and goods.
           </p>

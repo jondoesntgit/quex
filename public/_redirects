@@ -1,0 +1,11 @@
+# The Almanac answers to the other names people type
+/guide       /almanac/  301
+/guide/*     /almanac/  301
+/wiki        /almanac/  301
+/wiki/*      /almanac/  301
+/docs        /almanac/  301
+/docs/*      /almanac/  301
+/blog        /news/     301
+/blog/*      /news/     301
+/changelog   /news/changelog/  301
+/play        /game/     301

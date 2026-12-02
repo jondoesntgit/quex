@@ -11,7 +11,7 @@ import type { NightReport, Player, Village } from '../game/types'
 import type { Game } from '../app/store'
 import { Icon } from './Icon'
 import { arrivalPending } from './Arrivals'
-import { hadNotice, markNotice, onScreen } from './notices'
+import { hadNotice, markNotice, onScreen, closeNotice } from './notices'
 
 const KEY = (villageId: string) => `quex:night:${villageId}`
 function seenNight(villageId: string): string | null {
@@ -88,7 +88,7 @@ export function MorningReport({ game, p }: { game: Game; p: Player }) {
     markNotice(game, p, v, id)
   }, [show, id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!show) return null
-  return <NightReportCard r={r!} onClose={() => { onScreen.delete(id); bump((x) => x + 1) }} />
+  return <NightReportCard r={r!} onClose={() => { closeNotice(id); bump((x) => x + 1) }} />
 }
 
 /** The Village tab's way back to it. */
