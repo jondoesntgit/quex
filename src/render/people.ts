@@ -29,7 +29,7 @@ import { isSabbath, playerDate } from '../game/calendar'
 import { hasTrees, MOUNTAIN_TERRAIN } from '../world/land'
 import { buildRoute, routeTime, sample, type Pose, type Pt, type RampWay, type RouteHex, type Seg } from './walk'
 import { rampsAround } from './ramps'
-import { workSpot, type Site } from './footprint'
+import { doorOf, workSpot, type Site } from './footprint'
 import { bridgeVia } from './waterways'
 import { hexAt, SQ, townOf, type Town } from '../game/city'
 import { shepherdPens } from './flock'
@@ -175,6 +175,7 @@ interface Walker {
   wait: number // seconds left working / resting at the end
   at: { cell: number; p: Pt } // where the current route ends (start of the next)
   working: boolean // pausing at a work spot (tool animation) rather than resting
+  under: boolean // gone down a mine's shaft (or in at its way in) for the shift: not drawn until they come back up
   rng: () => number
   shirt: number
   skin: number
@@ -218,6 +219,8 @@ export class People {
   private W: number
   private TP: number
   private plans = new Map<string, Plan>()
+  /** hexes with a working mine: its miners go down the shaft rather than stand about */
+  private mines = new Set<number>()
   private rank: Int32Array = new Int32Array(0)
   private roads = new Set<number>()
   private roadsSeen = false
@@ -272,6 +275,7 @@ export class People {
     this.roadsSeen = true
     const idx = (col: number, row: number) => row * world.width + col
     this.hubs = new Set(vs.flatMap((v) => [idx(v.col, v.row), ...v.outposts.map((o) => idx(o.col, o.row)), ...v.buildings.map((b) => idx(b.col, b.row))]))
+    this.mines = new Set(vs.flatMap((v) => v.buildings.filter((b) => b.type === 'mine' && b.progress >= 1).map((b) => idx(b.col, b.row))))
     this.vias.clear()
     this.rampWays.clear()
     const sig = vs.map((v) => `${v.id}:${folkFor(v.population)}:${v.buildings.length}:${v.outposts.length}:${(v.homes ?? []).length}:${(v.city ?? []).length}`).join('|')
@@ -370,7 +374,7 @@ export class People {
     for (let k = 0; k < n; k++) {
       const r = mulberry32(hashString(`${v.id}-${k}`))
       const w: Walker = {
-        g: new Graphics(), vid: v.id, route: [], t: 0, end: 0, wait: r() * 3, working: false, idle: 0, react: null, chat: null, chatAgain: r() * 10, pose: null,
+        g: new Graphics(), vid: v.id, route: [], t: 0, end: 0, wait: r() * 3, working: false, under: false, idle: 0, react: null, chat: null, chatAgain: r() * 10, pose: null,
         rest: null, resting: false, phase: r(),
         at: { cell: home, p: this.spot(home, blocked.has(home), r) }, rng: r,
         shirt: shirtOf(this.state, v.id), skin: SKIN[Math.floor(r() * SKIN.length)],
@@ -523,14 +527,21 @@ export class People {
     const goal = from === P.home && P.spots.length ? P.spots[Math.floor(w.rng() * P.spots.length)] : P.home
     const path = this.cells(from, goal, P.land)
     const dest = path[path.length - 1]
-    const end = this.spot(dest, P.blocked.has(dest), w.rng)
+    // a miner heads for the mine's way in (its door: the shaft, or the portal) and goes down for the shift
+    const mine = dest !== P.home && this.mines.has(dest) ? this.hex(dest) : null
+    const way = mine?.site ? doorOf(mine.site, this.W) : null
+    const end = mine && way ? { x: mine.cx + way.x, y: mine.cy + way.y } : this.spot(dest, P.blocked.has(dest), w.rng)
+    w.under = false
     const hexes = path.map((i) => ({ ...this.hex(i), blocked: P.blocked.has(i), road: this.roads.has(i), via: this.via(i) }))
     w.route = buildRoute(hexes, w.at.p, end, this.W, this.TP)
     w.t = 0
     w.end = routeTime(w.route)
     w.at = { cell: dest, p: end }
     w.working = dest !== P.home && P.blocked.has(dest)
+    this.goingDown.set(w, !!mine) // (a mine on a mountainside has no walking plan: they go in at its spot)
   }
+  /** miners on their way to the shaft (they vanish into it when they get there) */
+  private goingDown = new WeakMap<Walker, boolean>()
 
   // ------------------------------------------------------------ the Sabbath
 
@@ -822,6 +833,8 @@ export class People {
         if (w.t >= w.end) {
           w.resting = !!w.rest && w.at.cell === w.rest.cell
           w.wait = w.resting ? this.restTime(w) : w.working ? 2 + w.rng() * 4 : 1 + w.rng() * 3
+          // down the mine: out of sight for a longer spell, then back up the same way
+          if (this.goingDown.get(w) && !w.rest) { w.under = true; w.wait = 6 + w.rng() * 8; w.g.renderable = false } // (not `visible`: that means taken from the crowd)
         }
       } else if (w.wait > 0) {
         w.wait -= dt
@@ -836,6 +849,7 @@ export class People {
           continue
         }
       } else {
+        if (w.under) { w.under = false; w.g.renderable = true }
         this.plan(w)
         // already there (an empty route): stand on the spot rather than nowhere
         const h = this.hex(w.at.cell)
