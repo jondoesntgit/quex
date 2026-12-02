@@ -714,17 +714,19 @@ def b_sawmill(_):  # a mill on the stream: wheel turning the saw in an open shed
     o.append(box((0.0, 0.0, 0.06), (0.01, 0.01, 0.16), '#c8c8d0', ('#c8c8d0',) * 3))
     return o + planks(-0.35, -0.38) + logs(0.15, -0.4, 3, 0.32, 0.05)
 SAWMILL_FRAMES = 12  # over an eighth turn (eight paddles look the same every 45 degrees)
-def sawmill_wheel(turn):
+def sawmill_wheel(turn, stream=True):
     """The sawmill's undershot water wheel at `turn` (0..1 of an eighth turn): it dips into a flowing stream along its foot
     (still water wouldn't turn it), facing the camera beside the shed."""
     WT = (WATER, '#3a70b8', '#2c5c9c'); KB = ('#d8d2c0', '#b8b2a0', '#8a8474')
-    o = [box((0.5, 0.0, 0), (0.8, 0.26, 0.014), KB[0], KB), box((0.5, 0.0, 0.014), (0.8, 0.18, 0.01), WATER, WT)]  # the stream, stone-banked
-    for k in range(3): o.append(box((0.22 + k * 0.28, -0.03, 0.026), (0.07, 0.012, 0.004), '#d8ecf8', ('#d8ecf8',) * 3))  # flecks of current
+    o = []
+    if stream:  # its own little stream (a spring or pond nearby); on a river hex it stands in the river itself (k_sawmill_r)
+        o += [box((0.5, 0.0, 0), (0.8, 0.26, 0.014), KB[0], KB), box((0.5, 0.0, 0.014), (0.8, 0.18, 0.01), WATER, WT)]  # the stream, stone-banked
+        for k in range(3): o.append(box((0.22 + k * 0.28, -0.03, 0.026), (0.07, 0.012, 0.004), '#d8ecf8', ('#d8ecf8',) * 3))  # flecks of current
     o += wheel(0.5, 0.0, 0.19, 0.2, w=0.07, plane='xz', col=('#b07840', '#8a5a2c', '#5a3818'), spokes=8, paddles=True, rot=-turn * math.pi / 4, th=2.6)
     for k in range(32):  # a dark ring just outside the paddles: the same outline in every frame
         a0, a1 = 2 * math.pi * k / 32, 2 * math.pi * (k + 1) / 32
         o.append(bar((0.5 + math.cos(a0) * 0.235, -0.04, 0.19 + math.sin(a0) * 0.235), (0.5 + math.cos(a1) * 0.235, -0.04, 0.19 + math.sin(a1) * 0.235), 0.022, '#1a1008'))
-    o += [bar((0.12, 0.02, 0.19), (0.5, 0.0, 0.19), 0.03, DKWOOD[1])]  # the shaft to the saw
+    o += [bar((0.12 if stream else 0.4, 0.02, 0.19), (0.5, 0.0, 0.19), 0.03, DKWOOD[1])]  # the shaft to the saw (a stub, out in the river)
     for x in (0.3, 0.7): o.append(bar((x, 0.0, 0), (x, 0.0, 0.19), 0.0, DKWOOD[1])) if False else None
     return o
 def b_pen(_):  # sheep fold: hurdles round a shelter
@@ -1034,7 +1036,10 @@ if True:
         for f in range(SAWMILL_FRAMES):
             clear_objects(); objs = sawmill_wheel(f / SAWMILL_FRAMES)
             shoot(f'k_sawmill_s{f}', objs, lambda ob: True, ss=4)
+            clear_objects(); objs = sawmill_wheel(f / SAWMILL_FRAMES, stream=False)
+            shoot(f'k_sawmill_r{f}', objs, lambda ob: True, ss=4)
         meta['frames']['k_sawmill_s'] = SAWMILL_FRAMES
+        meta['frames']['k_sawmill_r'] = SAWMILL_FRAMES
     if not only or 'k_mill' in only:
         for f in range(SAIL_FRAMES):
             clear_objects(); objs = mill_sails(f / SAIL_FRAMES)

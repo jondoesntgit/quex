@@ -49,7 +49,7 @@ for n, k in enumerate(keys):
     page, m = divmod(n, PER)
     x, y = (m % COLS) * W, (m // COLS) * H
     raw = Image.open(os.path.join(SRC, k + '.png')).convert('RGBA')
-    sails = bool(re.match(r'k_(mill|sawmill)_s\d+$', k))
+    sails = bool(re.match(r'k_(mill_s|sawmill_[sr])\d+$', k))
     if raw.size != (W, H):  # rendered at several times the size: shrink with the edges blended (antialiased)
         raw = raw.convert('RGBa').resize((W, H), Image.BOX).convert('RGBA')
     elif k.startswith('k_'): despeckle(raw)  # stray pixels from the render

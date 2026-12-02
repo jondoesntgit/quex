@@ -775,10 +775,23 @@ export class MapView {
           put(ht, z(i, ledge ? 3.05 : 3), x, y)
           // the windmill's sails turn (in front of the tower)
           // (a sawmill's water wheel turns only where there is running water)
-          const frames = art.anim(`${l.name}_s`)
-          const stream = l.name === 'k_sawmill' ? hasWater(world, state, i) : null
-          const runs = l.name !== 'k_sawmill' || (!!stream && stream.kind !== 'well' && !stream.dry)
-          if (frames.length && runs) this.spinners.push({ s: put(frames[0], z(i, 3.02), x, y), frames, at: (i * 0.37) % 1, x, y, water: l.name === 'k_sawmill' })
+          const onRiver = l.name === 'k_sawmill' && world.cells[i].riverTo !== -1 && !ledge
+          const river = onRiver ? art.anim('k_sawmill_r') : []
+          if (river.length) {
+            // a river runs through the hex: the wheel stands in it, on the stretch just clear of the shed (about 20 px
+            // off), in front of it where it can be; its frames put the wheel 16 px right of their anchor
+            const R = riverLayout(world, i, cx, cy, W, this.atlas.meta.tier)
+            const score = (q: [number, number]) => Math.abs(Math.hypot(q[0] - x, (q[1] - y) * 1.6) - 20) + (q[1] < y ? 8 : 0)
+            let best = R.flows[0][0]
+            for (const f of R.flows) for (const q of f) if (score(q) < score(best)) best = q
+            const wx = best[0] - 16, wy = best[1]
+            this.spinners.push({ s: put(river[0], z(i, 3.02), wx, wy), frames: river, at: (i * 0.37) % 1, x: wx, y: wy, water: true })
+          } else {
+            const frames = art.anim(`${l.name}_s`)
+            const stream = l.name === 'k_sawmill' ? hasWater(world, state, i) : null
+            const runs = l.name !== 'k_sawmill' || (!!stream && stream.kind !== 'well' && !stream.dry)
+            if (frames.length && runs) this.spinners.push({ s: put(frames[0], z(i, 3.02), x, y), frames, at: (i * 0.37) % 1, x, y, water: l.name === 'k_sawmill' })
+          }
           // smoke from a finished building's chimney, furnace or fire: above the building and the hexes behind it
           // (it rises into them), below whatever stands in front of this hex
           if (!dim && l.alpha === 1 && !ledge) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
