@@ -694,6 +694,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
   return (
     <Shell strip={<ActionStrip game={game} p={p} />} onClose={onBack} title={welcome ? `Welcome ${dest.name}` : `Caravan to ${dest.name}`}>
       <button className="btn ghost" onClick={onBack}>← back</button>
+      {!welcome && <p className="muted" style={{ margin: '4px 0' }}>Everything you load is handed over to {dest.name} when the caravan arrives: a gift, not a trade (to barter, use the merchants). The provisions feed the crew on the road there and back.</p>}
       {welcome && <p className="deal-yes" style={{ margin: '4px 0' }}>A welcoming caravan for new neighbours: it needs no action, and sending it lifts your village's morale by {WELCOME_MORALE}. One to each new village, in its first {WELCOME_DAYS} days.</p>}
       <p className="muted" style={{ margin: '4px 0' }}>
         {welcome ? '' : tier === 'free'

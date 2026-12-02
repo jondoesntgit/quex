@@ -68,6 +68,7 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
   (the part-dug hex it was on). `roadDone` is now just a copy of the shared work on the team's next hex.
 - `Building.sown`: unset counts as fully sown (fields built before sowing existed).
 - `Building.dig` (2026-12-01): unset means the mine or quarry works its own hex. From then on nothing new is built on a mountain (mines and quarries go at its foot and dig the hex next door); mines and quarries already on mountains stay and keep working.
+- `Caravan.cap` (2026-12-02): what a caravan can carry home for its hosts; caravans sent before it have none, so `returnCap` works it out from their crew.
 - `DayRecord.slots`: `dayScore` treats it as empty if missing (some test fixtures, very old days).
 
 ## Kept ids and buildings

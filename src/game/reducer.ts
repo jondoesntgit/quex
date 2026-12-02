@@ -25,7 +25,7 @@ import { GEAR, OLD_GEAR, PER_PALISADE, RATION, WAIT_DAYS, eat, foodValue, garris
 import { CAMP_GROWTH, MAX_INTEL, MAX_PRESSURE, QUIET_DAYS, RAID_PRESSURE, RAID_RANGE, campAt, campsOf, defend, fight, tallyText, type Camp, type Fitting, type Group } from './camps'
 import { STRATEGIES, type Fate } from './battle'
 import { type Odds, CLEARED_FIELD_BONUS, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig, stonyness } from './deposits'
-import type { Arrival, Building, DayRecord, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
+import type { Arrival, Building, Caravan, DayRecord, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
 export type { Factor, Source } from './types'
 
 export function newGame(world: World, seasonStart: ISODate): GameState {
@@ -533,6 +533,21 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (!t) return 'That action has been used'
       if (t.strength < 1) return "A half-done action can't be split"
       if (t.size === 'small') return 'A small action is as small as they come'
+      return null
+    }
+    case 'sendBack': {
+      const c = s.caravans.find((x) => x.id === ev.caravan)
+      if (!c || c.to !== v.id) return 'No caravan of theirs is on its way to you'
+      if (Date.parse(c.arriveAt) <= Date.parse(ev.at)) return 'It has already arrived and its crew have set off home'
+      if (!c.crew || !c.homeAt || !s.villages[c.from]) return 'Nobody walks home with it'
+      const g = Object.entries(ev.goods ?? {}).filter(([, n]) => (n ?? 0) > 0)
+      if (!g.length) return 'Load some goods'
+      if (g.some(([, n]) => !Number.isFinite(n))) return 'Load some goods'
+      if (!hasGoods(v, ev.goods)) return 'Not enough goods'
+      const cap = returnCap(world, s, c)
+      const all = { ...c.back }
+      for (const [x, n] of g) all[x as Good] = (all[x as Good] ?? 0) + (n ?? 0)
+      if (weightOf(all) > cap + 1e-9) return `Too heavy: their caravan carries at most ${Math.floor(cap)} lb home (${Math.round(cap / 100) / 10} wagon loads)`
       return null
     }
     case 'garrison': {
@@ -1099,6 +1114,17 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
       const t = p.tokens[k]
       const into: TaskSize[] = t.size === 'big' ? ['medium', 'small'] : ['small', 'small']
       p.tokens.splice(k, 1, ...into.map((size, j) => ({ ...t, id: `${t.id}.${j}`, size })))
+      return s
+    }
+    case 'sendBack': {
+      const v = s.villages[p.villageId]
+      const c = s.caravans.find((x) => x.id === ev.caravan)!
+      addGoods(v, ev.goods, -1)
+      const back: Goods = { ...c.back }
+      for (const [x, n] of Object.entries(ev.goods)) if ((n ?? 0) > 0) back[x as Good] = round2((back[x as Good] ?? 0) + (n ?? 0))
+      c.back = back
+      const from = s.villages[c.from]
+      log(s, ev.at, p.id, `${V(v)} loaded ${fmtGoods(ev.goods)} onto ${from ? `${V(from)}'s` : 'the'} caravan, for its crew to carry home.`, 'good')
       return s
     }
     case 'garrison': {
@@ -1672,6 +1698,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       s.caravans.push({
         id: ev.id, from: v.id, to: to.id, goods: ev.goods!, departAt: ev.at,
         arriveAt: new Date(Date.parse(ev.at) + mins * 60_000).toISOString(), crew: ev.crew, homeAt,
+        cap: round2(caravanCarry(world, s, v, to, ev.crew).cap * (k >= 1 ? 1 : 0.4)),
       })
       if (ev.welcome) {
         // a welcome for new neighbours lifts the village's own spirits
@@ -2034,6 +2061,13 @@ export function route(world: World, s: GameState, from: Village, to: Village) {
 /** What a caravan carries, by weight: what its people carry on their backs (CARRY_EACH each), plus
  *  pack mules or ox carts (which need roads to roll on); paved roads let it carry up to half again. */
 export const CARRY = { mules: 2000, carts: 4000 } as const
+/** What a caravan can carry home for its hosts (lb): as much as it carried there (older caravans: from its crew). */
+export function returnCap(world: World, s: GameState, c: Caravan): number {
+  const from = s.villages[c.from], to = s.villages[c.to]
+  if (c.cap !== undefined) return c.cap
+  return from && to ? caravanCarry(world, s, from, to, c.crew ?? 1).cap : 0
+}
+
 export function caravanCarry(world: World, s: GameState, from: Village, to: Village, crew = 1) {
   // animals need a stable hand to keep them
   const has = (t: string) => done(from).some((b) => b.type === t && staffing(from, b, 'summer') > 0)
@@ -2207,7 +2241,11 @@ function crewsHome(s: GameState, at: string) {
   const now = Date.parse(at)
   for (const h of s.homeward.filter((x) => Date.parse(x.at) <= now)) {
     const v = s.villages[h.village]
-    if (v) { v.away = Math.max(0, (v.away ?? 0) - h.crew); if (h.goods) addGoods(v, h.goods) }
+    if (v) {
+      v.away = Math.max(0, (v.away ?? 0) - h.crew)
+      if (h.goods) addGoods(v, h.goods)
+      if (h.from) log(s, h.at, v.playerId, `Your caravan crew of ${h.crew} is home from ${h.from}, back at work${h.goods ? `, carrying ${fmtGoods(h.goods)} that ${h.from} sent back with them` : ''}.`, h.goods ? 'good' : 'info')
+    }
   }
   s.homeward = s.homeward.filter((x) => Date.parse(x.at) > now)
 }
@@ -2270,7 +2308,7 @@ function deliverCaravans(s: GameState, at: string) {
   s.caravans = s.caravans.filter((c) => Date.parse(c.arriveAt) > now)
   for (const c of arrived) {
     // its people walk home
-    if (c.crew && c.homeAt) (s.homeward ??= []).push({ village: c.from, crew: c.crew, at: c.homeAt })
+    if (c.crew && c.homeAt) (s.homeward ??= []).push({ village: c.from, crew: c.crew, at: c.homeAt, from: s.villages[c.to]?.name, ...(c.back && Object.keys(c.back).length ? { goods: c.back } : {}) })
     const to = s.villages[c.to]
     if (!to) continue
     s.arrived = [...(s.arrived ?? []), { ...c, fromName: s.villages[c.from]?.name, toName: to.name }].slice(-ARRIVED_KEPT)
@@ -2278,6 +2316,9 @@ function deliverCaravans(s: GameState, at: string) {
     const gift = Object.keys(c.goods).some((g) => ['berries', 'cheese', 'relic', 'cloth', 'bread', 'tin'].includes(g))
     if (gift) to.morale = Math.min(100, to.morale + 2)
     log(s, c.arriveAt, to.playerId, `${s.villages[c.from] ? `${who(s, s.villages[c.from])}'s caravan` : 'A caravan from afar'} reached ${V(to)} with ${fmtGoods(c.goods)}.`, 'good')
+    // and the sender hears it too: what was handed over, and when the crew will be home
+    const from = s.villages[c.from]
+    if (from) log(s, c.arriveAt, from.playerId, `Your caravan reached ${V(to)} and handed over ${fmtGoods(c.goods)}: theirs now (a caravan delivers goods; it doesn't trade them).${c.crew && c.homeAt ? ` Its crew of ${c.crew} is walking home${c.back && Object.keys(c.back).length ? ` with ${fmtGoods(c.back)} from them` : ''}.` : ''}`, 'info')
   }
 }
 

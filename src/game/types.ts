@@ -200,6 +200,10 @@ export interface Caravan {
   /** on arrival: the two villages' names, kept in case one is later abandoned */
   fromName?: string
   toName?: string
+  /** what it can carry (lb), for the goods its hosts send home with it (older caravans: worked out from its crew) */
+  cap?: number
+  /** goods the village it's going to sends back with its crew, free: delivered home when the crew gets back */
+  back?: Goods
 }
 
 export interface LairState {
@@ -280,7 +284,7 @@ export interface GameState {
   /** strongholds besieged, by hex: what's left of them (see strongholds.ts) */
   sieges?: Record<number, { strength: number; fallen?: string; by?: string }>
   /** caravan crews walking home after delivering: back to work when they arrive */
-  homeward?: { village: string; crew: number; at: string; /** what they carry home (soldiers: their gear and the food left) */ goods?: Goods }[]
+  homeward?: { village: string; crew: number; at: string; /** what they carry home (soldiers: their gear and the food left) */ goods?: Goods; /** a caravan crew: the village they delivered to (so home can be told) */ from?: string }[]
   /** dungeons broken into by a mine's shaft, by hex (see deposits.ts) */
   dungeons?: Record<number, { kind: DungeonKind; villageId: string; raids: number; strength: number; found: string }>
   /** hexes whose trees have been felled or planted, tree by tree (see TREES_FROM) */
@@ -345,3 +349,5 @@ export type GameEvent =
   | (Base & { t: 'split'; tokenId: string })
   /** a palisade's host takes in troops waiting at the gate, or sends them home */
   | (Base & { t: 'garrison'; detachment: string; accept: boolean })
+  /** load goods onto a neighbour's caravan on its way to you, for its crew to carry home to them (free: no action) */
+  | (Base & { t: 'sendBack'; caravan: string; goods: Goods })

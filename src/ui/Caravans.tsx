@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
-import { fmtGoods } from '../game/reducer'
-import type { Caravan } from '../game/types'
-import type { Game } from '../app/store'
+import { fmtGoods, returnCap, validate } from '../game/reducer'
+import type { Caravan, Player } from '../game/types'
+import { GOOD_LABEL, type Good, type Goods } from '../game/data'
+import { WEIGHT, weightOf } from '../game/market'
+import { shown } from '../game/amount'
+import { fmtLb, stepOf } from '../game/units'
+import { eventId, type Game } from '../app/store'
+import { Icon } from './Icon'
 import { useGame } from './helpers'
 import { Market } from './Market'
 
@@ -28,11 +33,44 @@ export function span(ms: number): string {
   return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`
 }
 
+/** Goods to send home with a neighbour's caravan on its way to you: its crew carries them back, free (no action). */
+function SendBack({ game, p, c, onDone }: { game: Game; p: Player; c: Caravan; onDone: () => void }) {
+  const v = game.state.villages[p.villageId]
+  const [load, setLoad] = useState<Goods>({})
+  const cap = returnCap(game.world, game.state, c)
+  const used = weightOf(c.back ?? {}) + weightOf(load)
+  const goods = (Object.entries(v.goods) as [Good, number][]).filter(([, n]) => n >= 1).sort((a, b) => GOOD_LABEL[a[0]].localeCompare(GOOD_LABEL[b[0]]))
+  const step = (g: Good, d: number) => setLoad({ ...load, [g]: Math.max(0, Math.min(Math.floor(v.goods[g] ?? 0), (load[g] ?? 0) + d * stepOf(g))) })
+  const ev = { t: 'sendBack' as const, id: 'check', at: game.now().toISOString(), playerId: p.id, caravan: c.id, goods: Object.fromEntries(Object.entries(load).filter(([, n]) => (n ?? 0) > 0)) as Goods }
+  const why = validate(game.state, game.world, ev)
+  return (
+    <div className="sendback" style={{ marginTop: 6 }}>
+      <p className="muted" style={{ margin: '2px 0' }}>Their crew carries these home for you: no action needed. Room left: {fmtLb(Math.max(0, cap - used))}.</p>
+      {goods.map(([g, n]) => (
+        <div key={g} className="row barter-row">
+          <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shown(n, 0.01)}</span><small className="muted">{WEIGHT[g]} lb each</small></span></span>
+          <span className="row stepper">
+            <button className="btn icon" onClick={() => step(g, -1)}>−</button>
+            <b className="qty">{load[g] ?? 0}</b>
+            <button className="btn icon" disabled={(load[g] ?? 0) + stepOf(g) > Math.floor(n)} onClick={() => step(g, 1)}>+</button>
+          </span>
+        </div>
+      ))}
+      <div className="row" style={{ gap: 6, marginTop: 4 }}>
+        <button className="btn primary" disabled={!!why} onClick={() => { void game.dispatch({ ...ev, id: eventId() }); onDone() }}>Send these back with them</button>
+        <button className="btn ghost" onClick={onDone}>Cancel</button>
+        {why && Object.keys(ev.goods).length > 0 && <small className="deal-no">{why}</small>}
+      </div>
+    </div>
+  )
+}
+
 /** Every caravan on the world's roads, and the ones that arrived lately. */
 export function Caravans({ game, onClose }: { game: Game; onClose: () => void }) {
   useGame(game)
   // keep the countdowns moving
   const [, tick] = useState(0)
+  const [backFor, setBackFor] = useState<string | null>(null)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 30_000); return () => clearInterval(t) }, [])
   const now = game.now()
   const s = game.state
@@ -62,6 +100,12 @@ export function Caravans({ game, onClose }: { game: Game; onClose: () => void })
               {who(c)}
               <div className="muted">{fmtGoods(c.goods)}</div>
               <div>Arrives {clockTime(c.arriveAt, now)} <span className="muted">(in {span(Date.parse(c.arriveAt) - now.getTime())})</span></div>
+              {c.back && Object.keys(c.back).length > 0 && <div className="muted">Going home with: {fmtGoods(c.back)}</div>}
+              {me && mine.has(c.to) && c.to === me.villageId && c.crew && c.homeAt && s.villages[c.from] && (
+                backFor === c.id
+                  ? <SendBack game={game} p={me} c={c} onDone={() => setBackFor(null)} />
+                  : <button className="btn small" style={{ marginTop: 4 }} onClick={() => setBackFor(c.id)}>Send goods back with them…</button>
+              )}
             </li>
           ))}
         </ul>

@@ -395,7 +395,7 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   home: { size: 'medium', name: 'Build a home', blurb: 'A cottage or town house in your city.' },
   work: { size: 'small', name: 'Work it', blurb: "Put in an extra shift: it makes a night's worth now, if it has what it needs." },
   deepen: { size: 'big', name: 'Sink the shaft', blurb: 'Dig your mine a level deeper, shored up with timber, to reach more ore.' },
-  caravan: { size: 'medium', name: 'Caravan', blurb: 'Send goods to a neighbour.' },
+  caravan: { size: 'medium', name: 'Caravan', blurb: 'Send goods to a neighbour as a gift: they keep them. (To barter, trade with the merchants who call.)' },
   troops: { size: 'medium', name: 'Send troops', blurb: "Lend people, weapons and armour to a neighbour's palisade, with food to live on." },
   outpost: { size: 'big', name: 'Found outpost', blurb: 'Extend your territory.' },
   expedition: { size: 'big', name: 'Expedition', blurb: 'Take on a monster lair for loot.' },

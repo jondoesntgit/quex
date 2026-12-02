@@ -253,6 +253,40 @@ describe('workshops and powder', () => {
     expect(made.iron).toBeUndefined()
   })
 
+  it("a caravan's sender is told it arrived (a gift, not a trade) and when its crew is home", () => {
+    const s = setup()
+    const a = s.villages.v_ann, b = s.villages.v_bob
+    s.caravans.push({ id: 'cv', from: a.id, to: b.id, goods: { cloth: 1 }, departAt: '2026-11-20T10:00:00.000Z', arriveAt: '2026-11-21T10:00:00.000Z', crew: 2, homeAt: '2026-11-22T10:00:00.000Z' })
+    a.away = 2
+    apply(s, world, { t: 'progress', id: `pr${++n}`, at: AT, playerId: 'ann', date: DAY, slot: 3, status: 'none' })
+    expect(b.goods.cloth).toBeGreaterThanOrEqual(1)
+    expect(s.log.some((l) => l.playerId === 'ann' && /handed over 1 cloth: theirs now/.test(l.text))).toBe(true)
+    expect(s.log.some((l) => l.playerId === 'ann' && /crew of 2 is home from/.test(l.text))).toBe(true)
+    expect(a.away).toBe(0)
+  })
+
+  it("a village can load goods onto a neighbour's caravan on its way in: free, within its load, home with the crew", () => {
+    const s = setup()
+    const a = s.villages.v_ann, b = s.villages.v_bob
+    s.caravans.push({ id: 'cv2', from: a.id, to: b.id, goods: { cloth: 1 }, departAt: '2026-11-23T08:00:00.000Z', arriveAt: '2026-11-24T10:00:00.000Z', crew: 2, homeAt: '2026-11-25T10:00:00.000Z', cap: 500 })
+    b.goods = { iron: 3, stone: 10 }
+    const tokens = s.players.bob.tokens.length
+    const back = (goods: Record<string, number>): GameEvent => ({ t: 'sendBack', id: `sb${++n}`, at: AT, playerId: 'bob', caravan: 'cv2', goods })
+    expect(validate(s, world, back({ iron: 4 }))).toMatch(/Not enough/)
+    expect(validate(s, world, back({ stone: 10 }))).toMatch(/Too heavy/) // 10 wagon loads of stone
+    expect(validate(s, world, { ...back({ iron: 2 }), playerId: 'ann' })).toMatch(/on its way to you/)
+    expect(run(s, back({ iron: 2 }))).toBeNull()
+    expect(b.goods.iron).toBe(1)
+    expect(s.players.bob.tokens.length).toBe(tokens) // no action spent
+    // it arrives, and the crew carry the iron home to ann
+    apply(s, world, { t: 'progress', id: `pr${++n}`, at: '2026-11-24T12:00:00.000Z', playerId: 'ann', date: DAY, slot: 3, status: 'none' })
+    expect(validate(s, world, back({ iron: 1 }))).toMatch(/on its way to you|already arrived/)
+    const before = a.goods.iron ?? 0
+    apply(s, world, { t: 'progress', id: `pr${++n}`, at: '2026-11-25T12:00:00.000Z', playerId: 'ann', date: DAY, slot: 3, status: 'none' })
+    expect(a.goods.iron).toBe(before + 2)
+    expect(s.log.some((l) => l.playerId === 'ann' && /carrying 2 iron that .* sent back/.test(l.text))).toBe(true)
+  })
+
   it('a smokehouse smokes fish, or cures game with a pinch of salt a ration if ordered to', () => {
     const s = setup()
     const v = s.villages.v_ann
