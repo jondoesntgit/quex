@@ -48,7 +48,7 @@ and `scripts/app-index.mjs`), and `npm run ios` / `npm run android` build, sync 
   change would break older apps outright (new building, good or action kinds they can't draw), release the apps
   first, then raise `minBuild` in `public/app.json`: older builds then show "Time to update" (`src/ui/Update.tsx`).
 - Every store release: bump `APP_BUILD` (and `APP_VERSION`) in `src/app/version.ts`; `build:app` copies them into
-  Xcode and Gradle (`scripts/app-version.mjs`). Set the real App Store id in `STORE_URL` once it exists.
+  Xcode and Gradle (`scripts/app-version.mjs`). The App Store id (6844535753) is in `STORE_URL`.
 - Icons and splash: `npm run app:assets` (from `tools/make_icons.py` → `assets/`).
 - Android needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home` and
   `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools` for `./gradlew`; Play signing reads

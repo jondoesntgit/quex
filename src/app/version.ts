@@ -11,7 +11,7 @@ export const APP_BUILD = 1
 export const APP_VERSION = '1.0.0'
 
 export const STORE_URL = {
-  ios: 'https://apps.apple.com/app/quex/id0000000000',
+  ios: 'https://apps.apple.com/app/id6844535753',
   android: 'https://play.google.com/store/apps/details?id=com.playquex.app',
 }
 
