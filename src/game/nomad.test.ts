@@ -251,6 +251,36 @@ function territoryHexes(_s: GameState, v: { col: number; row: number }) {
   return out
 }
 
+describe('towns and villages have streets, outposts cottages', () => {
+  const places = world.nomad!.places
+  it('every town and village covers 7 hexes or more (the big towns 12 or more), all distinct and on land', () => {
+    const all = new Set<number>()
+    for (const p of places) {
+      const want = p.kind === 'town' || p.kind === 'goal' ? 12 : p.kind === 'post' || p.kind === 'ferry' ? 7 : 0
+      if (!want) continue
+      expect(p.hexes!.length, p.name).toBeGreaterThanOrEqual(want)
+      expect(p.hexes![0]).toBe(p.i)
+      expect(p.hexes).toContain(p.centre)
+      for (const h of p.hexes!) { expect(all.has(h)).toBe(false); all.add(h); expect(world.cells[h].tier).toBeGreaterThan(0) }
+    }
+  })
+  it('a mine or mill outpost has cottages beside it; no old mine stands in a town', () => {
+    for (const p of places.filter((x) => x.kind === 'mine' || x.kind === 'lumber')) {
+      expect(p.hexes!.length, p.name).toBeGreaterThanOrEqual(2)
+      for (const h of p.hexes!) expect(distance(world.cells[h], p)).toBeLessThanOrEqual(1)
+    }
+    const covered = new Set(places.flatMap((p) => p.hexes ?? []))
+    for (const m of world.nomad!.mines) { expect(covered.has(m.i)).toBe(false); expect(covered.has(m.dig)).toBe(false) }
+  })
+  it('nobody camps in a town\'s streets', () => {
+    const { s } = setup()
+    const town = places.find((p) => p.kind === 'town')!
+    const street = town.hexes!.find((h) => h !== town.i)!
+    const c = world.cells[street]
+    expect(campProblem(world, s, landFn(world, s), null, c.col, c.row)).toMatch(/stands here/)
+  })
+})
+
 describe('trading posts, castles, old mines and the forge wagon', () => {
   it('merchants call only by a trading post (a caravan with anvils and hay); elsewhere just a pedlar', async () => {
     const { merchants } = await import('./market')

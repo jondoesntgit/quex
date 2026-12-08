@@ -248,8 +248,9 @@ export function roomFor(world: World, v: Village, h: Home, skip?: Home): boolean
 const CELL = 2
 interface Grid { x0: number; y0: number; W: number; H: number; ok: Uint8Array }
 
-/** The cobbles a villager can walk: outside every building, with a cell's margin all round. */
-function walkGrid(world: World, v: Village, bs: Box[]): Grid {
+/** The cobbles a villager can walk: outside every building, with a cell's margin all round (and off any wall:
+ *  `solid` says where one stands, see townOf). */
+function walkGrid(world: World, v: Village, bs: Box[], solid0?: (g: Pt) => boolean): Grid {
   const city = new Set(v.city ?? [])
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
   for (const i of city) { const g = centreOf(world, v, i); x0 = Math.min(x0, g[0] - 34); x1 = Math.max(x1, g[0] + 34); y0 = Math.min(y0, g[1] - 30); y1 = Math.max(y1, g[1] + 30) }
@@ -258,7 +259,7 @@ function walkGrid(world: World, v: Village, bs: Box[]): Grid {
   const solid = bs.filter((b) => b.key !== 'well')
   for (let j = 0; j < H; j++) for (let k = 0; k < W; k++) {
     const g: Pt = [x0 + (k + 0.5) * CELL, y0 + (j + 0.5) * CELL]
-    if (!city.has(hexAt(world, v, g))) continue
+    if (!city.has(hexAt(world, v, g)) || solid0?.(g)) continue
     let f = 1
     for (const b of solid) if (Math.abs(g[0] - b.gx) < b.hx && Math.abs(g[1] - b.gy) < b.hy) { f = 0; break }
     free[j * W + k] = f
@@ -325,18 +326,18 @@ function mainArea(G: Grid): Uint8Array {
 
 /** The gates in the town's main walkable area right now (with the homes already built): the ones a new
  *  home must keep open. (Some fall inside the square's own houses, or behind earlier homes: not these.) */
-export function openGates(world: World, v: Village): Pt[] {
-  const gates = gatesOf(world, v)
+export function openGates(world: World, v: Village, wall?: TownWall): Pt[] {
+  const gates = wall ? wall.gates : gatesOf(world, v)
   if (!gates.length) return []
-  const G = walkGrid(world, v, boxesOf(world, v)), main = mainArea(G)
+  const G = walkGrid(world, v, boxesOf(world, v), wall?.solid), main = mainArea(G)
   return gates.filter((g) => { const c = cellNear(G, g, 4); return c >= 0 && main[c] })
 }
 
 /** Is the city still one walkable place with these homes? Every new home's door, and every gate that was
  *  open (an edge where the city could still grow), must be in the town's main walkable area. */
-export function walkable(world: World, v: Village, extra: Home[] = [], gates: Pt[] = openGates(world, v)): boolean {
+export function walkable(world: World, v: Village, extra: Home[] = [], gates: Pt[] = openGates(world, v), solid?: (g: Pt) => boolean): boolean {
   const bs = boxesOf(world, v, extra)
-  const G = walkGrid(world, v, bs), main = mainArea(G)
+  const G = walkGrid(world, v, bs, solid), main = mainArea(G)
   // (the picture's own houses are exempt: the front one stands on the hex's edge)
   for (const b of bs) { if (b.fixed) continue; const c = cellNear(G, doorOf(b)); if (c < 0 || !main[c]) return false }
   for (const g of gates) { const c = cellNear(G, g, 4); if (c < 0 || !main[c]) return false }
@@ -352,12 +353,15 @@ export function homeFits(world: World, v: Village, h: Home): boolean {
  *  well, the gates), and the way from one to another
  *  (ground px from the village hex's centre), around every building. Built once per layout. */
 export interface Town { stops: Pt[]; route(a: number, b: number): Pt[] | null }
-export function townOf(world: World, v: Village): Town {
-  const bs = boxesOf(world, v), G = walkGrid(world, v, bs), main = mainArea(G)
+/** A town with a wall round it (a nomad world's big towns): where the wall stands, and its gates (the ways in and
+ *  out, in place of the city's edges). */
+export interface TownWall { solid: (g: Pt) => boolean; gates: Pt[] }
+export function townOf(world: World, v: Village, wall?: TownWall): Town {
+  const bs = boxesOf(world, v), G = walkGrid(world, v, bs, wall?.solid), main = mainArea(G)
   const doors: Pt[] = [], cells: number[] = []
   const add = (d: Pt) => { const c = cellNear(G, d, 4); if (c >= 0 && main[c]) { doors.push(d); cells.push(c) } }
   for (const b of bs) add(b.key === 'well' ? [b.gx, b.gy + b.hy + 4] : doorOf(b))
-  for (const g of gatesOf(world, v)) add(g)
+  for (const g of wall ? wall.gates : gatesOf(world, v)) add(g)
   const centre = (n: number): Pt => { const k = n % G.W, j = (n - k) / G.W; return [G.x0 + (k + 0.5) * CELL, G.y0 + (j + 0.5) * CELL] }
   const route = (a: number, b: number): Pt[] | null => {
     if (a === b) return [doors[a]]
@@ -429,10 +433,20 @@ function keysFor(kind: HomeKind, seed: number): string[] {
 }
 const seedOf = (v: Village) => (v.homes?.length ?? 0) * 7919 + [...v.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
 
+/** Does a home stand on (or open its door onto) ground where nothing may be built (`keepOut`: a town's wall)? */
+function clashes(h: Home, keepOut: (g: Pt) => boolean): boolean {
+  const b = homeBox(h), a = approach(b)
+  for (let x = -1; x <= 1; x += 0.5) for (let y = -1; y <= 1; y += 0.5) {
+    if (keepOut([b.gx + x * b.hx, b.gy + y * b.hy])) return true
+    if (keepOut([a.gx + x * a.hx, a.gy + y * a.hy])) return true
+  }
+  return false
+}
+
 /** A place for a home of this kind: in `hex` if given (nearest `near`, else nearest the square), or
- *  anywhere in the city. Chooses what the player will be asked to confirm; the server re-checks it. */
-export function findHome(world: World, v: Village, kind: HomeKind, hex: number | null = null, near: Pt | null = null, keysWanted?: string[]): Home | null {
-  const seed = seedOf(v), keys = keysWanted ?? keysFor(kind, seed), gates = openGates(world, v)
+ *  anywhere in the city (inside its `wall`, if it has one, keeping the way clear to its gates). Chooses what the player will be asked to confirm; the server re-checks it. */
+export function findHome(world: World, v: Village, kind: HomeKind, hex: number | null = null, near: Pt | null = null, keysWanted?: string[], wall?: TownWall): Home | null {
+  const seed = seedOf(v), keys = keysWanted ?? keysFor(kind, seed), gates = openGates(world, v, wall)
   const hexes = hex === null ? (v.city ?? []) : [hex]
   const aim: Pt = near ?? (v.starter ? [v.starter.x, v.starter.y] : [0, 0])
   const spots: { g: Pt; d: number }[] = []
@@ -447,7 +461,8 @@ export function findHome(world: World, v: Village, kind: HomeKind, hex: number |
   spots.sort((a, b) => a.d - b.d)
   for (const { g } of spots) for (const key of keys) for (const side of kind === 'barn' ? ['front'] as const : ['front', 'back'] as const) {
     const h: Home = { kind, key, x: Math.round(g[0] * 10) / 10, y: Math.round(g[1] * 10) / 10, side }
-    if (roomFor(world, v, h) && visible(world, v, h) && walkable(world, v, [h], gates)) return h
+    if (wall && clashes(h, wall.solid)) continue
+    if (roomFor(world, v, h) && visible(world, v, h) && walkable(world, v, [h], gates, wall?.solid)) return h
   }
   return null
 }

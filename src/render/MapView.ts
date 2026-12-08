@@ -40,7 +40,8 @@ import { dims as homeDims, hexAt } from '../game/city'
 import { People } from './people'
 import { Traders } from './traders'
 import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '../game/nomad'
-import { withNpcs } from './npcs'
+import { npcTowns, withNpcs } from './npcs'
+import { wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
 import { Fog } from './fog'
 import type { Atlas } from './atlas'
 
@@ -522,7 +523,11 @@ export class MapView {
       // the big town looks like Dawnhaven, the regent's quay is a castle, a bare landing a ferry landing, the slipway a shipyard
       const SPRITE: Partial<Record<string, string>> = { town: 'k_goal', regent: 'k_castle', landing: 'k_ferry', mine: 'k_mine_2', lumber: 'k_sawmill' }
       for (const pl of world.nomad.places) {
+        // an outpost's cottages round its mine or mill
+        if (pl.centre === undefined) for (const h of pl.hexes ?? []) if (h !== pl.i && revealed.has(h) && !things.has(h)) things.set(h, { name: 'f_cottages' })
         if (!revealed.has(pl.i) || things.has(pl.i)) continue
+        // a town or village is its streets (laid out below); a ferry village keeps its pier
+        if (pl.centre !== undefined && pl.kind !== 'ferry') continue
         const key = pl.kind === 'slipway' ? `k_shipyard_r${waterEdge(world, pl.i, W)}` : SPRITE[pl.kind] ?? `k_${pl.kind}`
         things.set(pl.i, { name: own(key, 'f_village') })
       }
@@ -534,10 +539,14 @@ export class MapView {
     const cobbled = new Set<number>()
     const homesByHex = new Map<number, Spot[]>()
     /** cities laid out in the city (well and homes on the cobbles): everything standing there, by village */
-    const towns: { vid: string; hexes: number[]; spots: { key: string; x: number; y: number; front: number; hex: number }[] }[] = []
+    const towns: { vid: string; hexes: number[]; spots: { key: string; x: number; y: number; front: number; hex: number }[]; npc?: NpcTown }[] = []
     /** villages whose square is laid out across the city: no fixed picture on the village hex */
     const squareLaidOut = new Set<number>()
-    for (const v of Object.values(state.villages)) {
+    // a nomad world's towns and villages, laid out on their streets like a player's city (scenery: see npctowns.ts)
+    const npcCities = world.nomad ? npcTowns(world, revealed) : []
+    /** their cobbled hexes */
+    const npcCobbles = new Set(npcCities.flatMap((t) => t.city ?? []))
+    for (const v of [...Object.values(state.villages), ...npcCities]) {
       if (!v.nomad) cobbled.add(idx(v.col, v.row)) // a wagon camp stands on the grass
       if (v.starter) squareLaidOut.add(idx(v.col, v.row))
       for (const c of v.city ?? []) cobbled.add(c)
@@ -546,7 +555,7 @@ export class MapView {
       const spots = [...(v.homes ?? []).map((h) => ({ key: h.key + (h.side === 'back' && /^[cht]_/.test(h.key) ? '_b' : ''), x: h.x, y: h.y, base: h.key })), ...(v.starter ? [{ key: 'well', x: v.starter.x, y: v.starter.y, base: 'well' }] : [])]
       if (v.starter) {
         // drawn together, each by how far forward it stands, with the villagers walking among them
-        const town = { vid: v.id, hexes: [idx(v.col, v.row), ...(v.city ?? [])], spots: [] as { key: string; x: number; y: number; front: number; hex: number }[] }
+        const town = { vid: v.id, hexes: [...new Set([idx(v.col, v.row), ...(v.city ?? [])])], spots: [] as { key: string; x: number; y: number; front: number; hex: number }[], npc: 'place' in v ? v as NpcTown : undefined }
         for (const h of spots) {
           const hi = hexAt(world, v, [h.x, h.y])
           if (hi < 0) continue
@@ -596,6 +605,10 @@ export class MapView {
       for (const i of r.path) if (revealed.has(i)) { roadSet.add(i); if (r.paved) pavedSet.add(i) }
       hubs.add(world.nomad!.places[r.a].i); hubs.add(world.nomad!.places[r.b].i)
     }
+    // the roads end at a town's gates: its streets are cobbled
+    // (a walled town's only at its gates)
+    for (const c of npcCobbles) roadSet.delete(c)
+    for (const t of npcCities) for (const c of t.walled ? t.gates.map(([inside]) => inside) : t.city ?? []) hubs.add(c)
     // development only (?roadtest): roads on every river hex and a scatter of their
     // neighbours, so every kind of crossing and bridge can be reviewed at once
     if (import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('roadtest')) {
@@ -692,7 +705,7 @@ export class MapView {
           ...this.ambient.water(cx, cy, i, deep, edges.length > 0).map((n) => [n, zw] as [Container, number]),
           ...(edges.length ? this.ambient.shore(cx, cy, edges, i).map((n) => [n, zs] as [Container, number]) : []),
         ])
-      } else if ((land!.terrain === 'meadow' || land!.terrain === 'savannah') && !land!.feature && !things.has(i) && ((i * 2654435761) >>> 0) % 3 === 0) {
+      } else if ((land!.terrain === 'meadow' || land!.terrain === 'savannah') && !land!.feature && !things.has(i) && !cobbled.has(i) && ((i * 2654435761) >>> 0) % 3 === 0) {
         const zf = z(i, 0.5)
         if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i, 2), zf]])
       }
@@ -762,7 +775,7 @@ export class MapView {
         this.cells.addChild(wg)
       }
       // what lies on the ground: an outcrop of the deposit, or loose stone (until it's picked off)
-      if (cell.tier > 0 && !MOUNTAIN_FEATURE.has(land!.feature ?? '') && land!.resource !== 'clay') {
+      if (cell.tier > 0 && !MOUNTAIN_FEATURE.has(land!.feature ?? '') && land!.resource !== 'clay' && !npcCobbles.has(i)) {
         const left = leftAt(world, state, i)
         // how many: a Poisson count whose mean follows how much the hex held at the start; as it's
         // gathered they go one by one (an ore deposit keeps one while a mine could reach more below)
@@ -943,12 +956,25 @@ export class MapView {
         s.x = Math.round(sp.x)
         s.y = Math.round(sp.y - lift)
         s.zIndex = sp.front
-        const half = sp.key === 'well' ? 4 : sp.key[0] === 't' ? 10 : sp.key[0] === 'b' ? 17 : 12
+        // (a nomad world's towns have churches, manors, halls and market stalls too: their shadows from their footprints)
+        const half = sp.key === 'well' ? 4 : /^(church|manor|stall|h_)/.test(sp.key) ? Math.round(homeDims(sp.key)[0]) : sp.key[0] === 't' ? 10 : sp.key[0] === 'b' ? 17 : 12
         shadows.ellipse(s.x + 2, s.y + 1, half, 2.5).fill({ color: 0x28281e, alpha: 0.25 })
         layer.addChild(s)
         // a front door that opens (the Blender sheet has an open-door copy of every front-facing home)
         const open = sp.key.endsWith('_b') ? null : art.tex(`${sp.key}_o`)
         if (open) this.doors.push({ s, shut: tex, open, x: s.x, y: s.y, vid: t.vid, until: 0 })
+      }
+      // a big town's wall, sorted among its buildings and folk piece by piece (drawn in code: npctowns.ts wallOf)
+      if (t.npc?.walled) {
+        const { pieces, gates } = wallOf(world, t.npc, W, TP, (c, r) => hexToPixel(c, r, W))
+        const add = (z: number, draw: (g: Graphics) => void) => { const g = new Graphics(); draw(g); g.zIndex = z; layer.addChild(g) }
+        for (const pc of pieces) add(pc.z, (g) => drawWall(g, pc))
+        // each gate: a pillar either side and a beam across the top, over the folk going through
+        for (const gt of gates) {
+          add(Math.min(...gt.posts.map((q) => q.z)) - 4, (g) => drawGateway(g, gt.posts[0], gt.posts[1]))
+          for (const post of gt.posts) add(post.z, (g) => drawGatePost(g, post.x, post.y))
+          add(gt.beam.z + 0.5, (g) => drawWall(g, gt.beam, GATE_H - 3, 3))
+        }
       }
       const city = new Set(t.hexes)
       for (const h of t.hexes) {
@@ -1407,6 +1433,12 @@ function visibleSet(s: SceneInput): Set<number> {
   // a visitor to a world nobody has explored yet sees the land waiting to be settled
   // a nomad world is too big to show whole: what's been seen, and the land round the start
   const nw = s.world.nomad
+  // development review (?seeall): a nomad world's places and the land round them, to look over the towns
+  if (nw && import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('seeall')) {
+    const out = new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
+    for (const p of nw.places) for (const o of spiral(p, 6)) if (o.col >= 0 && o.row >= 0 && o.col < s.world.width && o.row < s.world.height) out.add(o.row * s.world.width + o.col)
+    return out
+  }
   if (nw && (s.showAll || !s.viewer)) {
     const out = new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
     for (const o of spiral(nw.start, nw.start.radius + 8)) if (o.col >= 0 && o.row >= 0 && o.col < s.world.width && o.row < s.world.height) out.add(o.row * s.world.width + o.col)
@@ -1452,6 +1484,64 @@ const MOUNTAIN_FEATURE = new Set(['mountain', 'mountain_snow'])
 const DIM = 0x5c5c70
 
 /** A stronghold: a stone curtain wall with corner towers round a tall keep and a red banner (or broken stumps once fallen). */
+/** A piece of a town wall: grey stone, its face towards the viewer, its walk on top, battlements along the
+ *  outer edge (wallOf gives the line it stands on and the line inward of it). Raised and shorter, a gate's beam.
+ *  On whole pixels, so it stays as crisp as the sprites when zoomed in. */
+const WALL_H = 7, GATE_H = 13
+const STONE = { face: 0x8f887b, inner: 0x6c665b, top: 0x9a9487, line: 0x3e3a32, merlon: 0x8a8478 }
+function drawWall(g: Graphics, p: WallPiece, raise = 0, h = WALL_H) {
+  const px = (q: [number, number], d: number): [number, number] => [Math.round(q[0]), Math.round(q[1]) - d]
+  // its top at each end: higher where it climbs to meet a run of wall a level up
+  const ta = raise + h + (p.ha ?? 0), tb = raise + h + (p.hb ?? 0)
+  // the face we see: the outer one on the near side of the town, the inner one across the far side
+  const [f0, f1] = p.front ? [p.a, p.b] : [p.ai, p.bi]
+  const face = p.front ? STONE.face : STONE.inner
+  // the wall's shadow on the cobbles at its foot (inside the town, where the far side faces us)
+  if (!p.front && !raise) g.poly([px(f0, 0), px(f1, 0), px(f1, -3), px(f0, -3)].flat(), true).fill({ color: 0x2a251e, alpha: 0.3 })
+  g.poly([px(f0, raise), px(f1, raise), px(f1, tb), px(f0, ta)].flat(), true).fill(face)
+  if (!raise) g.poly([px(f0, 3), px(f1, 3), px(f1, 4), px(f0, 4)].flat(), true).fill(shadeOf(face, 0.85))
+  g.poly([px(f0, raise - 1), px(f1, raise - 1), px(f1, raise), px(f0, raise)].flat(), true).fill(STONE.line)
+  // the top, with a dark edge all round so it stands out from the cobbles behind
+  const top = [px(p.a, ta), px(p.b, tb), px(p.bi, tb), px(p.ai, ta)]
+  g.poly(top.flat(), true).fill(STONE.top).stroke({ width: 1, color: STONE.line, alignment: 0, alpha: 0.9 })
+  // battlements on the outer edge, every few pixels, dark-capped
+  const L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1])
+  for (let d = 1; d < L - 1; d += 3) {
+    const k = d / L, x = Math.round(p.a[0] + (p.b[0] - p.a[0]) * k), y = Math.round(p.a[1] + (p.b[1] - p.a[1]) * k - ta - (tb - ta) * k)
+    g.rect(x - 0.5, y - 3, 3, 3).fill(STONE.line).rect(x, y - 2, 2, 2).fill(STONE.merlon)
+  }
+}
+
+/** A gate's pillar: a square stone pier, taller than the wall, capped (its front and top, as the view sees a box). */
+function drawGatePost(g: Graphics, x0: number, y0: number) {
+  const x = Math.round(x0), y = Math.round(y0), hw = 3, hd = 2, h = GATE_H
+  g.rect(x - hw - 1, y + hd - 1, hw * 2 + 3, 2).fill({ color: 0x28281e, alpha: 0.3 })
+  // the front face, its right side in shade (the light comes from the left), dark-edged
+  g.rect(x - hw - 1, y + hd - h - 1, hw * 2 + 2, h + 2).fill(STONE.line)
+  g.rect(x - hw, y + hd - h, hw * 2, h).fill(STONE.face)
+  g.rect(x + 1, y + hd - h, hw - 1, h).fill(STONE.inner)
+  g.rect(x - hw, y + hd - 5, hw * 2, 1).fill(shadeOf(STONE.face, 0.82))
+  g.rect(x - hw, y + hd - 10, hw * 2, 1).fill(shadeOf(STONE.face, 0.82))
+  // its top
+  g.rect(x - hw, y - hd - h, hw * 2, hd * 2).fill(STONE.top)
+}
+
+/** The way through a gate, under its beam: the shadow of the passage, and the two wooden doors standing open
+ *  against the pillars. */
+function drawGateway(g: Graphics, a: GatePost, b: GatePost) {
+  const ax = Math.round(a.x), ay = Math.round(a.y), bx = Math.round(b.x), by = Math.round(b.y)
+  // shadow under the beam
+  g.poly([ax, ay - GATE_H + 3, bx, by - GATE_H + 3, bx, by - GATE_H + 6, ax, ay - GATE_H + 6], true).fill({ color: 0x2a251e, alpha: 0.55 })
+  // the doors, folded back beside each pillar
+  const door = (x: number, y: number, dir: number) => {
+    g.rect(x + dir * 4 - (dir < 0 ? 2 : 0), y - GATE_H + 4, 2, GATE_H - 3).fill(0x6a4424)
+    g.rect(x + dir * 4 - (dir < 0 ? 2 : 0), y - GATE_H + 6, 2, 1).fill(0x3a2614).rect(x + dir * 4 - (dir < 0 ? 2 : 0), y - 4, 2, 1).fill(0x3a2614)
+  }
+  door(ax, ay, ax < bx ? 1 : -1)
+  door(bx, by, bx < ax ? 1 : -1)
+}
+const shadeOf = (c: number, k: number) => (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k)
+
 function drawKeep(g: Graphics, x: number, y: number, W: number, fallen: boolean) {
   const u = Math.max(1, Math.round(W / 32))
   const stone = 0x8a8478, dark = 0x5a554c, light = 0xb0aa9c

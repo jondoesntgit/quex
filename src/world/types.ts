@@ -106,6 +106,11 @@ export interface Place {
    *  the trains build a ship together; herders: herdsmen's tents (cheese, wool, meat and a few sheep); mine: a
    *  miners' outpost (ore, stone and metal); lumber: a woodsmen's village with a sawmill (timber, planks, charcoal); goal */
   kind: 'town' | 'post' | 'ferry' | 'landing' | 'castle' | 'regent' | 'slipway' | 'herders' | 'mine' | 'lumber' | 'goal'
+  /** every hex it covers, `i` first: a town's or village's cobbled streets (the `centre` its square), an outpost's
+   *  cottages round its mine or mill. Nobody camps or builds on them. (Absent: just `i`.) */
+  hexes?: number[]
+  /** a town's or village's square: the hex its streets grow from (a ferry village's is beside its landing) */
+  centre?: number
 }
 
 /** A ferry across one of the seas: from landing `a` to landing `b` (indices into `places`), both ways. */

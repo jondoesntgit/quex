@@ -10,7 +10,7 @@
  *  Old mines are scattered over every island. Each island's places are on its biggest piece of land, so a train
  *  can always roll from one crossing to the next. */
 import { distance, spiral } from './hex'
-import { cellLand, isOpen, isVillageSite } from './land'
+import { cellLand, hasTrees, isOpen, isVillageSite } from './land'
 import { NOMAD_SEAS, type NomadSpec } from './modes'
 import { rngFor } from './rng'
 import type { Cell, Ferry, Lair, NomadWorld, NpcRoad, OldMine, Place } from './types'
@@ -30,6 +30,71 @@ const HERDER_NAMES = ['the Ashgrass herders', 'the Long Valley shepherds', 'the 
 const LANDING_NAMES = ['Bleak Strand', 'the Grey Shingle', 'Farshore Landing', 'Windcut Bay']
 const MINE_NAMES = ['Copperdelve', 'Irongate Diggings', 'Deepcut', 'Old Kettle Pit', 'Greyrock Works']
 const LUMBER_NAMES = ['Sawpit Hollow', 'Oakmere Mill', 'Pinewater', 'Tallwood', 'Ashbourne Mill']
+
+/** How many hexes of streets each kind of town or village covers (a range: each picks its own). */
+export const CITY_SIZE: Partial<Record<Place['kind'], [number, number]>> = { goal: [14, 15], town: [12, 14], post: [7, 9], ferry: [7, 8] }
+/** An outpost's cottages: so many hexes of them beside its mine or mill. */
+export const HAMLET_SIZE: Partial<Record<Place['kind'], number>> = { mine: 2, lumber: 2 }
+
+/** Each town's and village's streets, and each outpost's cottages (Place.hexes): grown from its square over
+ *  level land (fields, woods and bogs alike), clear of the other places, the old mines, the lairs and any deposit. Its own random stream, so the
+ *  rest of the world is as it was. */
+function layOutPlaces(seed: string, places: Place[], mines: OldMine[], lairs: Lair[], cells: Cell[], W: number, H: number, nbrs: (i: number) => number[]) {
+  const rng = rngFor(seed, 'nomad-streets')
+  // deposits stay open to be dug (fields, woods and bogs are paved over)
+  const DUG = new Set(['copper', 'iron', 'silver', 'coal', 'stone', 'salt', 'clay', 'gold'])
+  const used = new Set<number>([...places.map((p) => p.i), ...mines.flatMap((m) => [m.i, m.dig]), ...lairs.map((l) => l.row * W + l.col)])
+  const ok = (i: number) => {
+    const c = cells[i]
+    return !used.has(i) && c.tier > 0 && c.riverTo === -1 && !DUG.has(c.resource ?? '') && c.feature !== 'mountain' && c.feature !== 'mountain_snow' &&
+      !['snow', 'rock'].includes(c.terrain) && c.row > 0 && c.row < H - 1 && c.col > 0 && c.col < W - 1
+  }
+  const trees = (i: number) => hasTrees(cells[i])
+  // the biggest first, so a town gets the land it needs before a village next to it
+  const order = places.map((_, k) => k).filter((k) => CITY_SIZE[places[k].kind] || HAMLET_SIZE[places[k].kind])
+    .sort((a, b) => (CITY_SIZE[places[b].kind]?.[0] ?? 0) - (CITY_SIZE[places[a].kind]?.[0] ?? 0) || a - b)
+  for (const k of order) {
+    const p = places[k]
+    const range = CITY_SIZE[p.kind]
+    const tier = (i: number) => cells[i].tier
+    if (!range) {
+      // an outpost: its cottages on open ground beside it, on its level where it can
+      const n = HAMLET_SIZE[p.kind]!
+      const near = nbrs(p.i).filter(ok).sort((a, b) => Number(trees(a)) - Number(trees(b)) || Math.abs(tier(a) - tier(p.i)) - Math.abs(tier(b) - tier(p.i)) || a - b)
+      p.hexes = [p.i, ...near.slice(0, n)]
+      for (const i of p.hexes) used.add(i)
+      continue
+    }
+    const want = range[0] + Math.floor(rng() * (range[1] - range[0] + 1))
+    // the square: the place's own hex, or (a ferry's landing on the shore) the best open land beside it
+    let centre = p.i
+    if (p.kind === 'ferry' || !ok2(p.i)) {
+      const room = (i: number) => nbrs(i).filter(ok).length
+      const c = nbrs(p.i).filter(ok).sort((a, b) => room(b) - room(a) || a - b)[0]
+      if (c !== undefined) centre = c
+    }
+    const town = new Set<number>([centre])
+    const base = tier(centre)
+    while (town.size < want) {
+      let best = -1, bs = -Infinity
+      for (const h of town) for (const j of nbrs(h)) {
+        if (town.has(j) || !ok(j) || Math.abs(tier(j) - base) > 1) continue
+        // compact (touching many of the town's hexes), level, open, and near the square
+        const touching = nbrs(j).filter((x) => town.has(x)).length
+        const s = touching * 3 - Math.abs(tier(j) - base) * 4 - (trees(j) ? 1.5 : 0) - distanceOf(j, centre) * 1.2 + rng()
+        if (s > bs) { bs = s; best = j }
+      }
+      if (best < 0) break
+      town.add(best)
+    }
+    p.centre = centre
+    p.hexes = [p.i, ...[...town].filter((i) => i !== p.i)]
+    for (const i of p.hexes) used.add(i)
+  }
+  /** the place's own hex makes a square (a landing on the beach does too) */
+  function ok2(i: number) { const c = cells[i]; return c.tier > 0 && c.riverTo === -1 && c.feature !== 'mountain' && c.feature !== 'mountain_snow' && !['snow', 'rock'].includes(c.terrain) }
+  function distanceOf(a: number, b: number) { return distance(cells[a], cells[b]) }
+}
 
 /** The NPC settlements each island has, besides its crossings, castles and herders' (see placeNomad). */
 const SETTLE: { posts: number; mines: number; lumber: number; herders: number }[] = [
@@ -228,6 +293,7 @@ export function placeNomad(seed: string, spec: NomadSpec, cells: Cell[], W: numb
     link(others, false)
   }
 
+  layOutPlaces(seed, places, mines, lairs, cells, W, H, nbrs)
   return { world: { start, goal: places[0], places, ferries, mines, roads }, lairs }
 
   /** The easiest way over the land from one hex to another on the same island (null: none). */

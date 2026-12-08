@@ -14,6 +14,7 @@ import { distance, hexToPixel, neighbours, spiral } from '../world/hex'
 import { rngFor } from '../world/rng'
 import type { World } from '../world/types'
 import type { GameState } from '../game/types'
+import type { NpcTown } from './npctowns'
 import { cellIndex } from '../game/reducer'
 import { byDoor, crossHex, type Pt } from './walk'
 import type { Site } from './footprint'
@@ -46,7 +47,10 @@ export function tripAt(world: World, s: GameState, now: number, W: number, siteA
   const rng = rngFor(world.seed, `trader:${window}`)
   if (rng() > CHANCE) return null
   const v = villages[Math.floor(rng() * villages.length)]
-  const home = cellIndex(world, v.col, v.row)
+  // a walled town (a nomad world's): the cart stops at its gate, outside, and nobody drives through its streets
+  const gate = (v as Partial<NpcTown>).wall ? (v as NpcTown).gates[0] : undefined
+  const home = gate ? gate[1] : cellIndex(world, v.col, v.row)
+  const walled = new Set(villages.flatMap((x) => ((x as Partial<NpcTown>).wall ? x.city ?? [] : [])))
   const roads = new Set(villages.flatMap((x) => x.roads))
   const blocked = new Set(villages.flatMap((x) => [
     cellIndex(world, x.col, x.row), ...x.buildings.map((b) => cellIndex(world, b.col, b.row)), ...x.outposts.map((o) => cellIndex(world, o.col, o.row)),
@@ -55,7 +59,7 @@ export function tripAt(world: World, s: GameState, now: number, W: number, siteA
   // somewhere on land 8-12 hexes out, then roughly the opposite side
   const ring = (min: number, max: number) => spiral(v, max)
     .filter((o) => o.col >= 0 && o.row >= 0 && o.col < world.width && o.row < world.height && distance(o, v) >= min)
-    .map((o) => cellIndex(world, o.col, o.row)).filter((i) => world.cells[i].tier > 0 && !blocked.has(i))
+    .map((o) => cellIndex(world, o.col, o.row)).filter((i) => world.cells[i].tier > 0 && !blocked.has(i) && !walled.has(i))
   const candidates = ring(REACH[0], REACH[1])
   if (candidates.length < 2) return null
   const from = candidates[Math.floor(rng() * candidates.length)]
@@ -66,8 +70,8 @@ export function tripAt(world: World, s: GameState, now: number, W: number, siteA
   })
   const to = (away.length ? away : candidates)[Math.floor(rng() * (away.length || candidates.length))]
 
-  const inbound = landPath(world, from, home, roads)
-  const outbound = landPath(world, home, to, roads)
+  const inbound = landPath(world, from, home, roads, walled)
+  const outbound = landPath(world, home, to, roads, walled)
   if (!inbound || !outbound) return null
 
   const centre = (i: number) => { const c = world.cells[i]; return hexToPixel(c.col, c.row, W) }
@@ -102,7 +106,7 @@ export function tripAt(world: World, s: GameState, now: number, W: number, siteA
     }
     return out
   }
-  const stop = front(home)
+  const stop = gate ? centre(home) : front(home)
   const a = leg(inbound, centre(from), stop)
   const b = leg(outbound, stop, centre(to))
   const points = [...a, ...b.slice(1)]
@@ -110,7 +114,7 @@ export function tripAt(world: World, s: GameState, now: number, W: number, siteA
 }
 
 /** Cheapest path over land: roads are quick, climbing costs more, cliffs are impassable. */
-function landPath(world: World, from: number, to: number, roads: Set<number>): number[] | null {
+function landPath(world: World, from: number, to: number, roads: Set<number>, avoid: Set<number> = new Set()): number[] | null {
   const dist = new Map<number, number>([[from, 0]])
   const prev = new Map<number, number>()
   const open = [from]
@@ -124,7 +128,7 @@ function landPath(world: World, from: number, to: number, roads: Set<number>): n
       if (nc < 0 || nr < 0 || nc >= world.width || nr >= world.height) continue
       const j = nr * world.width + nc
       const cj = world.cells[j]
-      if (cj.tier === 0 || Math.abs(cj.tier - c.tier) > MAX_STEP) continue
+      if (cj.tier === 0 || Math.abs(cj.tier - c.tier) > MAX_STEP || avoid.has(j)) continue
       const d = dist.get(i)! + (roads.has(j) ? 0.3 : 1) + Math.abs(cj.tier - c.tier)
       if (d < (dist.get(j) ?? Infinity)) {
         if (!dist.has(j)) open.push(j)

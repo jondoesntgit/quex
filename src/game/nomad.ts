@@ -90,9 +90,10 @@ export const reaches = (v: Village, b: Building) => !v.nomad || isMobile(v, b) |
 /** Is the camp on the road? */
 export const onTheRoad = (v: Village) => !!v.nomad && !!v.trek
 
-/** The place (post, ferry landing, castle, the goal) on a hex, if there is one. */
+/** The place (post, ferry landing, castle, the goal) on a hex, if there is one: its own hex, or any of its streets
+ *  or cottages. */
 export function placeAt(world: World, i: number): Place | null {
-  return world.nomad?.places.find((p) => p.i === i) ?? null
+  return world.nomad?.places.find((p) => p.i === i || !!p.hexes?.includes(i)) ?? null
 }
 
 /** The camp's wagons: the hearth and everything that rolls with it. */
@@ -254,6 +255,8 @@ export function planTrek(world: World, s: GameState, land: LandFn, v: Village, t
   for (const o of Object.values(s.villages)) for (const r of o.roads) roads.add(r)
   // the NPC roads between the islands' towns and villages roll as well as anyone's
   for (const r of world.nomad?.roads ?? []) for (const i of r.path) roads.add(i)
+  // and the towns' and villages' cobbled streets
+  for (const p of world.nomad?.places ?? []) if (p.centre !== undefined) for (const i of p.hexes ?? []) roads.add(i)
   // ferry links: from each landing to the other
   const links = new Map<number, { to: number; ferry: number; minutes: number }[]>()
   for (const [k, f] of (world.nomad?.ferries ?? []).entries()) {

@@ -52,7 +52,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
   const dispatch = (ev: Parameters<Game['dispatch']>[0]) => { void game.dispatch(ev).catch(() => notify("That didn't go through: try again")) }
 
   // a ferry landing: where it goes, and what it costs this camp
-  const ferries = place?.kind === 'ferry' ? world.nomad.ferries.filter((f) => world.nomad!.places[f.a].i === i || world.nomad!.places[f.b].i === i) : []
+  const ferries = place?.kind === 'ferry' ? world.nomad.ferries.filter((f) => world.nomad!.places[f.a] === place || world.nomad!.places[f.b] === place) : []
   const old = known && !here ? oldMineAt(world, state, i) : null
   const l = known ? land(i) : null
   const grass = l && PASTURE[l.terrain] && !hasTrees(l) && !here ? grassLeft(state, i, game.today(p.id)) : null
@@ -79,12 +79,12 @@ export function CampCard({ game, p, col, row, ask, notify }: {
         return <p style={{ margin: '4px 0' }}>🤝 Shared: {who} built it, and your camp can work it too. {crew ? `${mine} of your people work here, of a crew of ${crew} (room for ${Math.max(0, roomIn(v, here.building, season) - mine)} more). What they make is yours.` : 'It needs no crew.'}</p>
       })()}
       {ferries.filter((f) => (f.kind ?? 'ferry') === 'ferry').map((f) => {
-        const other = world.nomad!.places[world.nomad!.places[f.a].i === i ? f.b : f.a]
+        const other = world.nomad!.places[world.nomad!.places[f.a] === place ? f.b : f.a]
         const cost = fareFor(f, wagonsOf(v))
         return <p key={f.name} className="muted" style={{ margin: '4px 0' }}>⛴ {f.name[0].toUpperCase() + f.name.slice(1)} crosses to {other.name} ({f.hexes} hexes of water). Your {wagonsOf(v)} wagons: {Math.ceil(cost)} grain's worth ({Math.ceil(cost / VALUE.copper)} copper, or {Math.round(cost / VALUE.silver * 10) / 10} silver), in metal or bartered goods.</p>
       })}
       {place && (() => {
-        const k = world.nomad!.ferries.findIndex((f) => world.nomad!.places[f.a].i === i)
+        const k = world.nomad!.ferries.findIndex((f) => world.nomad!.places[f.a] === place)
         const f = k >= 0 ? world.nomad!.ferries[k] : null
         if (!f || (f.kind !== 'regent' && f.kind !== 'ship')) return null
         const shut = ferryShut(world, state, k)

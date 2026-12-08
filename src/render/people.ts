@@ -32,6 +32,7 @@ import { rampsAround } from './ramps'
 import { doorOf, workSpot, type Site } from './footprint'
 import { bridgeVia } from './waterways'
 import { hexAt, SQ, townOf, type Town } from '../game/city'
+import type { NpcTown } from './npctowns'
 import { shepherdPens } from './flock'
 
 /** Each village dresses in its own colour (once by role; now by village). */
@@ -276,6 +277,7 @@ export class People {
     const idx = (col: number, row: number) => row * world.width + col
     // where roads lead as drawn (MapView): squares, cities and outposts, not every building beside a road
     this.hubs = new Set(vs.flatMap((v) => [idx(v.col, v.row), ...v.outposts.map((o) => idx(o.col, o.row)), ...(v.city ?? [])]))
+    this.walled = new Set(vs.flatMap((v) => ((v as Partial<NpcTown>).wall ? v.city ?? [] : [])))
     this.mines = new Set(vs.flatMap((v) => v.buildings.filter((b) => b.type === 'mine' && b.progress >= 1).map((b) => idx(b.col, b.row))))
     this.vias.clear()
     this.rampWays.clear()
@@ -324,7 +326,8 @@ export class People {
   private planFor(world: World, v: Village, revealed: Set<number>): Plan {
     const idx = (c: number, r: number) => r * world.width + c
     const home = idx(v.col, v.row)
-    const land = new Set(territoryCells(world, v).filter((i) => world.cells[i].tier > 0 && revealed.has(i)))
+    // (nobody walks into a walled town from outside: its folk live within, see npctowns.ts)
+    const land = new Set(territoryCells(world, v).filter((i) => world.cells[i].tier > 0 && revealed.has(i) && !this.walled.has(i)))
     for (const i of v.roads) land.add(i)
     land.add(home)
     const blocked = new Set([home, ...v.buildings.map((b) => idx(b.col, b.row)), ...v.outposts.map((o) => idx(o.col, o.row))])
@@ -369,7 +372,8 @@ export class People {
     // one villager for every ten people: a third of them out on the land, the rest in the city
     const all = folkFor(v.population)
     const town = this.townFor(world, v)
-    const inTown = town.stops.length >= 2 ? Math.round(all * 2 / 3) || (all === 1 ? 1 : 0) : 0
+    // a walled town's folk all stay within its walls
+    const inTown = town.stops.length >= 2 ? ((v as Partial<NpcTown>).wall ? all : Math.round(all * 2 / 3) || (all === 1 ? 1 : 0)) : 0
     const n = all - inTown
     for (let k = 0; k < inTown; k++) this.spawnFolk(v, town, k)
     for (let k = 0; k < n; k++) {
@@ -391,7 +395,7 @@ export class People {
     const key = `${(v.homes ?? []).length}:${(v.city ?? []).length}`
     const had = this.towns.get(v.id)
     if (had && had.key === key) return had.town
-    const town = townOf(world, v)
+    const town = townOf(world, v, (v as Partial<NpcTown>).wall)
     this.towns.set(v.id, { key, town })
     return town
   }
@@ -449,6 +453,8 @@ export class People {
   }
 
   private hubs = new Set<number>()
+  /** the streets of walled towns (nomad worlds), which only their own folk walk */
+  private walled = new Set<number>()
   private vias = new Map<number, [number, number][] | null>()
   /** The bridge's ends on a river hex with a road (cached until the roads change). */
   private via(i: number) {
