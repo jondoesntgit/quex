@@ -416,11 +416,11 @@ export class Game {
     })
   }
 
-  /** The person's own villages on this device (not the children they look after): their task names are theirs in
-   *  every world. */
+  /** The person's own villages on this device: their task names are theirs in every world. (Not the children they look
+   *  after, and not a village a parent looks after: parent and child share its names, kept by village.) */
   ownVillages(): string[] {
     const wards = new Set(this.wards())
-    return this.meta.localPlayers.filter((id) => !wards.has(id))
+    return this.meta.localPlayers.filter((id) => !wards.has(id) && !this.isSupervised(id))
   }
 
   /** A task name changed elsewhere (a parent, the child's other device, or the person's own other world: player_id ''). */

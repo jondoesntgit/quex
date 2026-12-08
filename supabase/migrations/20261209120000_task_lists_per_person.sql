@@ -13,7 +13,7 @@ alter table public.task_ledgers enable row level security; -- no policies: the s
 revoke all on public.task_ledgers from anon, authenticated;
 
 -- task_names: the names a person gives their tasks, by day and slot: theirs in every world (they used to be kept per
--- village, in task_labels, which still holds the names parents give their children's tasks).
+-- village, in task_labels, which still holds the names for the tasks of villages a parent looks after).
 create table if not exists public.task_names (
   user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
   date       date not null,
@@ -30,12 +30,14 @@ create policy "own task names" on public.task_names
 revoke all on public.task_names from anon;
 alter publication supabase_realtime add table public.task_names;
 
--- each person's names for their own villages' tasks move over (where they named a day's task in two worlds, the
--- newest name wins); names written for someone else's village (a parent's, for a child) stay in task_labels
+-- the names for each person's own villages' tasks move over to them (task_labels is keyed by village: its owner is
+-- the person; where they named a day's task in two worlds, the newest name wins). Villages a parent looks after keep
+-- their names in task_labels, where parent and child both edit them.
 insert into public.task_names (user_id, date, slot, text, updated_at)
-select distinct on (l.user_id, l.date, l.slot) l.user_id, l.date, l.slot, l.text, l.updated_at
+select distinct on (o.user_id, l.date, l.slot) o.user_id, l.date, l.slot, l.text, l.updated_at
 from public.task_labels l
-join public.player_owners o on o.player_id = l.player_id and o.user_id = l.user_id
+join public.player_owners o on o.player_id = l.player_id
 where l.text <> ''
-order by l.user_id, l.date, l.slot, l.updated_at desc
+  and not exists (select 1 from public.player_guardians g where g.player_id = l.player_id)
+order by o.user_id, l.date, l.slot, l.updated_at desc
 on conflict (user_id, date, slot) do nothing;
