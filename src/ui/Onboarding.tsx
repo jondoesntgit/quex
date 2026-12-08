@@ -83,9 +83,11 @@ export function Onboarding({ game, site, linked, onStep, onDone, onCancel, first
   return (
     <div className="placebar card">
       {!site && linked && <p style={{ margin: '0 0 6px' }}><b>The spot from your link is marked in pink.</b> Settle near it: tap a hex just outside the shaded land.</p>}
-      {!site && <p style={{ margin: 0 }}><b>Tap any land to settle there.</b> <span className="muted">Pan and zoom to see the whole world. Shaded land is too close to a neighbour.</span></p>}
+      {!site && !game.world.nomad && <p style={{ margin: 0 }}><b>Tap any land to settle there.</b> <span className="muted">Pan and zoom to see the whole world. Shaded land is too close to a neighbour.</span></p>}
+      {!site && game.world.nomad && <p style={{ margin: 0 }}><b>Tap open ground in the far west to draw up your wagon train.</b> <span className="muted">Every train sets out from here, side by side if you like, bound for {game.world.nomad.goal.name} on the far side of the world. Shaded land is too far from the start.</span></p>}
       {site && problem && <p style={{ margin: 0 }}><b>Can't settle here:</b> {problem}. <span className="muted">Try another hex.</span></p>}
-      {site && !problem && fits && (
+      {site && !problem && game.world.nomad && <p style={{ margin: 0 }}><b>A good spot to set out from.</b> <span className="muted">Your train has a hearth wagon, a living wagon and a store wagon, and oxen to pull them. Break camp (a medium task) to roll east; nothing rolls on Saturdays.</span></p>}
+      {site && !problem && fits && !game.world.nomad && (
         <>
           <p style={{ margin: 0 }}><b>Good land for…</b> <span className="muted">(what's within 3 hexes)</span></p>
           {suits.length ? (
@@ -96,10 +98,10 @@ export function Onboarding({ game, site, linked, onStep, onDone, onCancel, first
           <p className="muted" style={{ margin: '6px 0 0' }}>Your village isn't tied to any of these: build whatever you like, and work out with your neighbours who makes what.</p>
         </>
       )}
-      <p className="muted" style={{ margin: '8px 0 0' }}>You can abandon your village any time and settle somewhere new, but that resets your progress.</p>
+      {!game.world.nomad && <p className="muted" style={{ margin: '8px 0 0' }}>You can abandon your village any time and settle somewhere new, but that resets your progress.</p>}
       <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
         <button className="btn" onClick={() => setStep('about')}>← Back</button>
-        <button className="btn primary" disabled={!site || !!problem} onClick={go}>Found village</button>
+        <button className="btn primary" disabled={!site || !!problem} onClick={go}>{game.world.nomad ? 'Draw up the wagons' : 'Found village'}</button>
       </div>
     </div>
   )

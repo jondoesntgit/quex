@@ -54,7 +54,13 @@ export function GettingStarted({ game, p }: { game: Game; p: Player }) {
   const wrote = [0, 1, 2, 3, 4, 5].some((k) => game.label(p.id, today, k)) || Object.values(p.days).some((d) => d.slots?.some((x) => x.status !== 'none'))
   const earned = p.tokens.length > 0 || v.buildings.length > 0 || v.roads.length > 0
   const FOODS = ['garden', 'field', 'shore_fishery', 'pen', 'hunting_lodge', 'forager_camp', 'orchard']
-  const steps = [
+  const steps = v.nomad ? [
+    { ok: wrote, text: "Write today's 1-2-3: one big task, two medium and three small, on the Today tab." },
+    { ok: earned, text: 'Tick a task off when it\'s done: each one earns an action (big, medium or small) to spend on the map.' },
+    { ok: (v.goods.hay ?? 0) > 6 || v.buildings.some((b) => !BUILDINGS[b.type].wagon), text: 'Saturday is winter: no grazing, so the oxen need hay. Tap a meadow near camp and Gather… Make hay (summer and autumn), and keep food that keeps.' },
+    { ok: !!v.trek || v.campedAt !== undefined && v.campedAt !== v.foundedAt, text: `Scout east, then tap a hex out there and Break camp: the train rolls there, wagons behind the hearth wagon. ${game.world.nomad?.goal.name ?? 'The goal town'} is far in the east, over three seas.` },
+    { ok: !!v.trade, text: 'Trading posts (the stalls and flags on the map) bring merchants to camps nearby, and keep raiders off: so do castles. Ferries cross the seas for a fare.' },
+  ] : [
     { ok: wrote, text: "Write today's 1-2-3: one big task, two medium and three small, on the Today tab." },
     { ok: earned, text: 'Tick a task off when it\'s done: each one earns an action (big, medium or small) to spend on the map.' },
     { ok: done(v).some((b) => FOODS.includes(b.type)), text: 'Tap your land and Build something that makes food. A Wheat field is the best start (sown in spring, reaped in autumn: half the village for two days feeds it all week), or Garden plots, a Shore fishery on the coast or a river.' },

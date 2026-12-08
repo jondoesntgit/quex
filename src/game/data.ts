@@ -6,6 +6,8 @@ import type { Resource, Role, Terrain } from '../world/types'
 export const GOODS = [
   // raw (also world resources)
   'grain', 'fish', 'timber', 'stone', 'clay', 'tin', 'wool', 'berries', 'herbs', 'salt', 'game', 'peat', 'rice', 'milk',
+  // cut and dried grass: what a nomad camp's oxen and sheep eat in winter, when snow covers the pasture
+  'hay',
   // garden produce, one for each growing season
   'worts', 'turnips',
   // ores (copper_ore is malachite, iron_ore hematite, silver_ore galena: the ids predate the minerals)
@@ -40,7 +42,7 @@ export const kitCount = (g: Good, n: number) => `${n} ${n === 1 ? GOOD_LABEL[g].
 const KIT_PLURAL: Partial<Record<Good, string>> = { jerkin: 'leather jerkins', mail: 'mail shirts', ladder: 'scaling ladders', ram: 'battering rams' }
 
 export const GOOD_LABEL: Record<Good, string> = {
-  grain: 'Grain', fish: 'Fish', timber: 'Timber', peat: 'Peat', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
+  grain: 'Grain', fish: 'Fish', timber: 'Timber', peat: 'Peat', hay: 'Hay', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
   wool: 'Wool', berries: 'Berries', herbs: 'Herbs', salt: 'Salt', game: 'Game', worts: 'Worts', turnips: 'Turnips',
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
   cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
@@ -89,7 +91,7 @@ export const foodUnit = (g: Good) => FOOD_UNIT[g] ?? 1
 
 /** Goods counted in wagon loads (what one wagon carries), so the numbers mean something. Metals, cloth and
  *  the like are counted in pieces. */
-export const BULK: readonly Good[] = ['grain', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas']
+export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas']
 export const isBulk = (g: Good) => BULK.includes(g)
 export const BULK_UNIT = 'wagon loads'
 
@@ -152,6 +154,8 @@ export type BuildingId =
   | 'forager_camp' | 'lumber_camp' | 'hunting_lodge' | 'charcoal_kiln' | 'sawmill'
   | 'pen' | 'dairy' | 'weaver'
   | 'outfitter' | 'smithy'
+  // a nomad camp's wagons (see nomad.ts): they roll with the train
+  | 'living_wagon' | 'store_wagon' | 'forge_wagon'
 
 /** People are counted one by one. Until the conversion at CITY_FROM a "person" was a household of this
  *  many: every per-person number is derived from it, so the economy stays in balance. */
@@ -198,6 +202,8 @@ export interface BuildingDef {
   herd?: boolean
   /** may be built beside a river as well as the sea */
   river?: boolean
+  /** a wagon: only a nomad camp builds one, and it rolls with the train when the camp moves (see nomad.ts) */
+  wagon?: boolean
   /** may stand among trees where a river runs through them (no felling first) */
   riverWoods?: boolean
   /** built out over the shallows, from your own shore (not on land) */
@@ -326,6 +332,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'swords', name: 'Swords', consumes: { bronze: 1, charcoal: 0.5 }, produces: { sword: 1 } },
       { id: 'mail', name: 'Mail shirts', consumes: { iron: 2, charcoal: 1 }, produces: { mail: 1 } },
     ] }),
+  // a nomad camp's wagons: they go where the hearth wagon goes (see nomad.ts)
+  living_wagon: B({ id: 'living_wagon', name: 'Living wagon', role: 'any', size: 'medium', cost: { timber: 3, planks: 3, cloth: 1 }, wagon: true, popCap: 12, blurb: 'A covered wagon with bunks under its canvas: room for 12 more people. It rolls with the train when the camp moves.' }),
+  store_wagon: B({ id: 'store_wagon', name: 'Store wagon', role: 'any', size: 'medium', cost: { timber: 3, planks: 3 }, wagon: true, storage: 20, blurb: 'A big freight wagon with a canvas cover: room for 20 more wagon loads of food and hay. It rolls with the train.' }),
+  forge_wagon: B({ id: 'forge_wagon', name: 'Forge wagon', role: 'any', size: 'medium', cost: { planks: 4, stone: 2, iron: 2 }, wagon: true, blurb: 'A travelling smithy: a forge on a wagon bed, with bellows and tools. It forges what a smithy forges, except anvils: it needs an anvil of its own to work on, and the hammering wears it out. Anvils come from merchant caravans. Burns charcoal. Put in an order for which.',
+    recipes: [
+      { id: 'scythes', name: 'Scythes', consumes: { iron: 1, timber: 1, charcoal: 0.25 }, produces: { scythe: 2 } },
+      { id: 'ploughshares', name: 'Ploughshares', consumes: { iron: 1, timber: 0.5, charcoal: 0.25 }, produces: { ploughshare: 1 } },
+      { id: 'pots', name: 'Cooking pots', consumes: { pig_iron: 1, charcoal: 0.25 }, produces: { pot: 2 } },
+      { id: 'mine_carts', name: 'Mine carts', consumes: { iron: 1, planks: 1, charcoal: 0.25 }, produces: { mine_cart: 1 } },
+      { id: 'fishing_spears', name: 'Fishing spears', consumes: { timber: 1, copper: 0.5, charcoal: 0.25 }, produces: { fishing_spear: 2 } },
+      { id: 'spears', name: 'Spears', consumes: { timber: 1, copper: 0.5, charcoal: 0.25 }, produces: { spear: 2 } },
+      { id: 'helmets', name: 'Helmets', consumes: { copper: 1, charcoal: 0.25 }, produces: { helmet: 2 } },
+      { id: 'swords', name: 'Swords', consumes: { bronze: 1, charcoal: 0.5 }, produces: { sword: 1 } },
+    ] }),
 }
 
 // ------------------------------------------------------------------ tools
@@ -375,6 +395,8 @@ export const toolFamiliesOf = (type: BuildingId): ToolFamily[] =>
 // ------------------------------------------------------------------ actions
 
 export type ActionKind = 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' | 'clear' | 'plant' | 'road' | 'build' | 'work' | 'siege' | 'deepen' | 'pave' | 'dig_clay' | 'well' | 'caravan' | 'troops' | 'outpost' | 'expedition' | 'cobble' | 'home' | 'upgrade' | 'recon' | 'raid'
+  // a nomad camp's (see nomad.ts): break camp and roll on, pull a building down, cut hay
+  | 'move' | 'teardown' | 'hay'
 
 export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: string }> = {
   scout: { size: 'small', name: 'Scout', blurb: 'Reveal the land around a hex.' },
@@ -402,6 +424,9 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   recon: { size: 'small', name: 'Scout the camp', blurb: 'Watch a monster camp from cover: how many there are, how they guard, what they hoard. Every war council near it learns from it.' },
   raid: { size: 'medium', name: 'Raid the camp', blurb: "March on a monster camp from your palisade with your own fighters and the troops on your walls. The hoard is shared by how many soldiers each village sent." },
   siege: { size: 'big', name: 'Lay siege', blurb: 'Storm a stronghold. Its walls triple its strength: bring rams, siege towers or cannon to break them, and muskets for the assault.' },
+  move: { size: 'medium', name: 'Break camp', blurb: 'Hitch the oxen and roll the wagon train to a new camp: the wagons fall in behind the hearth wagon and spread out round it when they get there. Not in winter.' },
+  teardown: { size: 'small', name: 'Pull down', blurb: 'Take a building apart for half of what went into it.' },
+  hay: { size: 'small', name: 'Make hay', blurb: 'Scythe a meadow and dry the grass: winter feed for the oxen and sheep. Only in summer and autumn, and the hex grazes bare for a while after.' },
 }
 
 /** A team of this many people lays one hex of dirt road a day (more or fewer, pro rata by the hour). */

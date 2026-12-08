@@ -12,6 +12,8 @@ import { hashString, rngFor, type Rng } from './rng'
 import { distance, neighbours } from './hex'
 import { cellLand, isVillageSite } from './land'
 import type { Cell, Lair, Region, Resource, Role, Terrain, VillageSite, World } from './types'
+import { NOMAD_SEAS, NOMAD_SIZE, nomadSpec } from './modes'
+import { placeNomad } from './nomad'
 
 export interface GenOptions {
   regionsX?: number
@@ -24,13 +26,15 @@ export interface GenOptions {
 const TIER_QUANTILES = [0.38, 0.63, 0.8, 0.91, 0.97] // land elevation quantiles -> tiers 2..6
 
 export function generateWorld(seed: string, opts: GenOptions = {}): World {
-  const RX = opts.regionsX ?? 4
-  const RY = opts.regionsY ?? 4
-  const RS = opts.regionSize ?? 32
+  const nomad = nomadSpec(seed)
+  const RX = opts.regionsX ?? (nomad ? NOMAD_SIZE.regionsX : 4)
+  const RY = opts.regionsY ?? (nomad ? NOMAD_SIZE.regionsY : 4)
+  const RS = opts.regionSize ?? (nomad ? NOMAD_SIZE.regionSize : 32)
   const W = RX * RS
   const H = RY * RS
-  const landTarget = opts.landFraction ?? 0.5
+  const landTarget = opts.landFraction ?? (nomad ? 0.66 : 0.5)
   const base = hashString(seed)
+  const nSea = simplex2(base ^ 0x7777)
   const nElev = simplex2(base ^ 0x1111)
   const nDetail = simplex2(base ^ 0x2222)
   const nMoist = simplex2(base ^ 0x3333)
@@ -54,12 +58,22 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
       const y = r + (c & 1 ? 0.5 : 0)
       const cont = fbm(nElev, x / 48, y / 48, 3)
       const detail = fbm(nDetail, x / 12, y / 12, 4)
-      // ocean border: fade elevation near the world edge
-      const ex = Math.min(c, W - 1 - c) / (W * 0.12)
-      const ey = Math.min(r, H - 1 - r) / (H * 0.12)
+      // ocean border: fade elevation near the world edge (a nomad world's long strip by a fixed margin)
+      const ex = Math.min(c, W - 1 - c) / (nomad ? 14 : W * 0.12)
+      const ey = Math.min(r, H - 1 - r) / (nomad ? 16 : H * 0.12)
       const edge = Math.min(1, ex, ey)
       const e = (0.62 * cont + 0.38 * detail) * 0.5 + 0.5
       elevs[idx(c, r)] = e * (0.35 + 0.65 * edge)
+      // a nomad world's seas: winding straits from the north coast to the south that part the land
+      if (nomad) {
+        for (const f of NOMAD_SEAS) {
+          const mid = f * W + 7 * nSea(r / 22, f * 10)
+          const half = 3.2 + 1.4 * nSea(f * 10 + 5, r / 14)
+          const d = Math.abs(c - mid) - half
+          if (d < 0) elevs[idx(c, r)] = 0.01 * (1 + d / half)
+          else if (d < 3) elevs[idx(c, r)] *= 0.55 + 0.15 * d
+        }
+      }
     }
   }
   const sorted = Array.from(elevs).sort((a, b) => a - b)
@@ -303,9 +317,11 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
     const edge = rg.rx === 0 || rg.ry === 0 || rg.rx === RX - 1 || rg.ry === RY - 1 ? 0.8 : 1
     return roles.size * 10 * landOk * edge + rg.sites.reduce((a, s) => a + s.score, 0) * 0.05
   }
-  const startRegion = regions.reduce((best, rg) => (startScore(rg) > startScore(best) ? rg : best), regions[0]).id
+  // a nomad world starts in the far west, and grows more dangerous to the east
+  const startRegion = nomad ? Math.floor(RY / 2) * RX
+    : regions.reduce((best, rg) => (startScore(rg) > startScore(best) ? rg : best), regions[0]).id
   const sr = regions[startRegion]
-  for (const rg of regions) rg.danger = Math.max(Math.abs(rg.rx - sr.rx), Math.abs(rg.ry - sr.ry))
+  for (const rg of regions) rg.danger = nomad ? Math.min(3, Math.floor(rg.rx / 3)) : Math.max(Math.abs(rg.rx - sr.rx), Math.abs(rg.ry - sr.ry))
 
   // tin: rare, frontier mountains only (danger >= 2)
   for (const cell of cells) {
@@ -322,9 +338,12 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
 
   // ---------------------------------------------------------------- lairs
   const lairs: Lair[] = []
-  const starterSites = sr.sites
+  const starterSites = nomad ? [] : sr.sites
+  // a nomad world's places (posts, ferries, castles, the start and the goal), chosen before the lairs keep away from them
+  const nomadWorld = nomad ? placeNomad(seed, nomad, cells, W, H, nbrs) : undefined
+  const keepClear = nomadWorld ? [nomadWorld.start, ...nomadWorld.places] : []
   for (const rg of regions) {
-    const want = Math.round((1 + rg.danger) * rg.land * 3)
+    const want = Math.round((nomad ? 0.5 + rg.danger * 0.5 : 1 + rg.danger) * rg.land * 3)
     const spots: number[] = []
     for (let r = rg.row0 + 2; r < rg.row1 - 2; r++) {
       for (let c = rg.col0 + 2; c < rg.col1 - 2; c++) {
@@ -332,6 +351,7 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
         const t = cells[i].terrain
         if (t !== 'forest' && t !== 'hills' && t !== 'rock' && t !== 'swamp' && t !== 'tundra') continue
         if (starterSites.some((s) => distance(s, cells[i]) < 6)) continue
+        if (keepClear.some((s) => distance(s, cells[i]) < ('radius' in s ? s.radius + 6 : 8))) continue
         spots.push(i)
       }
     }
@@ -351,7 +371,7 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
   // no wool deposits: wool comes from sheep pens. Taken off last, so everything chosen with them in place
   // (sites, regions, lairs) stays as it was in worlds made before
   for (const c of cells) if (c.resource === 'wool') c.resource = null
-  return { seed, width: W, height: H, regionSize: RS, seaLevel, cells, regions, startRegion, lairs }
+  return { seed, width: W, height: H, regionSize: RS, seaLevel, cells, regions, startRegion, lairs, ...(nomadWorld ? { nomad: nomadWorld } : {}) }
 }
 
 // ------------------------------------------------------------------ sites

@@ -15,8 +15,14 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-08',
-    title: 'Morale in percent, reports and privacy',
+    title: 'A nomad world; morale in percent, reports and privacy',
     items: [
+      'A new world for a small party: each of you leads a wagon train from the far west to Dawnhaven, a town on the far side of three seas. Every train has to get there within the season.',
+      'Your camp is a hearth wagon with a living wagon and a store wagon around it (build more, and a forge wagon). It works the land within 9 hexes. Break camp (a medium task) to roll somewhere new; nothing rolls on Saturdays.',
+      'The oxen and sheep graze the land round camp bare, and it takes two weeks to grow back. In winter there is no grazing, so make hay in summer and autumn.',
+      'Merchants trade only at the trading posts, ferry landings and Dawnhaven. Camp near a post or a castle and the orcs and goblins leave you alone. Ferries carry you across the seas for a fare, paid in metal or bartered goods.',
+      'Old mines along the way open again cheaply. The forge wagon needs an anvil from a merchant caravan, and wears it out. In a camp, pulling a building down gives back half of what went into it.',
+      'Camps share buildings: your spare hands can work any building within reach, whoever built it, as far as there is room in its crew (its builder\'s camp comes first). What your people make is yours. Your wagons\' canvas takes your border colour.',
       'Morale is a percentage of a full day\'s work: at 100% your buildings make what they should, at 120% a fifth more, at 80% a fifth less. It settles at 100%, and your village\'s morale was converted so it makes just what it did.',
       'Newcomers now settle on Saturday night, the winter night itself (not Sunday), if nobody goes hungry and morale is at least 75%.',
       'Report a player: tap their village, then ⚑ Report. The world\'s admins are told, and can rename them.',

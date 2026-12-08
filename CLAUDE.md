@@ -80,6 +80,11 @@ The `migrate` CI job also deploys the Edge Functions:
 Worlds: `quex-season-1` is the friends-and-family playtest (public to view, `closed` to new
 players); `quex-sandbox` is open to anyone and is the default for people without a village in
 the family world. See `src/app/worlds.ts`.
+`quex-nomad-1` is a **nomad world** (`src/world/modes.ts`; any seed starting `nomad-` is one too, for trying it
+offline): wagon trains crossing a 384x160 strip west to east (`src/game/nomad.ts`, `graze.ts`, `src/world/nomad.ts`,
+`e2e/nomad.mjs`). All its rules hang off `world.nomad` / `village.nomad`, so other worlds are untouched. New hex
+building sprites can be added to the house sheet without repacking it: render them with `ONLY=k_a,k_b` and run
+`PYTHONPATH=tools python3 tools/add_houses.py <render dir>`.
 
 ## Checks before committing
 `npx tsc --noEmit -p tsconfig.app.json`, `npx vitest run`, `npx oxlint src`, `npm run build`.

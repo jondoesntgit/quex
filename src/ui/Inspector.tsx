@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { buildSize, reopens, RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -26,6 +26,8 @@ import { canPay, mixText, oreHint, shareSpot, spendables, tryAction } from './he
 import { Icon } from './Icon'
 import { clockTime, span } from './Caravans'
 import { ReportPlayer } from './Report'
+import { CampCard } from './Camp'
+import { HAY_LAND } from '../game/nomad'
 
 
 /** What a deposit is good for (shown on the hex card). */
@@ -178,7 +180,9 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     if (mine && left?.ore === 'stone' && left.surface >= 1) gatherActs.push('pick')
     if (mine && clayLeft(world, state, i) !== null) gatherActs.push('dig_clay')
     if (mine && !here && !village && !trees) workActs.push('plant')
-    if (cell.tier > 0 && !mine) acts.push('outpost')
+    if (cell.tier > 0 && !mine && !v.nomad) acts.push('outpost')
+    // a nomad camp makes hay on the grass round it
+    if (mine && v.nomad && HAY_LAND.includes(terr) && !trees && !here && !village) gatherActs.push('hay')
     // dirt roads are dug by the road team (the plan above); by hand, only stone
     // on a building's hex, paving is offered on the card itself (a road through a field joins two cities)
     if (cell.tier > 0 && !v.paved?.includes(i) && !inCity && !here) workActs.push('pave')
@@ -192,11 +196,12 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
   if (mode === 'build') {
     // homes go in the city now; the old House only for a village with no open land beside it for a city
     const stuck = (v.city?.length ?? 0) < 2 && !neighbours(world.cells[cellIndex(world, v.col, v.row)].col, world.cells[cellIndex(world, v.col, v.row)].row).some(([c, r]) => c >= 0 && r >= 0 && c < world.width && r < world.height && paveable(world.cells[cellIndex(world, c, r)]))
-    const defs = Object.values(BUILDINGS).filter((d) => !d.legacy || stuck)
+    // wagons are a nomad camp's; a camp has no use for the old House and Granary
+    const defs = Object.values(BUILDINGS).filter((d) => (!d.legacy || (stuck && !v.nomad)) && (!d.wagon || !!v.nomad))
     // only what this hex could take: no silver mine without silver, no dock inland. What it's short of
     // (materials, a building it needs first) still shows, greyed, with the reason on the button
     const fits = defs.filter((d) => !buildSiteError(game.world, game.state, v, d, col, row) && !(here && here.building.type === d.id && here.building.progress >= 1))
-    const ok = (d: (typeof defs)[number]) => !!tryAction(game, p, 'build', col, row, { building: d.id }, d.size).ev
+    const ok = (d: (typeof defs)[number]) => !!tryAction(game, p, 'build', col, row, { building: d.id }, buildSize(game.world, game.state, v, d, col, row)).ev
     const sorted = [...fits.filter(ok), ...fits.filter((d) => !ok(d))]
     const hidden = defs.length - fits.length
     const ownHere = !!here && here.village.id === v.id
@@ -244,7 +249,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
             <h3 className="sub">{ownHere ? `Replace the ${BUILDINGS[here!.building.type].name}` : 'Buildings'}</h3>
             {ownHere && <p className="muted" style={{ margin: '0 0 4px' }}>Building over it pulls it down at no cost in actions, and every material that went into it comes back.</p>}
             <div className="actions">
-              {sorted.map((d) => <BuildButton key={d.id} game={game} p={p} def={d} col={col} row={row} onRun={() => ask('build', { building: d.id }, d.size)} />)}
+              {sorted.map((d) => <BuildButton key={d.id} game={game} p={p} def={d} col={col} row={row} onRun={() => ask('build', { building: d.id }, buildSize(game.world, game.state, v, d, col, row))} />)}
             </div>
             {sorted.length === 0 && <p className="muted">Nothing can be built on this hex.</p>}
             <p className="muted">{hidden > 0 ? `${hidden} other buildings need different ground (a deposit, the shore, a river, open land). ` : ''}Any village can build anything it has the ground for. Neighbours who each specialise and trade get further than going it alone.</p>
@@ -379,6 +384,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           </>
         )
       })()}
+      <CampCard game={game} p={p} col={col} row={row} notify={notify} ask={(a, extra, need, title) => ask(a, extra ?? {}, need, title)} />
       <div className="actions">
         {mine && !village && here && here.building.progress < 1
           ? <button className={`btn medium action${cant(BUILDINGS[here.building.type].size)}`} onClick={() => ask('build', { building: here.building.type }, BUILDINGS[here.building.type].size, `Finish the ${BUILDINGS[here.building.type].name}?`)}>Finish building<small>would cost {fmtGoods(buildCost(v, BUILDINGS[here.building.type], game.now().toISOString()), 0.5)}</small></button>
@@ -618,12 +624,13 @@ function GatherButton({ game, p, action, col, row, onPick }: { game: Game; p: Pl
 }
 
 function BuildButton({ game, p, def, col, row, onRun }: { game: Game; p: Player; def: BuildingDef; col: number; row: number; onRun: () => void }) {
-  const r = tryAction(game, p, 'build', col, row, { building: def.id }, def.size)
   const v = game.state.villages[p.villageId]
+  const size = buildSize(game.world, game.state, v, def, col, row)
+  const r = tryAction(game, p, 'build', col, row, { building: def.id }, size)
   return (
-    <button className={`btn ${r.ev ? def.size : ''} action`} disabled={!r.ev} onClick={onRun} title={def.blurb}>
-      {def.name}
-      <small>{r.ev ? `would cost ${fmtCost(buildCost(v, def, game.now().toISOString()), r.tok?.strength ?? 1)}` : r.error}</small>
+    <button className={`btn ${r.ev ? size : ''} action`} disabled={!r.ev} onClick={onRun} title={def.blurb}>
+      {reopens(game.world, game.state, v, def, col, row) ? `Open the old ${def.name.toLowerCase()}` : def.name}
+      <small>{r.ev ? `would cost ${fmtCost(buildCost(v, def, game.now().toISOString(), { world: game.world, s: game.state, col, row }), r.tok?.strength ?? 1)}` : r.error}</small>
     </button>
   )
 }

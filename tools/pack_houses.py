@@ -54,7 +54,7 @@ for n, k in enumerate(keys):
         raw = raw.convert('RGBa').resize((W, H), Image.BOX).convert('RGBA')
     elif k.startswith('k_'): despeckle(raw)  # stray pixels from the render
     # a building's ground layer (crops, yards, pits) lies flat on the land: no outline
-    sprite = raw if k.endswith('_g') or k.startswith('r_') or sails else outline(raw, 0.25 if k.startswith(('k_docks', 'k_harbour')) else 0.45)  # piers stand out against the water  # ramps join the road: no outline either
+    sprite = raw if k.endswith(('_g', '_t')) or k.startswith('r_') or sails else outline(raw, 0.25 if k.startswith(('k_docks', 'k_harbour')) else 0.45)  # piers stand out against the water  # ramps join the road: no outline either
     unbrace(sprite)  # no dashed diagonal braces on the walls
     sheets[page].alpha_composite(sprite, (x, y))
     frames[k] = [x, y] if page == 0 else [x, y, page]

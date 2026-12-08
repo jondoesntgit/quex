@@ -11,6 +11,7 @@
 import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
 import type { WeekSeason } from './calendar'
 import { penCrew } from './herds'
+import { HEARTH_STORAGE, builderOf, reaches, sharedFor, sharersOf } from './nomad'
 import type { Building, Village } from './types'
 
 /** Hands each building needs to run at full strength (none: houses, walls, halls...). */
@@ -57,7 +58,7 @@ const feeds = (b: Building, season: WeekSeason) => netFood(b, season) > 0.01
 
 /** Food in store, and what the stores hold (more rots). */
 const stock = (v: Village) => foodOf(v.goods)
-const room = (v: Village) => FOOD_SCALE * (30 + v.buildings.filter((b) => b.progress >= 1).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0))
+const room = (v: Village) => FOOD_SCALE * ((v.nomad ? HEARTH_STORAGE : 30) + v.buildings.filter((b) => b.progress >= 1 && reaches(v, b)).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0))
 
 /** The stores are as good as full: more food would only rot. */
 export function storesFull(v: Village): boolean {
@@ -68,9 +69,14 @@ export function storesFull(v: Village): boolean {
  *  With the stores full, it keeps only enough hands on food to feed itself (and a little
  *  over), and puts the rest to other work, until the stores run down again. */
 export function autoJobs(v: Village, season: WeekSeason): Record<string, number> {
+  const out = ownAuto(v, season)
+  return withShared(v, season, out)
+}
+function ownAuto(v: Village, season: WeekSeason): Record<string, number> {
   const out: Record<string, number> = {}
   let left = hands(v)
-  const working = v.buildings.filter((b) => b.progress >= 1 && needOf(b, season) > 0)
+  // a nomad camp works what is within reach of it, and nothing on the road
+  const working = v.trek ? [] : v.buildings.filter((b) => b.progress >= 1 && reaches(v, b) && needOf(b, season) > 0)
   const food = working.filter((b) => feeds(b, season)), rest = working.filter((b) => !feeds(b, season))
   const give = (b: Building, cap = needOf(b, season)) => {
     const n = Math.min(left, cap - (out[b.id] ?? 0))
@@ -95,13 +101,55 @@ export function autoJobs(v: Village, season: WeekSeason): Record<string, number>
   return out
 }
 
-/** Who does what now: by the village's own choice, or as the player set it (trimmed to the people at home). */
+/** A nomad camp's people at work in its own buildings: the first claim on them (see withShared). */
+function ownJobs(v: Village, season: WeekSeason): Record<string, number> {
+  return v.autoJobs !== false || !v.jobs ? ownAuto(v, season) : manualOwn(v, season)
+}
+
+/** Room left in a shared building's crew for this camp: its builder's own people first, then the camps before
+ *  this one (by id) that work it too. */
+export function roomIn(v: Village, b: Building, season: WeekSeason): number {
+  const owner = builderOf(v, b)
+  let taken = owner && owner !== v && !owner.trek && reaches(owner, b) ? ownJobs(owner, season)[b.id] ?? 0 : 0
+  for (const o of sharersOf(v, b)) {
+    if (o === v) break
+    taken += sharedJobs(o, season)[b.id] ?? 0
+  }
+  return Math.max(0, needOf(b, season) - taken)
+}
+
+/** What a camp's spare hands do in other camps' buildings within reach: food first, as far as there's room in
+ *  each crew (by hand: as the player set it). */
+function sharedJobs(v: Village, season: WeekSeason): Record<string, number> {
+  const out: Record<string, number> = {}
+  const shared = sharedFor(v).filter((b) => needOf(b, season) > 0)
+  if (!shared.length) return out
+  const own = ownJobs(v, season)
+  let left = hands(v) - Object.values(own).reduce((a, n) => a + n, 0)
+  const manual = v.autoJobs === false && v.jobs
+  for (const b of [...shared.filter((b) => feeds(b, season)), ...shared.filter((b) => !feeds(b, season))]) {
+    if (left <= 0) break
+    const want = manual ? Math.floor(v.jobs![b.id] ?? 0) : Infinity
+    const n = Math.min(left, want, roomIn(v, b, season))
+    if (n > 0) { out[b.id] = n; left -= n }
+  }
+  return out
+}
+function withShared(v: Village, season: WeekSeason, own: Record<string, number>): Record<string, number> {
+  return v.nomad ? { ...own, ...sharedJobs(v, season) } : own
+}
+
+/** Who does what now: by the village's own choice, or as the player set it (trimmed to the people at home). In a
+ *  nomad world, spare hands also work in other camps' buildings within reach (see sharedJobs). */
 export function jobs(v: Village, season: WeekSeason): Record<string, number> {
   if (v.autoJobs !== false || !v.jobs) return autoJobs(v, season)
+  return withShared(v, season, manualOwn(v, season))
+}
+function manualOwn(v: Village, season: WeekSeason): Record<string, number> {
   const out: Record<string, number> = {}
   let left = hands(v)
-  const ids = new Set(v.buildings.filter((b) => b.progress >= 1).map((b) => b.id))
-  for (const [id, n] of Object.entries(v.jobs)) {
+  const ids = new Set(v.buildings.filter((b) => b.progress >= 1 && reaches(v, b) && !v.trek).map((b) => b.id))
+  for (const [id, n] of Object.entries(v.jobs ?? {})) {
     if (!ids.has(id)) continue
     const cap = Math.min(n, needOf(v.buildings.find((b) => b.id === id)!, season))
     const k = Math.max(0, Math.min(left, Math.floor(cap)))
@@ -120,7 +168,7 @@ export function toolsAtWork(v: Village, season: WeekSeason, family: ToolFamily) 
   const users = TOOL_FAMILIES[family].users
   const j = jobs(v, season)
   // stoves warm everyone; the other tools go to a building's crew
-  const workers = family === 'homes' ? people(v) : v.buildings.filter((b) => b.progress >= 1 && users.includes(b.type)).reduce((a, b) => a + (j[b.id] ?? 0), 0)
+  const workers = family === 'homes' ? people(v) : [...v.buildings, ...sharedFor(v)].filter((b) => b.progress >= 1 && users.includes(b.type)).reduce((a, b) => a + (j[b.id] ?? 0), 0)
   let left = workers, gain = 0
   const inUse: { id: Good; n: number; wear: number }[] = []
   for (const t of TOOLS.filter((x) => x.family === family).sort((a, b) => b.boost - a.boost)) {

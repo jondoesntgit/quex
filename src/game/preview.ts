@@ -9,7 +9,9 @@
  *  (preview.test.ts checks it against the reducer). Nothing here changes the game. */
 import { ACTIONS, BUILDINGS, FOOD, FOOD_SCALE, GATHER, gatherAmount, GOOD_LABEL, type ActionKind, type BuildingId, type TaskSize } from './data'
 import { DEPLETION_FROM, gameLeft, leftAt } from './deposits'
-import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, cellIndex, refundOf, moraleK, shift } from './reducer'
+import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, landFn, cellIndex, refundOf, moraleK, reopens, shift } from './reducer'
+import { HAY_CUT, linkCamps, planTrek, trekTimes } from './nomad'
+import { WEAK_OXEN, weakOxen } from './graze'
 import { COBBLE_COST, HOMES } from './city'
 import { campAt, fittingText, forecast } from './camps'
 import { STRATEGIES, type Strategy } from './battle'
@@ -31,7 +33,7 @@ export function taskText(tok: { size: TaskSize; strength: number; merged?: boole
 }
 
 export function outcome(world: World, s: GameState, p: Player, action: ActionKind, col: number, row: number,
-  extra: { building?: BuildingId; home?: Home; troops?: number; strategy?: Strategy } = {}, tok: { size: TaskSize; strength: number; merged?: boolean }, at: string): Outcome {
+  extra: { building?: BuildingId; home?: Home; troops?: number; strategy?: Strategy; goods?: Record<string, number> } = {}, tok: { size: TaskSize; strength: number; merged?: boolean }, at: string): Outcome {
   const v = s.villages[p.villageId]
   const i = cellIndex(world, col, row)
   const land = landAt(world, s, i)
@@ -46,6 +48,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       const k2 = k * moraleK(v)
       const trial = (topUp: boolean) => {
         const t = structuredClone(s), tv = t.villages[v.id]
+        linkCamps(t)
         if (topUp) for (const g of Object.keys(tv.goods)) tv.goods[g as keyof typeof tv.goods] = (tv.goods[g as keyof typeof tv.goods] ?? 0) + 1000
         const b = tv.buildings.find((x) => x.id === here.building.id)!
         const before = { ...tv.goods }
@@ -195,10 +198,37 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       }
       break
     }
+    case 'move': {
+      const plan = planTrek(world, s, landFn(world, s), v, { col, row })
+      if (typeof plan === 'string') break
+      const slow = weakOxen(v, playerDate(at, p.resetHour, p.tz)) ? WEAK_OXEN : 1
+      const times = trekTimes(p, at, plan.minutes.map((m) => m * slow))
+      const hours = (Date.parse(times[times.length - 1]) - Date.parse(at)) / 3_600_000
+      if (extra.goods && Object.keys(extra.goods).length) out.spends.push(`${fmtCost(extra.goods)} for the ferry`)
+      out.gets.push(`A new camp ${plan.path.length - 1} hexes away: there ${hours < 30 ? `in about ${Math.max(1, Math.round(hours))} hours` : `in about ${Math.round(hours / 2.4) / 10} days`}`)
+      if (plan.ferries.length) out.notes.push(`Crossing by ${plan.ferries.map((f) => world.nomad!.ferries[f.ferry].name).join(' and ')}.`)
+      if (slow > 1) out.warn = 'Your oxen went hungry last night: the train will go slowly.'
+      out.notes.push('On the road the camp works nothing, and fields and mines it leaves behind stay where they are. The wagons stop for the winter day wherever they are.')
+      break
+    }
+    case 'teardown': {
+      const here = buildingAt(s, col, row)
+      if (!here) break
+      const back = refundOf(v, here.building, at)
+      out.gets.push(Object.keys(back).length ? `${fmtGoods(back)} back in the stores` : 'Nothing comes back')
+      out.notes.push(`The ${BUILDINGS[here.building.type].name.toLowerCase()} is gone for good. A camp gets back half of what went into it.`)
+      break
+    }
+    case 'hay': {
+      out.gets.push(`+${round2(HAY_CUT * k * (v.goods.scythe ? 4 / 3 : 1))} loads of hay`)
+      out.notes.push('Winter feed for the oxen and sheep (a load feeds 50 sheep, or a dozen oxen, a day). The hex is grazed bare until it grows back, in about two weeks.')
+      break
+    }
     case 'build': {
       const def = BUILDINGS[extra.building!]
       if (!def) break
-      const cost = buildCost(v, def, at)
+      const cost = buildCost(v, def, at, { world, s, col, row })
+      if (reopens(world, s, v, def, col, row)) out.notes.push('An old mine, worked out at the top and left long ago: it opens again cheaply, as deep as it went.')
       const old = buildingAt(s, col, row)
       if (old && old.village.id === v.id && old.building.type !== def.id) {
         const back = refundOf(v, old.building, at)

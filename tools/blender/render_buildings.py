@@ -865,6 +865,125 @@ def b_smithy(_):  # an open forge under a roof, anvil in front
     o += [box((0.15, -0.2, 0), (0.06, 0.06, 0.06), LOG[0], LOG), box((0.15, -0.2, 0.06), (0.1, 0.04, 0.03), IRON, (IRON,) * 3)]
     return o + barrel(0.32, -0.25, col=DKWOOD) + [box((-0.4, -0.3, 0), (0.12, 0.06, 0.02), '#5a5a60', ('#5a5a60',) * 3)]
 
+# ------------------------------------------------------------------ a nomad world: the wagon train and the places along the way
+CANVAS = ('#f4ecd4', '#ddd0ae', '#ad9e7c'); OX = ('#a87850', '#8a5e3a', '#5e3e24'); OX2 = ('#ece4d0', '#cfc4aa', '#9c907a')
+VARDO = ('#4c8c5c', '#3a7048', '#284e32'); VROOF = ('#d0483c', '#b0362c', '#7c241e'); BRASS = '#e8c050'
+# the camp's colour: a wagon's canvas (and the hearth wagon's roof and pennant) is drawn again on its own, in greys,
+# as `k_<wagon>_t`, for the game to tint with the player's colour (see TINTED below)
+TINT = False
+GREYS = ('#ffffff', '#d4d4d4', '#a0a0a0')
+def tinted(objs):
+    return tag(objs, tint=1)
+def tunnel(x, y, z0, L, Wd, h, pal=CANVAS, n=8):
+    """A canvas cover on hoops: a half-tube along x, its ends open (closed with a flap). In the camp's colour."""
+    if TINT: pal = GREYS
+    arc = [(math.cos(math.pi * k / n) * Wd / 2, z0 + math.sin(math.pi * k / n) * h) for k in range(n + 1)]
+    vs = [(x - L / 2, y + a, z) for (a, z) in arc] + [(x + L / 2, y + a, z) for (a, z) in arc]
+    faces = [(k, k + 1, n + 2 + k, n + 1 + k) for k in range(n)]
+    faces += [tuple(range(n + 1))[::-1], tuple(range(n + 1, 2 * n + 2))]
+    return tinted([solid('canvas', vs, faces, pal)])
+def pennant(x, y, z, h, w):
+    """A flag in the camp's colour: its pole plain, its cloth tinted."""
+    f = flag(x, y, z, '#ffffff' if TINT else '#e8c050', h, w)
+    return f[:1] + tinted(f[1:])
+def wheels4(x, y, L, Wd, R=0.06, col=DKWOOD):
+    o = []
+    for sx in (-L * 0.32, L * 0.32):
+        for sy in (-Wd / 2 - 0.012, Wd / 2 + 0.012): o += wheel(x + sx, y + sy, R, R, plane='xz', col=col, spokes=6, paddles=False)
+    return o
+def ox(x, y, col=OX, rz=0.0):
+    """An ox standing side on (facing -x), yoked."""
+    o = [box((0, 0, 0.05), (0.13, 0.06, 0.06), col[1], col), box((-0.08, 0, 0.07), (0.05, 0.045, 0.045), col[0], col)]
+    for (lx, ly) in ((-0.05, -0.02), (-0.05, 0.02), (0.05, -0.02), (0.05, 0.02)): o.append(box((lx, ly, 0), (0.018, 0.018, 0.05), col[2], col))
+    o += [bar((-0.09, -0.03, 0.1), (-0.1, -0.05, 0.12), 0.008, BONE), bar((-0.09, 0.03, 0.1), (-0.1, 0.05, 0.12), 0.008, BONE)]
+    return T(o, x, y, rz)
+def wagon(x, y, L=0.56, Wd=0.24, cover=CANVAS, h=0.25, bed=WOOD, oxen=True, top=True):
+    """A covered wagon side on, with its tongue (and a yoke of oxen) to the left."""
+    o = [box((x, y, 0.07), (L, Wd, 0.06), bed[1], bed)] + wheels4(x, y, L, Wd, 0.07)
+    if top: o += tunnel(x, y, 0.12, L * 0.92, Wd * 1.08, h, cover)
+    o.append(bar((x - L / 2, y, 0.06), (x - L / 2 - 0.16, y, 0.05), 0.014, bed[2]))
+    if oxen: o += ox(x - L / 2 - 0.22, y - 0.05) + ox(x - L / 2 - 0.22, y + 0.06, OX2)
+    return o
+def b_hearth_wagon(_):  # the lead wagon: a painted caravan with a stovepipe, a fire and a pot outside, a pennant
+    o = [box((0.05, 0.12, 0.08), (0.48, 0.24, 0.05), VARDO[2], VARDO)] + wheels4(0.05, 0.12, 0.48, 0.24, 0.075, ('#e0b050', '#c09030', '#8a6420'))
+    o.append(box((0.05, 0.12, 0.13), (0.44, 0.24, 0.17), VARDO[1], VARDO))
+    o += tunnel(0.05, 0.12, 0.3, 0.5, 0.3, 0.12, VROOF)
+    o += [box((0.05, -0.005, 0.18), (0.08, 0.01, 0.07), '#ffe080', ('#ffe080',) * 3), box((0.22, -0.005, 0.18), (0.06, 0.01, 0.07), '#ffe080', ('#ffe080',) * 3)]
+    o += chimney(0.2, 0.16, 0.35, 0.16, 0.03, (IRON, IRON, '#2e2e34'))
+    o += [bar((-0.2, 0.08, 0.05), (-0.3, 0.06, 0.0), 0.012, DKWOOD[1]), bar((-0.2, 0.16, 0.05), (-0.3, 0.18, 0.0), 0.012, DKWOOD[1])]  # steps
+    o += fire(0.05, -0.3, 1.2)
+    for a in (0.3, 2.4, 4.5): o.append(bar((0.05 + math.cos(a) * 0.08, -0.3 + math.sin(a) * 0.06, 0), (0.05, -0.3, 0.17), 0.008, DKWOOD[2]))
+    o.append(cone((0.05, -0.3, 0.07), 0.035, 0.05, '#3a3a40', segs=8, r_top=0.03))
+    o += pennant(0.32, 0.2, 0.32, 0.22, 0.1)
+    return o + logs(-0.4, -0.2, 2, 0.16, 0.04) + ox(-0.45, 0.25) + ox(-0.5, 0.42, OX2, 0.4)
+def b_living_wagon(_):  # a covered wagon to sleep in, a washing line and a bedroll out front
+    o = wagon(0.12, 0.1)
+    o += [bar((-0.42, -0.22, 0), (-0.42, -0.22, 0.2), 0.012, DKWOOD[1]), bar((0.3, -0.3, 0), (0.3, -0.3, 0.2), 0.012, DKWOOD[1]), bar((-0.42, -0.22, 0.19), (0.3, -0.3, 0.19), 0.004, '#e0d8c0')]
+    for (k, c) in enumerate(('#c84848', '#4870c0', '#e8d070')): o.append(box((-0.25 + k * 0.17, -0.25 - k * 0.02, 0.11), (0.07, 0.01, 0.07), c, (c, c, c)))
+    return o + [box((0.4, -0.12, 0), (0.12, 0.06, 0.03), '#8a5a3a', ('#8a5a3a', '#704830', '#503420'))]
+def b_store_wagon(_):  # a big freight wagon, barrels and sacks and a rick of hay beside it
+    o = wagon(0.12, 0.1, L=0.62, Wd=0.26, h=0.29, cover=('#e8dcbc', '#d0c098', '#a49470'))
+    o += barrel(0.42, -0.15) + barrel(0.48, -0.06) + barrel(0.36, -0.06, col=DKWOOD) + crate(0.3, -0.26) + sack(0.18, -0.25) + sack(0.1, -0.28, 0.035)
+    return o + mound(-0.32, -0.25, 0.12, 0.12, WHEAT, segs=7, top=0.45)
+def b_forge_wagon(_):  # an open wagon bed with a brick forge and its chimney, bellows, and an anvil on a stump beside it
+    o = wagon(0.1, 0.12, top=False)
+    o += [box((0.2, 0.12, 0.12), (0.16, 0.16, 0.12), BRICK[1], BRICK), box((0.2, 0.12, 0.24), (0.1, 0.1, 0.008), FIRE[1], FIRE)]
+    o += chimney(0.24, 0.16, 0.24, 0.22, 0.045, BRICK)
+    o += [box((-0.02, 0.12, 0.12), (0.12, 0.1, 0.05), HIDE[1], HIDE)]  # the bellows
+    o += [box((0.0, -0.26, 0), (0.06, 0.06, 0.06), LOG[0], LOG), box((0.0, -0.26, 0.06), (0.11, 0.045, 0.035), IRON, (IRON,) * 3)]
+    o += pennant(-0.12, 0.2, 0.13, 0.22, 0.1)
+    return o + barrel(0.3, -0.25, col=DKWOOD) + [box((-0.25, -0.28, 0), (0.12, 0.06, 0.02), '#5a5a60', ('#5a5a60',) * 3)]
+def b_post(_):  # a trading post: a log hall with a flag, a stall or two, a hitching rail, goods piled up
+    o = hut(-0.12, 0.18, 0.26, 0.17, 0.26, 0.16, 'shingle', ('#c09060', '#a07448', '#7a5432'), timber=0)
+    o += T(stall(dict(color='#d83a34')), 0.36, 0.0) + T(stall(dict(color='#3a6ec8')), -0.38, -0.22)
+    o += [bar((-0.05, -0.3, 0.09), (0.28, -0.32, 0.09), 0.014, LOG[0])] + [bar((xx, -0.31, 0), (xx, -0.31, 0.1), 0.016, LOG[1]) for xx in (-0.05, 0.28)]
+    o += barrel(0.1, -0.1) + barrel(0.16, -0.06) + crate(0.04, -0.16) + sack(-0.1, -0.12)
+    return o + flag(0.12, 0.32, 0.3, '#e8c050', 0.3, 0.12) + mound(0.45, 0.3, 0.1, 0.1, WHEAT, segs=7, top=0.45)
+def b_ferry(_):  # a ferry landing: a hut with a bell, a slipway of planks, a flat ferry raft drawn up, rope posts
+    o = hut(-0.32, 0.22, 0.17, 0.13, 0.22, 0.13, 'shingle', PLASTER2)
+    o += [box((0.15, -0.05, 0.0), (0.3, 0.5, 0.025), PLANK[0], PLANK)]
+    o += [box((0.15, -0.12, 0.03), (0.4, 0.26, 0.04), WOOD[1], WOOD)] + [bar((xx, yy, 0.07), (xx, yy, 0.13), 0.012, WOOD[2]) for (xx, yy) in ((-0.03, -0.24), (0.33, -0.24), (-0.03, 0.0), (0.33, 0.0))]
+    o += [bar((-0.03, -0.24, 0.13), (0.33, -0.24, 0.13), 0.008, WOOD[0])]
+    o += [bar((0.45, 0.25, 0), (0.45, 0.25, 0.3), 0.02, DKWOOD[1]), bar((0.36, 0.25, 0.3), (0.5, 0.25, 0.3), 0.016, DKWOOD[1]), cone((0.43, 0.25, 0.2), 0.03, 0.06, BRASS, segs=8, r_top=0.012)]
+    return o + crate(-0.42, -0.2) + barrel(-0.32, -0.25) + flag(-0.12, 0.3, 0.25, '#4a90d8', 0.25, 0.1)
+def b_castle(_):  # a stone keep inside a curtain wall with corner towers and a gate, banners flying
+    CS = ('#d8d0bc', '#b0a890', '#7a7460')
+    o = []
+    for (x0, y0, x1, y1) in ((-0.5, -0.38, 0.5, -0.38), (-0.5, 0.38, 0.5, 0.38), (-0.5, -0.38, -0.5, 0.38), (0.5, -0.38, 0.5, 0.38)):
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        w, d = max(abs(x1 - x0), 0.06), max(abs(y1 - y0), 0.06)
+        if y0 == y1 == -0.38:  # the front wall, with its gate
+            o += [box((-0.3, cy, 0), (0.4, d, 0.2), CS[1], CS), box((0.3, cy, 0), (0.4, d, 0.2), CS[1], CS), box((0, cy, 0.15), (0.2, d, 0.05), CS[1], CS), box((0, cy - 0.032, 0), (0.12, 0.006, 0.14), DOORC, (DOORC,) * 3)]
+        else: o.append(box((cx, cy, 0), (w, d, 0.2), CS[1], CS))
+    for (x, y) in ((-0.5, -0.38), (0.5, -0.38), (-0.5, 0.38), (0.5, 0.38)):
+        o.append(cone((x, y, 0), 0.08, 0.3, CS[1], segs=8, r_top=0.08, shade=(CS[0], CS[2])))
+        o.append(cone((x, y, 0.3), 0.09, 0.14, ROOFS['slate'][1], segs=8, shade=(ROOFS['slate'][0], ROOFS['slate'][2])))
+    o += [box((0.0, 0.08, 0), (0.34, 0.3, 0.5), CS[1], CS)]
+    for k in range(4): o.append(box((-0.13 + k * 0.087, -0.07, 0.5), (0.05, 0.02, 0.05), CS[0], CS))
+    for wz in (0.2, 0.36): o.append(box((0.0, -0.075, wz), (0.04, 0.01, 0.07), DARK, (DARK,) * 3))
+    return o + flag(0.1, 0.12, 0.55, '#c8302c', 0.3, 0.14) + flag(-0.5, 0.38, 0.44, '#3a6ec8', 0.16, 0.1) + flag(0.5, 0.38, 0.44, '#3a6ec8', 0.16, 0.1)
+def b_goal(_):  # the town at the journey's end: a low wall round red roofs and a spire, gates with banners, room to walk round it
+    CS = ('#e4dcc4', '#c0b698', '#867c62')
+    o = []
+    for k, (x, y) in enumerate(ring(0.5, 16, 0.8, 0.2)):
+        if -0.14 < x < 0.14 or -0.12 < y < 0.12: continue  # gates on every side
+        o.append(box((x, y, 0), (0.13, 0.13, 0.15), CS[1], CS))
+    for (x, y) in ((-0.13, -0.4), (0.13, -0.4)):
+        o.append(cone((x, y, 0), 0.055, 0.24, CS[1], segs=8, r_top=0.055, shade=(CS[0], CS[2])))
+        o.append(cone((x, y, 0.24), 0.065, 0.09, ROOFS['tile'][1], segs=8, shade=(ROOFS['tile'][0], ROOFS['tile'][2])))
+    # houses in three quarters and a church tower in the fourth, two streets crossing between them
+    for (x, y, roof, wall) in ((-0.26, 0.22, 'tile', PLASTER), (-0.27, -0.2, 'tile2', WHITE), (0.27, -0.2, 'slate', PLASTER2)):
+        o += hut(x, y, 0.09, 0.07, 0.18, 0.1, roof, wall)
+    o += [box((0.26, 0.22, 0), (0.1, 0.1, 0.46), CS[1], CS), pyramid((0.26, 0.22, 0), 0.07, 0.46, 0.72, ROOFS['slate'])]
+    return o + flag(-0.13, -0.4, 0.33, '#e8c050', 0.18, 0.09) + flag(0.13, -0.4, 0.33, '#e8c050', 0.18, 0.09)
+def b_mine_old(_):  # a mine left long ago: a fallen windlass, a boarded hole, grown-over spoil, a roofless hut
+    o = pit_poly(-0.05, 0.1, 0.2, 0.14, 0.18, 10, seed=11, **SHAFT)
+    o += [bar((-0.22, 0.04, 0.05), (0.14, 0.18, 0.05), 0.03, DKWOOD[1]), bar((-0.2, 0.12, 0.0), (-0.2, 0.12, 0.14), 0.025, DKWOOD[2]), bar((0.12, 0.06, 0.0), (0.05, 0.02, 0.1), 0.025, DKWOOD[2])]
+    o += [box((-0.05, 0.1, 0.006), (0.2, 0.03, 0.012), DKWOOD[0], DKWOOD), box((-0.05, 0.16, 0.006), (0.18, 0.03, 0.012), DKWOOD[0], DKWOOD)]
+    o += mound(0.42, 0.18, 0.15, 0.08, ('#7c8a60', '#5e6c48', '#424c32'), segs=6, top=0.25) + mound(-0.45, 0.2, 0.11, 0.06, ROCK, segs=6, top=0.2)
+    o += [box((0.48, -0.15, 0), (0.24, 0.18, 0.12), STONE[2], STONE), box((0.48, -0.15, 0.12), (0.18, 0.12, 0.004), DARK, (DARK,) * 3)]
+    return o + broadleaf(-0.45, -0.25, 0.7) + [bar((0.2, -0.3, 0.0), (0.32, -0.26, 0.02), 0.02, LOG[1])]
+
 # ------------------------------------------------------------------ monster camps
 def b_lair_orcs(_):  # a war stockade: crude leaning stakes, hide huts, a skull-topped gate, a bonfire
     o = patch(0, 0, 1.0, 0.7, MUD)
@@ -977,6 +1096,7 @@ def pack_grid(grid):
     return '%0*x' % (len(bits) // 4, int(bits, 2))
 
 CAT = {f'k_{k[2:]}': fn for k, fn in list(globals().items()) if k.startswith('b_') and callable(fn)}
+TINTED = {'k_hearth_wagon', 'k_living_wagon', 'k_store_wagon', 'k_forge_wagon'}
 DOORS = {'k_mill': (0.1, -0.3), 'k_palisade': (0.0, -0.3)}
 # docks and shipyards stand in the water with their pier running to the one shore hex that holds them up: a sprite
 # for each of the six edges it can be (edge k is at 30 + 60k degrees; the model has the land at +y, edge 1)
@@ -1032,6 +1152,18 @@ if True:
         door, cut = door_of(key, grid, DOORS.get(key, (0.0, -0.45)))
         if cut: print(f'WARNING {key}: {cut} edge(s) cut off from the door')
         meta['walk'][key] = pack_grid(grid); meta['doors'][key] = door
+        if key in TINTED:
+            # the colour layer: the tinted parts in greys, everything else magenta (cleared after: what stands in
+            # front of the canvas still hides it)
+            TINT = True
+            clear_objects(); tobjs = fn(None); bpy.context.view_layer.update()
+            TINT = False
+            mag = mat(CUT)
+            for ob in tobjs:
+                if not ob.get('tint'):
+                    for k2 in range(len(ob.material_slots)): ob.material_slots[k2].material = mag
+            shoot(key + '_t', tobjs, lambda ob: True)
+            clear_cut(os.path.join(OUT, key + '_t.png'))
     if not only or 'k_sawmill' in only:
         for f in range(SAWMILL_FRAMES):
             clear_objects(); objs = sawmill_wheel(f / SAWMILL_FRAMES)

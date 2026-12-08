@@ -90,4 +90,43 @@ export interface World {
   regions: Region[]
   startRegion: number
   lairs: Lair[]
+  /** a nomad world (see nomad.ts): the journey's start and goal, and the places along the way */
+  nomad?: NomadWorld
+}
+
+/** A place in a nomad world that no player owns: a trading post, a ferry landing, a castle or the goal town. */
+export interface Place {
+  /** hex index */
+  i: number
+  col: number
+  row: number
+  name: string
+  kind: 'post' | 'ferry' | 'castle' | 'goal'
+}
+
+/** A ferry across one of the seas: from landing `a` to landing `b` (indices into `places`), both ways. */
+export interface Ferry {
+  a: number
+  b: number
+  /** hexes of open water between the landings */
+  hexes: number
+  name: string
+}
+
+/** A mine worked out and left long ago: a player can open it again cheaply, at its old depth. */
+export interface OldMine {
+  /** where its head stands (open ground) and the deposit it digs (that hex, or the mountain next to it) */
+  i: number
+  dig: number
+  depth: number
+}
+
+export interface NomadWorld {
+  /** where the trains set out from (the far west), and how far around it a player may start */
+  start: { col: number; row: number; radius: number }
+  /** the town in the far east every train is making for */
+  goal: Place
+  places: Place[]
+  ferries: Ferry[]
+  mines: OldMine[]
 }

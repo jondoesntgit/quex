@@ -21,9 +21,9 @@ import { Herd } from './herd'
 import { mulberry32 } from '../world/rng'
 import { extend, riverLayout, roadLayout } from './waterways'
 import { drawBridge } from './bridge'
-import { hexToPixel, neighbours, pixelToHex } from '../world/hex'
+import { hexToPixel, neighbours, pixelToHex, spiral } from '../world/hex'
 import type { World } from '../world/types'
-import type { BuildingId } from '../game/data'
+import { BUILDINGS, type BuildingId } from '../game/data'
 import type { GameState } from '../game/types'
 import { clayAt, clayRenews, inTerritory, landAt, territoryCells } from '../game/reducer'
 import { weekSeason } from '../game/calendar'
@@ -39,6 +39,7 @@ import { houseSpots, villageSpots, type Spot } from './townlayout'
 import { dims as homeDims, hexAt } from '../game/city'
 import { People } from './people'
 import { Traders } from './traders'
+import { isMobile, trainAt } from '../game/nomad'
 import type { Atlas } from './atlas'
 
 export interface SceneInput {
@@ -313,6 +314,8 @@ export class MapView {
   }
 
   private lostTimer?: ReturnType<typeof setTimeout>
+  /** re-draws the map each minute while a wagon train is on the road */
+  private trainTimer?: ReturnType<typeof setInterval>
   private rebuilding = false
   /** shades over land too close to a neighbour, while choosing where to settle */
   private unsettlable: Graphics[] = []
@@ -346,6 +349,7 @@ export class MapView {
     this.ro?.disconnect()
     document.removeEventListener('visibilitychange', this.onVisible)
     clearTimeout(this.lostTimer)
+    clearInterval(this.trainTimer)
     this.app.destroy(true, { children: true })
   }
 
@@ -412,7 +416,11 @@ export class MapView {
 
   render(input: SceneInput) {
     // only the selection changed (a tap): move the outline, keep the scene as it is
-    const key = [input.world, input.state, input.state.version, input.viewer, input.focus, input.showAll, input.guest, input.prospect, input.today, input.highlight?.join(','), input.blocked]
+    // wagon trains on the road move on by the minute
+    const rolling = Object.values(input.state.villages).some((v) => v.trek)
+    if (rolling && !this.trainTimer) this.trainTimer = setInterval(() => { if (this.last) this.render(this.last) }, 60_000)
+    if (!rolling && this.trainTimer) { clearInterval(this.trainTimer); this.trainTimer = undefined }
+    const key = [input.world, input.state, input.state.version, input.viewer, input.focus, input.showAll, input.guest, input.prospect, input.today, input.highlight?.join(','), input.blocked, rolling ? Math.floor(Date.now() / 60_000) : 0]
     const same = this.sceneKey && key.every((k, n) => k === this.sceneKey![n])
     this.last = input
     if (same) { this.drawSelection(input); return }
@@ -446,7 +454,12 @@ export class MapView {
     c1 = Math.min(world.width - 1, c1 + M); r1 = Math.min(world.height - 1, r1 + M)
 
     // lookup tables for things standing on hexes
-    const things = new Map<number, { name: string; alpha?: number }>()
+    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number }>()
+    /** a camp's colour: the player's own border colour, else the borders' defaults */
+    const campColor = (v: { playerId: string }) => {
+      const own = state.players[v.playerId]?.colors?.border
+      return own ? parseInt(own.slice(1), 16) : v.playerId === viewer ? 0xfff070 : 0xff90c0
+    }
     /** building hexes' walking grids, by hex */
     const sites = new Map<number, Site>()
     this.spinners = []
@@ -457,8 +470,10 @@ export class MapView {
     const own = (key: string, fallback: string) => (this.houses?.tex(key) ? key : fallback)
     for (const l of state.lairs) if (!l.cleared) things.set(idx(l.col, l.row), { name: own(`k_lair_${l.kind}`, MONSTER_SPRITE[l.kind]) })
     for (const v of Object.values(state.villages)) {
+      // a wagon train on the road: the hearth wagon on the hex it has reached, the others queued behind it
+      const train = v.nomad && v.trek ? trainAt(v, Date.now()) : null
       for (const b of v.buildings) {
-        const i = idx(b.col, b.row)
+        const i = (train && isMobile(v, b) ? train.wagons.find((w) => w.id === b.id)?.i : undefined) ?? idx(b.col, b.row)
         // a pier runs to the shore hex that holds it up: the sprite for that edge
         const key = b.type === 'docks' || b.type === 'harbour'
           ? `k_${b.type}_r${shoreEdge(world, i, W, (j) => inTerritory(v, world.cells[j].col, world.cells[j].row))}`
@@ -466,7 +481,7 @@ export class MapView {
           // a timbered shaft at level 2, a headframe tower at 3; carts on rails once the village has mine carts
           : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(3, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`
           : this.houses?.tex(`k_${b.type}_${b.order}`) ? `k_${b.type}_${b.order}` : `k_${b.type}` // a workshop shows what it's making
-        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1 })
+        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}) })
         // a mine at the foot of a mountain digs into it: its way in shows on the slope next door
         if (b.dig !== undefined && b.dig !== i && !things.has(b.dig)) things.set(b.dig, { name: own(key.replace(/_c$/, ''), 'f_mine'), alpha: b.progress < 1 ? 0.55 : 1 })
         // where people and roads can go on the hex, from the building's model (not on a mountainside)
@@ -474,7 +489,13 @@ export class MapView {
         if (site && !MOUNTAIN_FEATURE.has(world.cells[i].feature ?? '')) sites.set(i, site)
       }
       for (const o of v.outposts) things.set(idx(o.col, o.row), { name: 'f_hut' })
-      things.set(idx(v.col, v.row), { name: this.houses ? 'f_townhouses' : 'f_village' })
+      if (v.nomad) things.set(train ? train.hearth : idx(v.col, v.row), { name: own('k_hearth_wagon', 'f_village'), tint: campColor(v) })
+      else things.set(idx(v.col, v.row), { name: this.houses ? 'f_townhouses' : 'f_village' })
+    }
+    // a nomad world's trading posts, ferry landings, castles and the goal town, and its old mines
+    if (world.nomad) {
+      for (const pl of world.nomad.places) if (revealed.has(pl.i) && !things.has(pl.i)) things.set(pl.i, { name: own(`k_${pl.kind}`, 'f_village') })
+      for (const m of world.nomad.mines) if (revealed.has(m.i) && !things.has(m.i)) things.set(m.i, { name: own('k_mine_old', 'f_mine') })
     }
 
     // cobbled hexes: every village's city (its square, and every hex laid with cobblestone since), and
@@ -486,7 +507,7 @@ export class MapView {
     /** villages whose square is laid out across the city: no fixed picture on the village hex */
     const squareLaidOut = new Set<number>()
     for (const v of Object.values(state.villages)) {
-      cobbled.add(idx(v.col, v.row))
+      if (!v.nomad) cobbled.add(idx(v.col, v.row)) // a wagon camp stands on the grass
       if (v.starter) squareLaidOut.add(idx(v.col, v.row))
       for (const c of v.city ?? []) cobbled.add(c)
       const vp = hexToPixel(v.col, v.row, W)
@@ -651,19 +672,19 @@ export class MapView {
         : null
       // mines and quarries are dug into the mountain: keep the peak, put the shaft in front
       const dug = !!thing && DUG.has(thing.name) && (land!.feature === 'mountain' || land!.feature === 'mountain_snow' || land!.feature === 'hills')
-      const layers: { name: string; alpha: number; dx?: number; dy: number }[] = []
+      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number }[] = []
       // an outcrop on open ground says what's in it (on mountains, the ore stains the rock instead)
       const outcrop = deposit && !MOUNTAIN_FEATURE.has(land!.feature ?? '')
       if (outcrop) {
         // the deposit itself is drawn as rocks scattered on the ground (below)
-        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0 })
+        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint })
         else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       }
       // on a mountainside, its way in on the slope as it is (k_…_slope, placed by the height map)
       else if (dug && natural && this.houses?.tex(slopeOf(thing!.name))) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: slopeOf(thing!.name), alpha: thing!.alpha ?? 1, dy: 0 })
       else if (dug && natural) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: thing!.name, alpha: thing!.alpha ?? 1, dy: Math.round(W / 10) })
       else if (dug) layers.push({ name: thing!.name, alpha: thing!.alpha ?? 1, dy: 0 })
-      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0 })
+      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint })
       else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       // a warlord's stronghold out in the wastes (a ruin once it has fallen)
       const fort = forts.get(i)
@@ -788,6 +809,9 @@ export class MapView {
           const ground = art.ground(l.name)
           if (ground) put(ground, z(i, 0.9), x, y)
           put(ht, z(i, ledge ? 3.05 : 3), x, y)
+          // a wagon's canvas in its camp's colour, over it
+          const colour = l.tint !== undefined ? art.tex(`${l.name}_t`) : null
+          if (colour && !dim) put(colour, z(i, ledge ? 3.051 : 3.001), x, y).tint = l.tint!
           // the windmill's sails turn (in front of the tower)
           // (a sawmill's water wheel turns only where there is running water)
           const onRiver = l.name === 'k_sawmill' && world.cells[i].riverTo !== -1 && !ledge
@@ -1317,6 +1341,13 @@ export class MapView {
  *  player yet, or a visitor to an empty world), otherwise what any player in the world has seen. */
 function visibleSet(s: SceneInput): Set<number> {
   // a visitor to a world nobody has explored yet sees the land waiting to be settled
+  // a nomad world is too big to show whole: what's been seen, and the land round the start
+  const nw = s.world.nomad
+  if (nw && (s.showAll || !s.viewer)) {
+    const out = new Set(s.state.revealed)
+    for (const o of spiral(nw.start, nw.start.radius + 8)) if (o.col >= 0 && o.row >= 0 && o.col < s.world.width && o.row < s.world.height) out.add(o.row * s.world.width + o.col)
+    return out
+  }
   if (s.showAll || (!s.viewer && (!s.guest || !s.state.revealed.length))) return new Set(s.world.cells.map((_, i) => i))
   return new Set(s.state.revealed)
 }

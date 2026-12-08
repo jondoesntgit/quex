@@ -19,12 +19,13 @@ import type { World } from '../world/types'
 import { addDays, isSabbath } from './calendar'
 import { GOODS, type Good, type Goods } from './data'
 import type { GameState, ISODate, Village } from './types'
+import { onShore, postNear } from './nomad'
 
 /** What a good is worth to a merchant, in grain. Copper and silver are the
  *  currency (no gold in Quex): every merchant takes them at face value and none
  *  sells them; prices are shown in copper, or silver at 10 copper. */
 export const VALUE: Record<Good, number> = {
-  grain: 1, fish: 1, timber: 1, peat: 1, rice: 1, stone: 1, clay: 1, berries: 1.5, game: 1.5, wool: 1.5, herbs: 2, worts: 1, turnips: 1.3, salt: 0.0267,
+  grain: 1, hay: 0.6, fish: 1, timber: 1, peat: 1, rice: 1, stone: 1, clay: 1, berries: 1.5, game: 1.5, wool: 1.5, herbs: 2, worts: 1, turnips: 1.3, salt: 0.0267,
   copper_ore: 2, chalcopyrite: 1.5, limonite: 2, iron_ore: 2.5, magnetite: 3, silver_ore: 4, tin: 6,
   bread: 2, smoked_fish: 2.5, cheese: 0.2, milk: 0.1, cured_meat: 0.22, biscuit: 2, dried_peas: 1.5, honey: 4, bricks: 2, charcoal: 1.5, coal: 1.2, coke: 2.2, planks: 2, leather: 3, cloth: 4,
   copper: 5, iron: 7, pig_iron: 5, bronze: 10, steel: 15, silver: 50,
@@ -45,7 +46,7 @@ export const COPPER_PER_SILVER = 10
  *  offcuts or sap: half the weight of the green logs they were sawn from, so they travel twice as far a wagon. Cheese and cured meat are counted in rations, and salt in pinches (one a ration). */
 export const WAGON_LB = 1000
 export const WEIGHT: Record<Good, number> = {
-  grain: 20, fish: 40, timber: 1000, peat: 800, rice: 20, stone: 1000, clay: 1000, berries: 40, game: 30, wool: 400, herbs: 100, worts: 30, turnips: 50, salt: 0.05,
+  grain: 20, hay: 1000, fish: 40, timber: 1000, peat: 800, rice: 20, stone: 1000, clay: 1000, berries: 40, game: 30, wool: 400, herbs: 100, worts: 30, turnips: 50, salt: 0.05,
   copper_ore: 1000, chalcopyrite: 1000, limonite: 1000, iron_ore: 1000, magnetite: 1000, silver_ore: 1000, tin: 25,
   bread: 22, smoked_fish: 18, cheese: 1.6, milk: 3, cured_meat: 1.2, biscuit: 12, dried_peas: 15, honey: 14, bricks: 1000, charcoal: 500, coal: 600, coke: 300, planks: 500, leather: 200, cloth: 200,
   copper: 50, iron: 50, pig_iron: 50, bronze: 50, steel: 50, silver: 12,
@@ -195,11 +196,24 @@ export function lacks(world: World, s: GameState, v: Village): Good[] {
   return out
 }
 
+/** What merchants carry for nomad camps, besides their usual wares. */
+const CAMP_WARES: Partial<Record<MerchantKind, Good[]>> = { caravan: ['iron', 'planks', 'charcoal', 'grain'], pedlar: ['hay'], ship: ['grain', 'iron'] }
+
+/** A nomad camp's reach: what calls at the trading post it is camped by (the goal town best), or nothing but a pedlar. */
+export function campReach(world: World, post: import('../world/types').Place | null): Reach {
+  const none: Reach = { score: 0, coast: false, river: false, roads: 0, market: false, docks: false, harbour: false, shipyard: false }
+  if (!post) return none
+  const coast = onShore(world, post)
+  return { ...none, score: post.kind === 'goal' ? 0.8 : 0.55, coast, roads: WAGON_ROADS, market: true, docks: coast, harbour: post.kind === 'goal' && coast }
+}
+
 /** The merchants calling at a village on a day (the player's own day), with
  *  what they've still got after today's trades. None on the Sabbath. */
 export function merchants(world: World, s: GameState, v: Village, date: ISODate): Merchant[] {
   if (isSabbath(date)) return []
-  const r = reach(world, v)
+  // a nomad camp trades at the trading posts (see campReach); out in the wilds only a pedlar finds it
+  const post = v.nomad ? postNear(world, v) : null
+  const r = v.nomad ? campReach(world, post) : reach(world, v)
   const { sell, buy } = rates(r.score)
   const kinds: MerchantKind[] = []
   if (r.coast) kinds.push('ship')
@@ -212,11 +226,13 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
     const k = KINDS[kind]
     const o = outfit(kind, r)
     const rng = rngFor(s.worldSeed, `merchant:${v.id}:${kind}:${date}`)
-    const pool = [...k.pool]
+    const pool = [...k.pool, ...(v.nomad ? CAMP_WARES[kind] ?? [] : [])]
     const n = Math.min(pool.length, Math.max(2, Math.round((2 + r.score * 4) * o.size)))
     const full: Goods = {}
     // the pedlar always brings what the village is short of (timber, clay), the rest of the pack around it
-    const staples: Goods = kind === 'pedlar' ? Object.fromEntries(lacks(world, s, v).map((g) => [g, STAPLES[g]])) : {}
+    const staples: Goods = kind === 'pedlar' ? Object.fromEntries(lacks(world, s, v).map((g) => [g, STAPLES[g]]))
+      // the caravans at a trading post always have an anvil or two, and hay
+      : kind === 'caravan' && v.nomad ? { anvil: 1 + Math.floor(rng() * 2), hay: 4 } : {}
     for (let j = 0; j < n; j++) {
       const g = pool.splice(Math.floor(rng() * pool.length), 1)[0]
       if (staples[g]) continue

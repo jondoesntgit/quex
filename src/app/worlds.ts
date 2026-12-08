@@ -5,9 +5,11 @@
 import { shareBase } from './site'
 export const FAMILY_WORLD = 'quex-season-1'
 export const SANDBOX_WORLD = 'quex-sandbox'
+/** the nomad world (see src/world/modes.ts): a small party's wagon trains crossing from west to east */
+export const NOMAD_WORLD = 'quex-nomad-1'
 
 export const worldName = (seed: string) =>
-  seed === FAMILY_WORLD ? 'the family playtest world' : seed === SANDBOX_WORLD ? 'the sandbox' : `world "${seed}"`
+  seed === FAMILY_WORLD ? 'the family playtest world' : seed === SANDBOX_WORLD ? 'the sandbox' : seed === NOMAD_WORLD ? 'the nomad world' : `world "${seed}"`
 
 /** A link to the game in this world (always names the world, so it works whatever the visitor's default is).
  *  `share`: for someone else to open (in the app, the live site's address). */

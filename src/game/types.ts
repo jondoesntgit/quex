@@ -81,6 +81,8 @@ export interface Building {
   sownWet?: number
   /** pens: the flock, head by age (index 0 = this year's lambs); unset is the starting flock (see herds.ts) */
   herd?: number[]
+  /** a nomad world's old mine, opened again (it cost REOPEN_COST, so pulling it down gives back half of that) */
+  reopened?: true
 }
 
 export interface Village {
@@ -141,6 +143,15 @@ export interface Village {
   lastNight?: NightReport
   /** old save: tools the village had made (now goods in the stores: see stockTools) */
   tools?: string[]
+
+  /** a wagon train in a nomad world (see nomad.ts): its centre (col, row) is the hearth wagon */
+  nomad?: true
+  /** the train on the road to a new camp */
+  trek?: import('./nomad').Trek
+  /** when it got into the camp it's in */
+  campedAt?: string
+  /** the last night its oxen went hungry (they pull slower the next day: see graze.ts) */
+  weakOxen?: ISODate
 
   planted: { cell: number; date: ISODate }[]
   /** hexes whose trees were felled */
@@ -293,6 +304,11 @@ export interface GameState {
   dungeons?: Record<number, { kind: DungeonKind; villageId: string; raids: number; strength: number; found: string }>
   /** hexes whose trees have been felled or planted, tree by tree (see TREES_FROM) */
   woods?: Record<number, Stand>
+  /** a nomad world: when each player's train reached the goal town, and when the last of them did */
+  reached?: Record<string, string>
+  won?: string
+  /** a nomad world: how much grass each grazed or mown hex had left, as of a day (see graze.ts) */
+  grazed?: Record<number, { left: number; date: ISODate }>
 }
 
 /** The trees on one hex. Felling turns one tree into a stump; each winter the
@@ -359,3 +375,7 @@ export type GameEvent =
   | (Base & { t: 'garrison'; detachment: string; accept: boolean })
   /** load goods onto a neighbour's caravan on its way to you, for its crew to carry home to them (free: no action) */
   | (Base & { t: 'sendBack'; caravan: string; goods: Goods })
+  /** a nomad camp: stop the train where it is and make camp there (free) */
+  | (Base & { t: 'halt' })
+  /** a nomad camp: move one of its wagons (or flocks) to another hex of the camp (free) */
+  | (Base & { t: 'wagon'; building: string; col: number; row: number })

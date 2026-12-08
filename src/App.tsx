@@ -243,8 +243,9 @@ function Main({ game }: { game: Game }) {
       // visitors and newcomers: where the villages are, or the starter region in an empty world
       const vs = Object.values(game.state.villages)
       const rg = game.world.regions[game.world.startRegion]
-      const col = vs.length ? Math.round(vs.reduce((t, x) => t + x.col, 0) / vs.length) : (rg.col0 + rg.col1) >> 1
-      const row = vs.length ? Math.round(vs.reduce((t, x) => t + x.row, 0) / vs.length) : (rg.row0 + rg.row1) >> 1
+      const st = game.world.nomad?.start
+      const col = vs.length ? Math.round(vs.reduce((t, x) => t + x.col, 0) / vs.length) : st ? st.col : (rg.col0 + rg.col1) >> 1
+      const row = vs.length ? Math.round(vs.reduce((t, x) => t + x.row, 0) / vs.length) : st ? st.row : (rg.row0 + rg.row1) >> 1
       view.centreOn(col, row, 2)
     }
   }, [ready, p, game, linked])

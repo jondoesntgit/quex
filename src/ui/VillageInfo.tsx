@@ -6,12 +6,34 @@ import { weekSeason } from '../game/calendar'
 import type { Game } from '../app/store'
 import type { Player } from '../game/types'
 import { useGame } from './helpers'
+import { Journey } from './Camp'
+import { appetite, campPasture, HAY_SHEEP_DAYS } from '../game/graze'
+import { landFn } from '../game/reducer'
 
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`
 const signed = (x: number) => `${x >= 0 ? '+' : ''}${Math.round(x * 10) / 10}`
 
 /** Tap the people and morale chip: what lifts the village's work, its morale and its numbers, where each stands
  *  today, and how to raise it. */
+
+/** A camp's animals: what they eat, what the pasture round camp gives, and the hay to see them through winter. */
+function CampFeed({ game, p }: { game: Game; p: Player }) {
+  const v = game.state.villages[p.villageId]
+  const a = appetite(v)
+  const grass = campPasture(game.world, game.state, landFn(game.world, game.state), v, game.today(p.id))
+  const hay = v.goods.hay ?? 0
+  const winterLoads = (a.oxen + a.sheep) / HAY_SHEEP_DAYS
+  return (
+    <>
+      <h3 className="sub">Oxen and flocks</h3>
+      <p className="muted" style={{ margin: '4px 0' }}>
+        Your oxen and sheep eat {Math.round(a.oxen + a.sheep)} sheep's worth a day; the grass round camp feeds about {Math.round(grass)} sheep at the moment, and is eaten down as they graze.
+        {' '}In winter there's no grazing: they need {Math.round(winterLoads * 10) / 10} loads of hay (you have {Math.round(hay * 10) / 10}), or grain at a worse rate. Hungry oxen pull slowly.
+      </p>
+    </>
+  )
+}
+
 export function VillageInfo({ game, p, onClose }: { game: Game; p: Player; onClose: () => void }) {
   useGame(game)
   const v = game.state.villages[p.villageId]
@@ -46,6 +68,8 @@ export function VillageInfo({ game, p, onClose }: { game: Game; p: Player; onClo
           <h2 style={{ margin: 0 }}>{v.name}</h2>
           <button className="btn ghost" onClick={onClose} aria-label="close">✕</button>
         </div>
+        <Journey game={game} p={p} />
+        {v.nomad && <CampFeed game={game} p={p} />}
 
         <h3>Work: what tonight's shifts are multiplied by</h3>
         <ul className="info-list">

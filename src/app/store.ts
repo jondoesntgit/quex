@@ -13,6 +13,7 @@
  *  `labels`, not in events.
  */
 import { generateWorld } from '../world/generate'
+import { linkCamps } from '../game/nomad'
 import type { World } from '../world/types'
 import { addDays, playerDate } from '../game/calendar'
 import { apply, newGame, pendingTicks, upgradeState } from '../game/reducer'
@@ -151,6 +152,7 @@ export class Game {
   private show() {
     if (!this.base) return
     this.state = structuredClone(this.base)
+    linkCamps(this.state)
     // a state saved before a rename (until the server's next action brings it up to date)
     upgradeState(this.state, this.world, new Date().toISOString())
     levelWorld(this.world, this.state.levelled, this.state.coal)
