@@ -647,8 +647,9 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       return null
     }
     case 'split': {
-      const t = p.tokens.find((x) => x.id === ev.tokenId)
-      if (!t) return 'That action has been used'
+      const t = spentToken(p, ev)
+      if (typeof t === 'string') return t
+      if (t.id === FREE) return 'That action has been used'
       if (t.strength < 1) return "A half-done action can't be split"
       if (t.size === 'small') return 'A small action is as small as they come'
       return null
@@ -1415,7 +1416,10 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
       const k = p.tokens.findIndex((x) => x.id === ev.tokenId)
       const t = p.tokens[k]
       const into: TaskSize[] = t.size === 'big' ? ['medium', 'small'] : ['small', 'small']
-      p.tokens.splice(k, 1, ...into.map((size, j) => ({ ...t, id: `${t.id}.${j}`, size })))
+      // two half-done tasks merged into a whole action split like one: both go, whole pieces come
+      const id = ev.tokenId2 ? `${t.id}+${ev.tokenId2}` : t.id
+      p.tokens.splice(k, 1, ...into.map((size, j) => ({ ...t, id: `${id}.${j}`, size, strength: 1 })))
+      if (ev.tokenId2) p.tokens.splice(p.tokens.findIndex((x) => x.id === ev.tokenId2), 1)
       return s
     }
     case 'sendBack': {

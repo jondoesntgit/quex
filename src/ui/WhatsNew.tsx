@@ -53,6 +53,7 @@ function Entry({ e, isNew }: { e: NewsEntry; isNew: boolean }) {
         {isNew && <span className="news-badge">New</span>} {e.title} <span className="muted news-date">{dateLabel(e.date)}</span>
       </h3>
       <ul>{e.items.map((x, k) => <li key={k}>{x}</li>)}</ul>
+      {!!e.fixes?.length && <><h4>Bug fixes</h4><ul>{e.fixes.map((x, k) => <li key={k}>{x}</li>)}</ul></>}
       {e.post && <p><a href={siteLink(`/news/${e.post}/`)} target="_blank" rel="noopener">Read the developer note →</a></p>}
     </section>
   )

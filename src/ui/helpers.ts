@@ -31,7 +31,7 @@ export function canPay(p: Player, size: 'big' | 'medium' | 'small'): boolean {
 
 /** When only a bigger action could pay for a task of this size: "(or split your big action: tap it in the tray)". */
 export function splitHint(p: Player, size: 'big' | 'medium' | 'small'): string {
-  const bigger = spendables(p).filter((t) => t.strength >= 1 && SIZE_RANK[t.size] > SIZE_RANK[size] && !t.tok2)
+  const bigger = spendables(p).filter((t) => t.strength >= 1 && SIZE_RANK[t.size] > SIZE_RANK[size])
   if (!bigger.length) return ''
   bigger.sort((a, b) => SIZE_RANK[a.size] - SIZE_RANK[b.size])
   return ` (or split your ${bigger[0].size} action into smaller ones: tap it under Your actions)`

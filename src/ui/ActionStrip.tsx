@@ -9,12 +9,12 @@ import { SIZE_LABEL, spendables } from './helpers'
 export function ActionStrip({ game, p, readOnly }: { game: Game; p: Player; readOnly?: boolean }) {
   const [splitting, setSplitting] = useState<string | null>(null)
   const list = spendables(p)
-  const t = splitting ? p.tokens.find((x) => x.id === splitting) : null
+  const t = splitting ? list.find((x) => x.id === splitting) : null
   return (
     <div className="action-strip">
       <span className="muted">Your actions:</span>
       {list.length ? list.map((s) => {
-        const splittable = !readOnly && s.strength >= 1 && !s.tok2 && s.size !== 'small' && !game.guest
+        const splittable = !readOnly && s.strength >= 1 && s.size !== 'small' && !game.guest
         return (
           <span key={s.id} className={`token mini ${s.size} ${s.strength < 1 ? 'half' : ''}`}
             role={splittable ? 'button' : undefined} tabIndex={splittable ? 0 : undefined}
@@ -33,7 +33,7 @@ export function ActionStrip({ game, p, readOnly }: { game: Game; p: Player; read
           yes="Yes, split it" no="No, keep it whole"
           onNo={() => setSplitting(null)}
           onYes={() => {
-            void game.dispatch({ t: 'split', id: eventId(), at: game.now().toISOString(), playerId: p.id, tokenId: t.id })
+            void game.dispatch({ t: 'split', id: eventId(), at: game.now().toISOString(), playerId: p.id, tokenId: t.tok.id, ...(t.tok2 ? { tokenId2: t.tok2.id } : {}) })
             setSplitting(null)
           }}
         />

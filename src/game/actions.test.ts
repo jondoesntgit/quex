@@ -39,6 +39,14 @@ describe('splitting actions', () => {
     const half = tok(s, 'big', 0.5)
     expect(run(s, { t: 'split', id: 's4', at: AT, playerId: 'ann', tokenId: half })).toMatch(/half-done/)
   })
+  it('two half-done tasks merged into a whole action split like one', () => {
+    const s = setup()
+    const a = tok(s, 'big', 0.5), b = tok(s, 'big', 0.5)
+    expect(run(s, { t: 'split', id: 's5', at: AT, playerId: 'ann', tokenId: a, tokenId2: b })).toBeNull()
+    expect(s.players.ann.tokens.map((t) => [t.size, t.strength]).sort()).toEqual([['medium', 1], ['small', 1]])
+    const c = tok(s, 'medium', 0.5), d = tok(s, 'small', 0.5)
+    expect(run(s, { t: 'split', id: 's6', at: AT, playerId: 'ann', tokenId: c, tokenId2: d })).toMatch(/same size/)
+  })
 })
 
 describe('roads and caravans', () => {

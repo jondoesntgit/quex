@@ -26,7 +26,7 @@ export class News {
     return `<section class="update" id="${e.date}">
 <${heading}>${esc(e.title)} <span class="muted date">${longDate(e.date)}</span></${heading}>
 <ul>${e.items.map((x) => `<li>${inline(esc(x))}</li>`).join('')}</ul>
-${e.post ? `<p><a href="/news/${e.post}/">Read the developer note →</a></p>` : ''}
+${e.fixes?.length ? `<h4>Bug fixes</h4>\n<ul>${e.fixes.map((x) => `<li>${inline(esc(x))}</li>`).join('')}</ul>\n` : ''}${e.post ? `<p><a href="/news/${e.post}/">Read the developer note →</a></p>` : ''}
 </section>`
   }
 
@@ -70,7 +70,7 @@ ${updates.length ? `<h2>The changes</h2>${updates.map((e) => this.entry(e)).join
     const base = site || ''
     const items = [
       ...this.posts.map((p) => ({ date: p.meta.date, title: p.meta.title, link: `${base}/news/${p.slug}/`, text: p.meta.summary ?? '' })),
-      ...NEWS.map((e) => ({ date: e.date, title: `Update: ${e.title}`, link: `${base}/news/changelog/#${e.date}`, text: e.items.join(' ') })),
+      ...NEWS.map((e) => ({ date: e.date, title: `Update: ${e.title}`, link: `${base}/news/changelog/#${e.date}`, text: [...e.items, ...(e.fixes ?? []).map((x) => `Fixed: ${x}`)].join(' ') })),
     ].sort((a, b) => b.date.localeCompare(a.date))
     const rfc = (d: string) => new Date(`${d}T12:00:00Z`).toUTCString()
     return `<?xml version="1.0" encoding="utf-8"?>

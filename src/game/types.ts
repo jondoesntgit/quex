@@ -402,8 +402,9 @@ export type GameEvent =
   | (Base & { t: 'order'; building: string; recipe: string })
   /** (old logs only: tools were made once with an action; they are goods in the stores now, see TOOLS) */
   | (Base & { t: 'equip'; tool: string })
-  /** split a whole action into smaller ones: big → medium + small, medium → two small (never the other way) */
-  | (Base & { t: 'split'; tokenId: string })
+  /** split a whole action into smaller ones: big → medium + small, medium → two small (never the other way).
+   *  With `tokenId2`, the whole action is two half-done tasks of the same size, merged as when spending them. */
+  | (Base & { t: 'split'; tokenId: string; tokenId2?: string })
   /** a palisade's host takes in troops waiting at the gate, or sends them home */
   | (Base & { t: 'garrison'; detachment: string; accept: boolean })
   /** load goods onto a neighbour's caravan on its way to you, for its crew to carry home to them (free: no action) */

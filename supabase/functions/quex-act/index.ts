@@ -92,7 +92,7 @@ async function commit(world: string, user: string | null, proposed: Any, cross =
     const cur = await load(world)
     if (!cur) return { status: 404, body: { error: 'No such world' } }
     // an action already spent in another world (its task gone from the person's list) can't be spent here
-    if (crossing?.ledger && proposed.t === 'act' && (!onLedger(crossing.ledger, cur.state, proposed.playerId, proposed.tokenId) || (proposed.tokenId2 && !onLedger(crossing.ledger, cur.state, proposed.playerId, proposed.tokenId2))))
+    if (crossing?.ledger && (proposed.t === 'act' || proposed.t === 'split') && (!onLedger(crossing.ledger, cur.state, proposed.playerId, proposed.tokenId) || (proposed.tokenId2 && !onLedger(crossing.ledger, cur.state, proposed.playerId, proposed.tokenId2))))
       return { status: 422, body: { error: 'That action was spent in another of your worlds' } }
     const out = act(cur.state, worldFor(world), proposed, new Date())
     if (!out.ok) return { status: 422, body: { error: out.error } }

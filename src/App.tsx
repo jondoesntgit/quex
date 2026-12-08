@@ -323,13 +323,13 @@ function Main({ game }: { game: Game }) {
         <div className="tray" style={{ bottom: collapsed ? 54 : 'calc(52% + 8px)' }}>
           {spendables(p).map((t) => {
             // a whole big or medium action can be split into smaller ones (never put back together)
-            const splittable = t.strength >= 1 && !t.tok2 && t.size !== 'small' && !game.guest
+            const splittable = t.strength >= 1 && t.size !== 'small' && !game.guest
             return (
               <span key={t.id} className={`token ${t.size} ${t.strength < 1 ? 'half' : ''} ${splitting === t.id ? 'armed' : ''}`}
                 role={splittable ? 'button' : undefined} tabIndex={splittable ? 0 : undefined}
                 onClick={() => splittable && setSplitting(splitting === t.id ? null : t.id)}
                 title={t.strength < 1 ? `Half-done ${t.size} task: finish it, or half-do another task, to use this action`
-                  : t.tok2 ? `${SIZE_LABEL[t.size]} action (two half-done tasks)` : `${SIZE_LABEL[t.size]} action${splittable ? ' (tap to split)' : ''}`}>
+                  : t.tok2 ? `${SIZE_LABEL[t.size]} action (two half-done tasks)${splittable ? ', tap to split' : ''}` : `${SIZE_LABEL[t.size]} action${splittable ? ' (tap to split)' : ''}`}>
                 {t.size === 'big' ? 'B' : t.size === 'medium' ? 'M' : 'S'}
               </span>
             )
@@ -344,7 +344,7 @@ function Main({ game }: { game: Game }) {
       {p && !placing && <WhatsNewNotice game={game} p={p} />}
 
       {p && splitting && (() => {
-        const t = p.tokens.find((x) => x.id === splitting)
+        const t = spendables(p).find((x) => x.id === splitting)
         if (!t) return null
         return (
           <Confirm
@@ -355,7 +355,7 @@ function Main({ game }: { game: Game }) {
             yes="Yes, split it" no="No, keep it whole"
             onNo={() => setSplitting(null)}
             onYes={() => {
-              void game.dispatch({ t: 'split', id: eventId(), at: game.now().toISOString(), playerId: p.id, tokenId: t.id })
+              void game.dispatch({ t: 'split', id: eventId(), at: game.now().toISOString(), playerId: p.id, tokenId: t.tok.id, ...(t.tok2 ? { tokenId2: t.tok2.id } : {}) })
               setSplitting(null)
             }}
           />

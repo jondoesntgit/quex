@@ -3,12 +3,14 @@
  *
  *  Add an entry in the same commit as a change players will notice: one line per change, saying what it means for
  *  them, not how it was done. `post` names a developer note in news/posts/ (its file name without .md) that tells
- *  the story behind it. */
+ *  the story behind it. A bug players could have run into goes in `fixes`, also one line each. */
 export interface NewsEntry {
   /** the day it went live, YYYY-MM-DD; also its id */
   date: string
   title: string
   items: string[]
+  /** bugs fixed, one line each, shown under "Bug fixes" after the items */
+  fixes?: string[]
   post?: string
 }
 
@@ -35,6 +37,9 @@ export const NEWS: NewsEntry[] = [
       'Report a player: tap their village, then ⚑ Report. The world\'s admins are told, and can rename them.',
       'Delete your account any time from Account → Delete my account. Your villages leave every world and your name is wiped from it.',
       'New Privacy and Support pages, linked from the bottom of the ? guide.',
+    ],
+    fixes: [
+      'An action made of two half-done tasks can now be split into smaller ones, like any other whole action.',
     ],
   },
   {
