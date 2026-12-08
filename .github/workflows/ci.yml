@@ -35,3 +35,22 @@ jobs:
       - run: supabase functions deploy quex-mcp --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api --yes
       # the game server: holds each world's state and checks every action
       - run: supabase functions deploy quex-act --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api --yes
+
+  deploy:
+    # Publish the site to Cloudflare Pages (project "quex" -> playquex.com) once tests pass and the
+    # database and game server are updated, so the new client never runs against an old server.
+    needs: [test, migrate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy-pages, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name quex --branch main --commit-hash ${{ github.sha }}

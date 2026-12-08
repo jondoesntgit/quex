@@ -1,20 +1,21 @@
 # Quex — notes for Claude
 
 ## Getting changes live (important)
-The live site is **quex.jamwheeler.com**, a **Cloudflare Pages** project named `quex`
-(direct upload, *not* Git-connected). DNS is on AWS Route 53, so a Workers custom
-domain isn't an option. Pushing to GitHub does **not** update the site.
+The live site is **playquex.com** (domain and DNS on Cloudflare; `www.playquex.com` too), a **Cloudflare
+Pages** project named `quex`. The old address **quex.jamwheeler.com** (DNS on AWS Route 53) still serves the same
+project: sign-ins and offline villages are stored per address, so don't force-redirect it without a plan for them.
 
-To ship:
+**Pushing to `main` deploys.** GitHub Actions CI (`.github/workflows/ci.yml`) runs `test`, then `migrate` (applies
+new `supabase/migrations/*.sql` and deploys the Edge Functions), then `deploy` (`npm run build` and
+`wrangler pages deploy dist --project-name quex --branch main`, using the `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` repo secrets). The order means the new client never goes live before its server.
 1. Commit and `git push origin main`.
-2. Wait for GitHub Actions CI to pass: `gh run watch`. Its `migrate` job applies any new
-   `supabase/migrations/*.sql` to the live database, so this must finish before deploying
-   code that depends on a migration.
-3. `npm run deploy`, which runs `scripts/deploy.sh` and then
-   `wrangler pages deploy dist --project-name quex --branch main`. The script refuses to
-   run with uncommitted changes or if HEAD isn't `origin/main`.
-4. Check: `curl -s https://quex.jamwheeler.com/ | grep -o '<title>[^<]*'`, or
+2. `gh run watch` until all three jobs pass.
+3. Check: `curl -s https://playquex.com/ | grep -o '<title>[^<]*'`, or
    `npx wrangler pages deployment list --project-name quex`.
+
+`npm run deploy` (`scripts/deploy.sh`) is the manual fallback: it builds and deploys from your machine, and refuses
+to run with uncommitted changes or if HEAD isn't `origin/main`.
 
 Build settings for production are in `.env.production`: the site URL, the Supabase URL and
 the publishable key. They're public by design. `.env.local` (gitignored) holds the same

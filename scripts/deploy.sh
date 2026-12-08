@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build and publish the live site (Cloudflare Pages project "quex" -> quex.jamwheeler.com).
+# Build and publish the live site (Cloudflare Pages project "quex" -> playquex.com).
+# CI does this on every push to main (.github/workflows/ci.yml, job "deploy"); this is the manual fallback.
 # Deploys only committed, pushed code so the site always matches a commit on main.
 set -euo pipefail
 cd "$(dirname "$0")/.."
