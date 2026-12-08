@@ -17,6 +17,11 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-08',
+    title: 'Cleaner map in the nomad world',
+    items: ['In the nomad world the dashed border now fences only your own land, and empty ground no longer says "Unclaimed land".'],
+  },
+  {
+    date: '2026-12-08',
     title: 'Room to start in the nomad world',
     items: ['The nomad world\'s start area is mostly open meadow now, with a little woodland left for timber, instead of forest and bog: far more places to set up your camp.'],
   },

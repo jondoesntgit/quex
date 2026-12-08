@@ -1037,7 +1037,9 @@ export class MapView {
     /** an edge at this height, sorted at draw rank `behind`: does anything taller in front cover it? */
     const ghostly = (x0: number, y0: number, x1: number, y1: number, behind: number, tier: number) =>
       hidden(x0, y0, behind, tier) || hidden(x1, y1, behind, tier) || hidden((x0 + x1) / 2, (y0 + y1) / 2, behind, tier)
+    // (a nomad world shows only the viewer's own land: other camps' ground isn't theirs to fence)
     for (const v of blocked.size ? [] : Object.values(state.villages)) {
+      if (world.nomad && v.playerId !== viewer) continue
       const own = state.players[v.playerId]?.colors?.border
       const color = own ? parseInt(own.slice(1), 16) : v.playerId === viewer ? 0xfff070 : 0xff90c0
       const terr = new Set(territoryCells(world, v))

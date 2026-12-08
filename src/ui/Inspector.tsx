@@ -162,7 +162,8 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     : here ? `🏗 ${here.village.id === v.id ? 'Yours' : `${who(here.village)}'s`}${claim && claim.id !== here.village.id ? `, in ${possessive(claim)} territory` : ''}`
     : outpostHere ? `⛺ ${outpostHere.id === v.id ? 'Your' : `${who(outpostHere)}'s`} outpost`
     : roadOf ? `🛤 ${possessive(roadOf)[0].toUpperCase()}${possessive(roadOf).slice(1)} road${claim && claim.id !== roadOf.id ? `, in ${possessive(claim)} territory` : ''}`
-    : claim ? `🚩 ${claim.id === v.id ? 'Your territory' : `${who(claim)}'s territory`} (${claim.name})`
+    : claim && !(world.nomad && claim.id !== v.id) ? `🚩 ${claim.id === v.id ? 'Your territory' : `${who(claim)}'s territory`} (${claim.name})`
+    : world.nomad ? null
     : '🏳 Unclaimed land: no village reaches here'
   const sub = [title !== TERRAIN_NAME[terr] && TERRAIN_NAME[terr], `height ${cell.tier}`, land.resource && `${land.resource} deposit`, treeNote, cell.riverTo !== -1 && cell.tier > 0 && 'river'].filter(Boolean).join(' · ')
 
