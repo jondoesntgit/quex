@@ -3,6 +3,7 @@
  *  every world you play, but its action is spent once (see src/server/ledger.ts): to join a new world, every whole
  *  action has to be spent first, and the list says so before you start, not after. */
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { account, type MyWorlds } from '../app/supabase'
 import { shortName, worldName, worldUrl } from '../app/worlds'
 
@@ -25,8 +26,9 @@ export function WorldSwitch({ seed }: { seed: string }) {
   return (
     <>
       <button className="chip" onClick={() => setOpen(true)} title="Your worlds: switch to another, or join a new one">🌍 {shortName(seed)} ▾</button>
-      {open && (
-        <div className="modal account" onClick={() => setOpen(false)}>
+      {/* drawn over the whole page, not inside the top bar it's opened from */}
+      {open && createPortal(
+        <div className="modal fixed account" onClick={() => setOpen(false)}>
           <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <h2 style={{ margin: 0 }}>Worlds</h2>
@@ -65,7 +67,8 @@ export function WorldSwitch({ seed }: { seed: string }) {
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )
