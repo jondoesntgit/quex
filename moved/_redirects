@@ -1,3 +1,4 @@
 # quex.jamwheeler.com (the Cloudflare Pages project "quex") only forwards to the new address, keeping the path,
 # the query and the #hash (so shared hexes, invites and sign-in links still work).
-/*  https://playquex.com/:splat  301
+# 302 (temporary) until playquex.com has run smoothly for a few weeks; then 301, which browsers remember for good.
+/*  https://playquex.com/:splat  302

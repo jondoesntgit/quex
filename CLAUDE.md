@@ -4,7 +4,7 @@
 The live site is **playquex.com** (domain and DNS on Cloudflare), served by the **Worker `quex`**: static files from
 `dist`, no script (`wrangler.jsonc`; unknown paths get `404.html`; `_redirects` works). `www.playquex.com` is sent
 to playquex.com by a Redirect Rule in the zone. The old address **quex.jamwheeler.com** (DNS on AWS Route 53, so it
-can't be a Worker domain) is the **Pages project `quex`**, which now only holds `moved/`: a 301 from every path to
+can't be a Worker domain) is the **Pages project `quex`**, which now only holds `moved/`: a 302 (301 once settled) from every path to
 the same path on playquex.com. Players moving over just sign in again; their villages are on the server.
 
 **Pushing to `main` deploys.** GitHub Actions CI (`.github/workflows/ci.yml`) runs `test`, then `migrate` (applies
