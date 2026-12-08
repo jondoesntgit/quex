@@ -886,10 +886,14 @@ def pennant(x, y, z, h, w):
     """A flag in the camp's colour: its pole plain, its cloth tinted."""
     f = flag(x, y, z, '#ffffff' if TINT else '#e8c050', h, w)
     return f[:1] + tinted(f[1:])
-def wheels4(x, y, L, Wd, R=0.06, col=DKWOOD):
+WHEEL = ('#f4dca8', '#e0bc78', '#9a7040')  # pale ash rims and spokes: they read against the dark bed and the grass
+def wheels4(x, y, L, Wd, R=0.06, col=WHEEL):
+    """Four big spoked wheels, the near pair standing clear in front of the bed, with a dark hub."""
     o = []
     for sx in (-L * 0.32, L * 0.32):
-        for sy in (-Wd / 2 - 0.012, Wd / 2 + 0.012): o += wheel(x + sx, y + sy, R, R, plane='xz', col=col, spokes=6, paddles=False)
+        for sy in (-Wd / 2 - 0.03, Wd / 2 + 0.012):
+            o += wheel(x + sx, y + sy, R, R, plane='xz', col=col, spokes=6, paddles=False, th=2.0)
+            o.append(box((x + sx, y + sy - 0.012, R - 0.014), (0.028, 0.012, 0.028), '#3a2a1c', ('#3a2a1c',) * 3))
     return o
 def ox(x, y, col=OX, rz=0.0):
     """An ox standing side on (facing -x), yoked."""
@@ -899,13 +903,13 @@ def ox(x, y, col=OX, rz=0.0):
     return T(o, x, y, rz)
 def wagon(x, y, L=0.56, Wd=0.24, cover=CANVAS, h=0.25, bed=WOOD, oxen=True, top=True):
     """A covered wagon side on, with its tongue (and a yoke of oxen) to the left."""
-    o = [box((x, y, 0.07), (L, Wd, 0.06), bed[1], bed)] + wheels4(x, y, L, Wd, 0.07)
+    o = [box((x, y, 0.07), (L, Wd, 0.06), bed[1], bed)] + wheels4(x, y, L, Wd, 0.09)
     if top: o += tunnel(x, y, 0.12, L * 0.92, Wd * 1.08, h, cover)
     o.append(bar((x - L / 2, y, 0.06), (x - L / 2 - 0.16, y, 0.05), 0.014, bed[2]))
     if oxen: o += ox(x - L / 2 - 0.22, y - 0.05) + ox(x - L / 2 - 0.22, y + 0.06, OX2)
     return o
 def b_hearth_wagon(_):  # the lead wagon: a painted caravan with a stovepipe, a fire and a pot outside, a pennant
-    o = [box((0.05, 0.12, 0.08), (0.48, 0.24, 0.05), VARDO[2], VARDO)] + wheels4(0.05, 0.12, 0.48, 0.24, 0.075, ('#e0b050', '#c09030', '#8a6420'))
+    o = [box((0.05, 0.12, 0.08), (0.48, 0.24, 0.05), VARDO[2], VARDO)] + wheels4(0.05, 0.12, 0.48, 0.24, 0.09, ('#f8d060', '#e0a830', '#8a6420'))
     o.append(box((0.05, 0.12, 0.13), (0.44, 0.24, 0.17), VARDO[1], VARDO))
     o += tunnel(0.05, 0.12, 0.3, 0.5, 0.3, 0.12, VROOF)
     o += [box((0.05, -0.005, 0.18), (0.08, 0.01, 0.07), '#ffe080', ('#ffe080',) * 3), box((0.22, -0.005, 0.18), (0.06, 0.01, 0.07), '#ffe080', ('#ffe080',) * 3)]
