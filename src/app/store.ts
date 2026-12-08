@@ -17,6 +17,7 @@ import type { World } from '../world/types'
 import { addDays, playerDate } from '../game/calendar'
 import { apply, newGame, pendingTicks, upgradeState } from '../game/reducer'
 import { levelWorld } from '../game/city'
+import { RULES } from '../game/rules'
 import type { GameEvent, GameState, ISODate } from '../game/types'
 import type { Access } from './supabase'
 
@@ -140,6 +141,13 @@ export class Game {
   private pending: GameEvent[] = []
   private get served() { return !!this.store.snapshot }
 
+  /** The server runs different rules from this copy of the game (an app a release behind, or a page open across an
+   *  update): its states are shown as they come, and nothing is worked out here on top of them, since it could come
+   *  out differently. See scripts/rules.mjs. */
+  get stale(): boolean { return !!this.serverRules && this.serverRules !== RULES }
+  /** the rules the server last said it runs (on its states, and on each action it saves) */
+  private serverRules: string | undefined
+
   private show() {
     if (!this.base) return
     this.state = structuredClone(this.base)
@@ -154,6 +162,7 @@ export class Game {
   async resync() {
     const snap = await this.store.snapshot!()
     this.base = snap.state
+    if (snap.state.rules) this.serverRules = snap.state.rules
     this.n = snap.n
     // keep showing what's still to send (queued here, or offline); one already on
     // its way may be in this state, so it waits for its answer
@@ -165,9 +174,11 @@ export class Game {
   /** An action the server has saved: ours coming back, or someone else's. */
   private confirmed(ev: GameEvent, n?: number) {
     this.pending = this.pending.filter((e) => e.id !== ev.id)
+    if (ev.rules) this.serverRules = ev.rules
     if (n == null || !this.base) { void this.resync(); return }
     if (n <= this.n) { this.show(); return } // already have it
     if (n !== this.n + 1) { void this.resync(); return } // missed one
+    if (this.stale) { void this.resync(); return } // the server's rules aren't ours: take its state
     apply(this.base, this.world, ev)
     this.n = n
     this.store.keep?.({ state: this.base, n })

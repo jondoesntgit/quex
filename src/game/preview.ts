@@ -9,7 +9,7 @@
  *  (preview.test.ts checks it against the reducer). Nothing here changes the game. */
 import { ACTIONS, BUILDINGS, FOOD, FOOD_SCALE, GATHER, gatherAmount, GOOD_LABEL, type ActionKind, type BuildingId, type TaskSize } from './data'
 import { DEPLETION_FROM, gameLeft, leftAt } from './deposits'
-import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, cellIndex, refundOf, shift } from './reducer'
+import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, cellIndex, refundOf, moraleK, shift } from './reducer'
 import { COBBLE_COST, HOMES } from './city'
 import { campAt, fittingText, forecast } from './camps'
 import { STRATEGIES, type Strategy } from './battle'
@@ -43,7 +43,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       const here = buildingAt(s, col, row)
       if (!here || here.village.id !== v.id) break
       const date = playerDate(at, p.resetHour, p.tz)
-      const k2 = k * (0.75 + v.morale / 200)
+      const k2 = k * moraleK(v)
       const trial = (topUp: boolean) => {
         const t = structuredClone(s), tv = t.villages[v.id]
         if (topUp) for (const g of Object.keys(tv.goods)) tv.goods[g as keyof typeof tv.goods] = (tv.goods[g as keyof typeof tv.goods] ?? 0) + 1000

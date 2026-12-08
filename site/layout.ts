@@ -1,4 +1,5 @@
-/** The page shell shared by /news/ and /almanac/: header, optional sidebar, footer. */
+/** The page shell shared by /news/, /almanac/ and the standalone pages (/privacy/, /support/): header, optional
+ *  sidebar, footer. */
 import { esc } from './md'
 
 export interface PageOpts {
@@ -6,7 +7,7 @@ export interface PageOpts {
   path: string
   title: string
   description?: string
-  section: 'news' | 'almanac'
+  section: 'news' | 'almanac' | 'page'
   body: string
   sidebar?: string
   /** the site's address (for link previews and the feed); '' leaves links relative */
@@ -15,7 +16,7 @@ export interface PageOpts {
 
 export function page(o: PageOpts): string {
   const full = o.path === '/news/' ? 'News · Quex' : o.path === '/almanac/' ? 'The Almanac · Quex' : `${o.title} · Quex`
-  const desc = o.description ?? (o.section === 'news' ? 'News and developer notes from Quex.' : 'The Quex Almanac: how the game works.')
+  const desc = o.description ?? (o.section === 'almanac' ? 'The Quex Almanac: how the game works.' : 'News and developer notes from Quex.')
   const nav = (href: string, label: string, on: boolean) => `<a href="${href}"${on ? ' aria-current="page"' : ''}>${label}</a>`
   return `<!doctype html>
 <html lang="en">
@@ -51,7 +52,7 @@ ${o.body}
 </main>
 </div>
 <footer class="site-foot">
-  <a href="/">Quex</a> · <a href="/game/">Play</a> · <a href="/news/">News</a> · <a href="/almanac/">The Almanac</a> · <a href="/news/feed.xml">RSS</a>
+  <a href="/">Quex</a> · <a href="/game/">Play</a> · <a href="/news/">News</a> · <a href="/almanac/">The Almanac</a> · <a href="/news/feed.xml">RSS</a> · <a href="/support/">Support</a> · <a href="/privacy/">Privacy</a>
 </footer>
 ${o.sidebar ? SEARCH : ''}
 </body>

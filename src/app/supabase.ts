@@ -12,7 +12,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GameEvent, GameState } from '../game/types'
 import type { EventStore, Sent, Snapshot } from './store'
 import { FAMILY_WORLD, SANDBOX_WORLD } from './worlds'
-import { savedSession, saveSession, setAway } from './accounts'
+import { forgetAccount, savedSession, saveSession, setAway } from './accounts'
+import { isNativeApp, shareBase } from './site'
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -291,7 +292,7 @@ export class SupabaseStore implements EventStore {
     const token = btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, (c) => (c === '+' ? '-' : c === '/' ? '_' : ''))
     const { error } = await this.sb.from('guardian_invites').insert({ token, world: this.world, player_id: playerId })
     if (error) throw new Error(error.message)
-    const u = new URL(location.origin + location.pathname)
+    const u = new URL(shareBase())
     u.searchParams.set('seed', this.world)
     u.searchParams.set('guardian', token)
     return u.toString()
@@ -308,6 +309,35 @@ export class SupabaseStore implements EventStore {
     const { error } = await this.sb.from('player_guardians').delete()
       .eq('world', this.world).eq('player_id', playerId).eq('guardian_id', u.user?.id ?? '')
     if (error) throw new Error(error.message)
+  }
+
+  // -------------------------------------------------------------- reports
+
+  /** Report another player in this world to its admins (a name, or how they play). */
+  async report(playerId: string, name: string, reason: string) {
+    const { error } = await this.sb.rpc('report_player', { p_world: this.world, p_player: playerId, p_name: name, p_reason: reason })
+    if (error) throw new Error(error.message)
+  }
+
+  /** Admins: reports not yet handled, oldest first (empty for everyone else: only admins can read them). */
+  async openReports(): Promise<PlayerReport[]> {
+    const { data, error } = await this.sb.from('player_reports').select('id, player_id, player_name, reporter, reason, created_at')
+      .eq('world', this.world).is('resolved_at', null).order('created_at')
+    if (error) { console.warn('player_reports', error.message); return [] }
+    return data as PlayerReport[]
+  }
+
+  async resolveReport(id: number) {
+    const { error } = await this.sb.rpc('resolve_report', { p_id: id })
+    if (error) throw new Error(error.message)
+  }
+
+  /** Admins: a new report, as it's made. */
+  watchReports(cb: () => void) {
+    const ch = this.sb.channel(`reports:${this.world}:${topicId()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'player_reports', filter: `world=eq.${this.world}` }, () => cb())
+      .subscribe()
+    return () => { this.sb.removeChannel(ch) }
   }
 
   /** Live task-name edits (from a parent or child) and guardian changes. */
@@ -347,11 +377,15 @@ export class PrivateWorldError extends Error {
   constructor() { super('This world is private') }
 }
 
+/** A player reported to a world's admins. */
+export interface PlayerReport { id: number; player_id: string; player_name: string; reporter: string | null; reason: string; created_at: string }
+
 export interface AssistantLink { id: string; label: string; created_at: string; last_used_at: string | null }
 
 export interface AccountInfo { email: string | null; guest: boolean }
 
-const here = () => location.origin + location.pathname + location.search
+/** Where a sign-in email's link comes back to (in the app, the live site: the app also takes the emailed code). */
+const here = () => (isNativeApp() ? shareBase() : location.origin + location.pathname + location.search)
 
 /** Sign-in: emailed code/link, password, or Google (when enabled in Supabase
  *  and VITE_AUTH_GOOGLE=1). Emails carry a link and a 6-digit {{ .Token }}. */
@@ -417,6 +451,27 @@ export const account = {
     const sb = await getClient()
     const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type })
     if (error) throw error
+  },
+
+  /** Delete the signed-in account for good: the game server abandons its villages (forgetting its names) and
+   *  deletes the account; then nothing of it is kept on this device either. */
+  async deleteAccount() {
+    const sb = await getClient()
+    const { data: s } = await sb.auth.getSession()
+    if (!s.session) throw new Error('Sign in first')
+    const r = await fetch(`${URL_}/functions/v1/quex-act`, {
+      method: 'POST',
+      headers: { apikey: KEY!, Authorization: `Bearer ${s.session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'deleteAccount' }),
+    })
+    const out = await r.json().catch(() => ({})) as { error?: string }
+    if (!r.ok) throw new Error(out.error ?? `Server error ${r.status}`)
+    if (s.session.user.email) forgetAccount(s.session.user.email)
+    setAway(null)
+    // its session, and the game's copies on this device (task names, saved worlds); other accounts kept here stay
+    try {
+      for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token$/.test(k) || /^quex:(meta|state|outbox|access|events|signin-as)\b/.test(k)) localStorage.removeItem(k)
+    } catch { /* ignore */ }
   },
 
   /** Links that let an AI assistant (Claude, ChatGPT…) read and plan tasks through the quex-mcp function. */

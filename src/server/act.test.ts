@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { apply, newGame } from '../game/reducer'
+import { RULES } from '../game/rules'
 import type { GameEvent } from '../game/types'
 import { act, dueTicks, seed, worldFor } from './act'
 
@@ -82,6 +83,7 @@ describe('the game server', () => {
     const evs = [join('bob', 1, '2026-11-16T09:30:00Z'), join('ann', 0, '2026-11-16T09:00:00Z')]
     const replayed = newGame(world, '2026-11-15')
     for (const ev of [evs[1], evs[0]]) apply(replayed, world, ev)
-    expect(seed(world, '2026-11-15', evs)).toEqual(replayed)
+    // the same, stamped with the rules that made it
+    expect(seed(world, '2026-11-15', evs)).toEqual({ ...replayed, rules: RULES })
   })
 })

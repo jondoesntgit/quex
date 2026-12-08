@@ -25,6 +25,7 @@ import { ActionStrip } from './ActionStrip'
 import { canPay, mixText, oreHint, shareSpot, spendables, tryAction } from './helpers'
 import { Icon } from './Icon'
 import { clockTime, span } from './Caravans'
+import { ReportPlayer } from './Report'
 
 
 /** What a deposit is good for (shown on the hex card). */
@@ -320,7 +321,8 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
         const mineToo = v.roadPlan?.includes(i)
         return <p className="muted" style={{ margin: '4px 0' }}>🛠 On {names} road plan.{mineToo ? ' On yours too: your teams dig it together.' : ' Add it to your plan and your teams dig it together.'}</p>
       })()}
-      {village && <p style={{ margin: '4px 0' }}>👥 {Math.floor(village.population)}{village.away ? ` (${village.away} away)` : ''} · morale {village.morale}</p>}
+      {village && <p style={{ margin: '4px 0' }}>👥 {Math.floor(village.population)}{village.away ? ` (${village.away} away)` : ''} · morale {village.morale}%</p>}
+      {village && village.playerId !== p.id && <ReportPlayer game={game} playerId={village.playerId} notify={notify} />}
       {here && here.building.progress < 1 && <p style={{ margin: '4px 0' }}>Half built — spend another medium/big task to finish.</p>}
       {here && <p className="muted" style={{ margin: '4px 0' }}>{BUILDINGS[here.building.type].blurb}</p>}
       {here && here.village.id === v.id && here.building.progress >= 1 && needOf(here.building) > 0 && (
@@ -390,7 +392,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
         )}
         {gatherActs.length > 0 && <button className="btn small action" onClick={() => setMode('gather')}>Gather…<small>{gatherActs.length === 1 ? 'one thing to gather here' : `${gatherActs.length} things to gather here`}</small></button>}
         {village && village.id !== v.id && welcomeOpen(state, v, village, game.now().toISOString()) && (
-          <button className="btn small action" onClick={() => setMode('welcome')}>Send a welcoming caravan…<small>they're new here: no action needed, and it lifts your village's morale (+{WELCOME_MORALE})</small></button>
+          <button className="btn small action" onClick={() => setMode('welcome')}>Send a welcoming caravan…<small>they're new here: no action needed, and it lifts your village's morale (+{WELCOME_MORALE}%)</small></button>
         )}
         {here && cell.tier > 0 && !v.paved?.includes(i) && !inCity && (
           <WorkButton game={game} p={p} action="pave" col={col} row={row} label={`Pave a road through the ${BUILDINGS[here.building.type].name.toLowerCase()}`}
@@ -706,7 +708,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
     <Shell strip={<ActionStrip game={game} p={p} />} onClose={onBack} title={welcome ? `Welcome ${dest.name}` : `Caravan to ${dest.name}`}>
       <button className="btn ghost" onClick={onBack}>← back</button>
       {!welcome && <p className="muted" style={{ margin: '4px 0' }}>Everything you load is handed over to {dest.name} when the caravan arrives: a gift, not a trade (to barter, use the merchants). The provisions feed the crew on the road there and back.</p>}
-      {welcome && <p className="deal-yes" style={{ margin: '4px 0' }}>A welcoming caravan for new neighbours: it needs no action, and sending it lifts your village's morale by {WELCOME_MORALE}. One to each new village, in its first {WELCOME_DAYS} days.</p>}
+      {welcome && <p className="deal-yes" style={{ margin: '4px 0' }}>A welcoming caravan for new neighbours: it needs no action, and sending it lifts your village's morale by {WELCOME_MORALE}%. One to each new village, in its first {WELCOME_DAYS} days.</p>}
       <p className="muted" style={{ margin: '4px 0' }}>
         {welcome ? '' : tier === 'free'
           ? (carry.animals === 'carts' ? (v.oxenBack && v.oxenBack > now.toISOString() ? `Paved road all the way, but your oxen are on the road home until ${clockTime(new Date(v.oxenBack), now)}: it takes a small task till then.` : 'Paved road all the way: your ox carts go without a task, then walk home before they go again.') : 'Paved road all the way: with ox carts (a Cart shed) it would cost no task at all. For now, a small task.')

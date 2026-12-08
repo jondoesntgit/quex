@@ -3,6 +3,7 @@ import { useEffect, useReducer } from 'react'
 import { BUILDINGS, GOOD_LABEL, ORES, SIZE_RANK, type ActionKind, type BuildingId, type Good, type Goods, type TaskSize } from '../game/data'
 import { FREE, actionSize, caravanTier, validate } from '../game/reducer'
 import type { World } from '../world/types'
+import { shareBase } from '../app/site'
 import type { GameEvent, Home, Player, Token, Village } from '../game/types'
 import { eventId, type Game } from '../app/store'
 
@@ -116,7 +117,7 @@ export { roleFits, type Fit } from '../game/sites'
 
 /** A link that opens the game centred on one hex (and its world, if not the default). */
 export function spotLink(game: Game, at: Spot): string {
-  const u = new URL(location.origin + location.pathname)
+  const u = new URL(shareBase())
   u.searchParams.set('seed', game.meta.worldSeed)
   u.searchParams.set('at', `${at.col},${at.row}`)
   // lets the person it's sent to join, even if the world is closed to new players

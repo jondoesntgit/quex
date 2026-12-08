@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { rulesHash } from './scripts/rules.mjs'
 
 /** Link previews (iMessage, Discord, Slack, Facebook) want absolute URLs for
  *  og:image / og:url. Set VITE_SITE_URL (e.g. https://quex.example.workers.dev)
@@ -24,7 +25,7 @@ function sitePages(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const path = (req.url ?? '').split(/[?#]/)[0]
-        if (!/^\/(news|almanac)(\/|$)/.test(path)) return next()
+        if (!/^\/(news|almanac|privacy|support)(\/|$)/.test(path)) return next()
         try {
           const { renderSite } = await server.ssrLoadModule('/site/build.ts')
           const pages: Map<string, string> = renderSite('')
@@ -45,10 +46,19 @@ function sitePages(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
+  // QUEX_APP=1 (npm run build:app): only the game, into dist-app/, for the iOS and Android apps (see capacitor.config.ts)
+  const app = process.env.QUEX_APP === '1'
   return {
     plugins: [react(), siteUrl(env.VITE_SITE_URL ?? ''), sitePages()],
     // the landing page (/) and the game (/game/); site/build.ts adds /news/ and /almanac/ after
-    build: { rollupOptions: { input: { main: 'index.html', game: 'game/index.html' } } },
-    define: { __BUILD_COMMIT__: JSON.stringify(commit()), __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
+    build: {
+      ...(app ? { outDir: 'dist-app' } : {}),
+      rollupOptions: { input: app ? { game: 'game/index.html' } as Record<string, string> : { main: 'index.html', game: 'game/index.html' } },
+    },
+    define: {
+      __BUILD_COMMIT__: JSON.stringify(commit()),
+      __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+      __RULES__: JSON.stringify(rulesHash()),
+    },
   }
 })

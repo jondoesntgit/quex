@@ -41,7 +41,7 @@ The game runs entirely offline by default (state lives in `localStorage`). The *
 | Renderer | `src/render/MapView.ts` | PixiJS draws at *art* resolution and CSS-upscales with `image-rendering: pixelated`, so zoom is always a clean integer and pixels stay chunky. |
 | UI | `src/ui/`, `src/App.tsx` | React. Mobile-first bottom sheet, with a side panel on desktop. |
 | Sync | `src/app/store.ts`, `src/app/supabase.ts` | `LocalStore` by default; `SupabaseStore` (one shared append-only event table, realtime) when env vars are set. |
-| Mobile | `ios/`, `capacitor.config.ts` | Capacitor wraps `dist/` for iOS. |
+| Mobile | `ios/`, `android/`, `capacitor.config.ts` | Capacitor apps for iOS and Android, shipping the game built into `dist-app/` (`npm run build:app`; see CLAUDE.md). |
 
 ### Privacy
 

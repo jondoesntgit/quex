@@ -35,3 +35,22 @@ bg.convert('RGB').save('public/apple-touch-icon.png')
 big = Image.new('RGBA', (512, 512), (20, 20, 36, 255))
 big.alpha_composite(icon.resize((448, 448), Image.NEAREST), (32, 40))
 big.convert('RGB').save('public/icon-512.png')
+
+# app stores: 1024 opaque (App Store, Play), the 64px art at x14, nearest neighbour so the pixels stay crisp
+BG = (20, 20, 36, 255)
+store = Image.new('RGBA', (1024, 1024), BG)
+store.alpha_composite(icon.resize((896, 896), Image.NEAREST), (64, 80))
+store.convert('RGB').save('public/icon-1024.png')
+# the native app's icon and splash sources (npx @capacitor/assets generate, see npm run app:assets)
+import os
+os.makedirs('assets', exist_ok=True)
+store.convert('RGB').save('assets/icon-only.png')
+# Android adaptive icon: the launcher crops to a circle or squircle, so the art keeps to the middle two thirds
+fg = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+fg.alpha_composite(icon.resize((576, 576), Image.NEAREST), (224, 234))
+fg.save('assets/icon-foreground.png')
+Image.new('RGB', (1024, 1024), BG[:3]).save('assets/icon-background.png')
+for name in ('splash.png', 'splash-dark.png'):
+    sp = Image.new('RGBA', (2732, 2732), BG)
+    sp.alpha_composite(icon.resize((512, 512), Image.NEAREST), (1110, 1110))
+    sp.convert('RGB').save(f'assets/{name}')

@@ -160,7 +160,7 @@ describe('smelting', () => {
     const v = s.villages[p.villageId]
     v.goods = goods
     v.buildings.push({ id: 'st', type, col: 0, row: 0, progress: 1 }, ...extra.map((t, k) => ({ id: `x${k}`, type: t, col: 0, row: 1, progress: 1 })))
-    v.morale = 50 // a plain night: k = prod
+    v.morale = 100 // a plain night: k = prod
     const made = produce(s, world, v, p, { habitsDone: [] } as never, '2026-11-17', 1, AFTER)
     return { v, made }
   }

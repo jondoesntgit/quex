@@ -16,6 +16,7 @@ import type { World } from '../world/types'
 import { playerDate } from '../game/calendar'
 import { apply, newGame, pendingTicks, upgradeState, validate } from '../game/reducer'
 import type { GameEvent, GameState } from '../game/types'
+import { RULES } from '../game/rules'
 
 const worlds = new Map<string, World>()
 /** Worlds are a pure function of their seed; generating one takes ~70 ms, so keep them. */
@@ -41,7 +42,8 @@ function serverProblem(s: GameState, ev: GameEvent, now: Date): string | null {
 /** Try one action on a world's state. The state passed in is not changed. */
 export function act(state: GameState, world: World, proposed: GameEvent, now: Date): Outcome {
   // the server's clock decides when things happen
-  const ev = { ...proposed, at: now.toISOString() } as GameEvent
+  // (and its rules: a client on others takes the state from the server rather than working it out, Game.stale)
+  const ev = { ...proposed, at: now.toISOString(), rules: RULES } as GameEvent
   // the ground as this world's state has levelled it (squares on one level)
   levelWorld(world, state.levelled, state.coal)
   // a state saved before a rename is brought up to date first (see upgradeState)
@@ -50,6 +52,8 @@ export function act(state: GameState, world: World, proposed: GameEvent, now: Da
   const err = serverProblem(next, ev, now) ?? validate(next, world, ev)
   if (err) return { ok: false, error: err }
   apply(next, world, ev)
+  // which rules made this state: a client built with others reloads it rather than working it out (Game.stale)
+  next.rules = RULES
   return { ok: true, state: next, event: ev }
 }
 
@@ -76,5 +80,6 @@ export function seed(world: World, seasonStart: string, events: GameEvent[]): Ga
   const sorted = [...events].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1))
   const s = newGame(world, seasonStart)
   for (const ev of sorted) apply(s, world, ev)
+  s.rules = RULES
   return s
 }

@@ -1,0 +1,4 @@
+{
+  "minBuild": { "ios": 1, "android": 1 },
+  "note": "The oldest app build (APP_BUILD in src/app/version.ts) that still works with the server. Older apps ask the player to update."
+}

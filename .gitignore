@@ -34,3 +34,4 @@ supabase/functions/quex-act/game.js
 
 # wrangler pages dev
 .wrangler/
+dist-app

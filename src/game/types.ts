@@ -230,6 +230,10 @@ export interface GameState {
   startersPlaced?: boolean
   /** every village that could has had its well moved to the corner of its first three cobbled hexes (see moveWells) */
   wellsMoved?: boolean
+  /** morale is a percentage (see moralePercent) */
+  moralePercent?: boolean
+  /** the fingerprint of the rules the game server that saved this state ran (scripts/rules.mjs, src/game/rules.ts) */
+  rules?: string
   /** hexes raised or lowered so a city's square stands on one level: hex -> level (see levelWorld) */
   levelled?: Record<number, number>
   /** stone deposits turned to coal seams, once (see seamCoal): applied to the world with levelWorld */
@@ -309,7 +313,11 @@ export interface Stand {
 
 // ------------------------------------------------------------------ events
 
-interface Base { id: string; at: string; playerId: string }
+interface Base {
+  id: string; at: string; playerId: string
+  /** set by the game server: the fingerprint of the rules it applied this with (see GameState.rules) */
+  rules?: string
+}
 
 export type GameEvent =
   | (Base & { t: 'join'; name: string; role?: Role; site: { col: number; row: number }; resetHour: number; tz: number })
@@ -338,7 +346,7 @@ export type GameEvent =
   /** barter with a merchant calling at the village today (game/market) */
   | (Base & { t: 'barter'; merchant: 'ship' | 'barge' | 'caravan' | 'pedlar'; give: Goods; take: Goods })
   /** give up this village entirely; the player can found a new one */
-  | (Base & { t: 'abandon' })
+  | (Base & { t: 'abandon'; /** the account was deleted: forget the player's name too (see abandon) */ forget?: boolean })
   /** who works where: the village decides (auto), or the player assigns by building id */
   | (Base & { t: 'jobs'; auto: boolean; jobs?: Record<string, number> })
   /** tell a workshop with several recipes which to make */

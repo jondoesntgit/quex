@@ -5,6 +5,10 @@
 //   { op: 'state', world }       the world's state, making its first snapshot if needed
 //   { op: 'tick' }               the nightly work for every world (from the schedule,
 //                                with the x-quex-cron secret; see the server_state migration)
+//   { op: 'deleteAccount' }      the signed-in user's account, for good: each of their villages
+//                                is abandoned and their names forgotten, then the account is
+//                                deleted (and with it, by cascade, their events, task names,
+//                                memberships and links)
 //
 // The game rules come from src/server/act.ts, bundled to ./game.js by
 // `npm run build:functions` (CI does this before deploying). Every write goes
@@ -88,6 +92,20 @@ async function commit(world: string, user: string | null, proposed: Any) {
   return { status: 503, body: { error: 'The world is busy: try again' } }
 }
 
+/** Delete an account: abandon each of its villages (forgetting the names), then the user itself. */
+async function deleteAccount(user: string) {
+  const owned: { world: string; player_id: string }[] = await select(`player_owners?user_id=eq.${user}&select=world,player_id`)
+  for (const { world, player_id } of owned) {
+    const cur = await load(world)
+    if (!cur?.state?.players?.[player_id]) continue
+    const ev = { t: 'abandon', id: `forget-${crypto.randomUUID()}`, at: new Date().toISOString(), playerId: player_id, forget: true }
+    const r = await commit(world, user, ev)
+    if (r.status !== 200) throw new Error(`abandon ${world}/${player_id}: ${JSON.stringify(r.body)}`)
+  }
+  const r = await fetch(`${URL_}/auth/v1/admin/users/${user}`, { method: 'DELETE', headers: admin })
+  if (!r.ok) throw new Error(`delete user: ${r.status} ${await r.text()}`)
+}
+
 /** Work out every finished day, for every player in every world. */
 async function tickAll() {
   const rows = await select('world_state?select=world')
@@ -115,6 +133,12 @@ Deno.serve(async (req) => {
       const secret = req.headers.get('x-quex-cron') ?? ''
       if (!secret || !(await rpc('cron_secret_ok', { p_secret: secret }))) return reply({ error: 'Not allowed' }, 403)
       return reply({ ticked: await tickAll() })
+    }
+    if (body.op === 'deleteAccount') {
+      const user = await userOf(req)
+      if (!user) return reply({ error: 'Sign in first' }, 401)
+      await deleteAccount(user)
+      return reply({ deleted: true })
     }
     const world = String(body.world ?? '')
     if (!world) return reply({ error: 'Which world?' }, 400)

@@ -157,7 +157,7 @@ describe('a world the server holds', async () => {
     await sending
     await g.settled()
     expect(g.state.players.ann).toBeTruthy()
-    expect(g.state).toEqual(srv.state)
+    expect({ ...g.state, rules: srv.state.rules }).toEqual(srv.state) // the server stamps its rules on what it saves
   })
 
   it('applies other players\' actions as they arrive, and reloads if one was missed', async () => {
@@ -171,6 +171,20 @@ describe('a world the server holds', async () => {
     push(c.ev, c.n)
     await new Promise((r) => setTimeout(r, 0))
     expect(Object.keys(g.state.players).sort()).toEqual(['ann', 'bob', 'cat'])
+    expect(g.state).toEqual(srv.state)
+  })
+
+  it('with a server on newer rules (an app a release behind), takes its state instead of working it out', async () => {
+    const { g, srv, other, push } = served()
+    await g.init()
+    const a = other(join('ann', 0))
+    // the server's rules came out differently from ours, and it says so
+    srv.state.villages.v_ann.morale = 77
+    srv.state.rules = 'newer'
+    push({ ...a.ev, rules: 'newer' }, a.n)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(g.stale).toBe(true)
+    expect(g.state.villages.v_ann.morale).toBe(77)
     expect(g.state).toEqual(srv.state)
   })
 

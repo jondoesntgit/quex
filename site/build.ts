@@ -10,6 +10,7 @@ import { loadEnv } from 'vite'
 import { Almanac } from './almanac'
 import { News } from './news'
 import { page } from './layout'
+import { readDocs, render } from './md'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -21,6 +22,12 @@ export function renderSite(site = ''): Map<string, string> {
   for (const p of almanac.pages()) out.set(p.path, page({ ...p, section: 'almanac', site, sidebar: almanac.sidebar(p.path) }))
   for (const p of news.pages()) out.set(p.path, page({ ...p, section: 'news', site }))
   out.set('/news/feed.xml', news.feed(site))
+  // standalone pages, site/pages/<slug>.md → /<slug>/ (privacy, support: the app stores link to them)
+  for (const d of readDocs(join(ROOT, 'site/pages'))) {
+    if (!d.meta.title) throw new Error(`${d.file}: needs a title`)
+    const ctx = { link: (n: string) => almanac.link(n), fact: (n: string) => (n === 'UPDATED' ? d.meta.updated : almanac.fact(n)) }
+    out.set(`/${d.slug}/`, page({ path: `/${d.slug}/`, title: d.meta.title, description: d.meta.description, section: 'page', site, body: render(d.body, ctx, d.file) }))
+  }
   // Cloudflare Pages serves this for any address it has no file for
   out.set('/404.html', page({
     path: '/404.html', title: 'Not found', section: 'news', site,

@@ -45,11 +45,12 @@ describe('travel food', () => {
 
 describe('how many come', () => {
   it('a fifth of the village again, within the room, and only while morale holds', () => {
-    expect(influx(100, 50, 70, 45)).toBe(20)
-    expect(influx(100, 8, 70, 45)).toBe(8)
-    expect(influx(100, 0.5, 70, 45)).toBe(0)
-    expect(influx(100, 50, 30, 45)).toBe(0)
-    expect(influx(5, 10, 70, 45)).toBe(1)
+    expect(influx(100, 50, 100, 75)).toBe(20)
+    expect(influx(100, 8, 100, 75)).toBe(8)
+    expect(influx(100, 0.5, 100, 75)).toBe(0)
+    expect(influx(100, 50, 74, 75)).toBe(0)
+    expect(influx(100, 50, 75, 75)).toBe(20)
+    expect(influx(5, 10, 100, 75)).toBe(1)
   })
 })
 
@@ -59,14 +60,14 @@ describe('after the winter', () => {
     const s = setup()
     const v = s.villages.v_ann
     v.goods = { grain: 60 }
-    v.morale = 80
+    v.morale = 120
     const pop = v.population, room = popCap(v) - pop
     expect(room).toBeGreaterThan(1)
     tick(s, sunday)
     expect(v.arrivals).toHaveLength(1)
     const a = v.arrivals![0]
     expect(a).toMatchObject({ kind: 'winter' })
-    expect(a.people).toBe(influx(pop, room, 70, GROW_MORALE))
+    expect(a.people).toBe(influx(pop, room, 110, GROW_MORALE))
     expect(a.people).toBeGreaterThanOrEqual(1)
     expect(v.population).toBeGreaterThanOrEqual(pop + a.people - 0.01)
     expect(v.population).toBeLessThanOrEqual(popCap(v) + 0.01)
@@ -84,17 +85,17 @@ describe('after the winter', () => {
     const full = setup()
     full.villages.v_ann.goods = { grain: 60 }
     full.villages.v_ann.population = popCap(full.villages.v_ann)
-    full.villages.v_ann.morale = 80
+    full.villages.v_ann.morale = 120
     tick(full, sunday)
     expect(full.villages.v_ann.arrivals ?? []).toHaveLength(0)
     const sad = setup()
     sad.villages.v_ann.goods = { grain: 60 }
-    sad.villages.v_ann.morale = 10
+    sad.villages.v_ann.morale = 60
     tick(sad, sunday)
     expect(sad.villages.v_ann.arrivals ?? []).toHaveLength(0)
     const mid = setup()
     mid.villages.v_ann.goods = { grain: 60 }
-    mid.villages.v_ann.morale = 80
+    mid.villages.v_ann.morale = 120
     tick(mid, addDays(sunday, 2))
     expect(mid.villages.v_ann.arrivals ?? []).toHaveLength(0)
   })
@@ -104,7 +105,7 @@ describe('after the winter', () => {
     const v = s.villages.v_ann
     v.goods = { grain: 99 }
     for (let k = 0; k < 9; k++) {
-      v.population = 10; v.morale = 90
+      v.population = 10; v.morale = 130
       tick(s, addDays(sunday, 7 * k))
     }
     expect(v.arrivals!.length).toBeLessThanOrEqual(6)
@@ -126,16 +127,32 @@ describe('the one-time update', () => {
   })
 })
 
+describe('morale in percent', () => {
+  it('converts old morale (0-100) once, keeping the same output, and starts new villages at 100%', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    expect(s.moralePercent).toBe(true)
+    expect(v.morale).toBe(100)
+    s.moralePercent = false
+    v.morale = 60 // ×1.05 on the old scale
+    apply(s, world, { t: 'resetHour', id: 'r', at: `${sunday}T10:00:00.000Z`, playerId: 'ann', hour: 0 })
+    expect(v.morale).toBe(105)
+    expect(s.moralePercent).toBe(true)
+    apply(s, world, { t: 'resetHour', id: 'r2', at: `${sunday}T11:00:00.000Z`, playerId: 'ann', hour: 0 })
+    expect(v.morale).toBe(105)
+  })
+})
+
 describe('a hungry winter', () => {
   it('keeps newcomers away the Sunday after', () => {
     const s = setup()
     const v = s.villages.v_ann
     v.goods = {} // nothing to eat on the winter night
-    v.morale = 80
+    v.morale = 120
     tick(s, addDays(sunday, -1))
     expect(v.hungryWinter).toBe(addDays(sunday, -1))
     v.goods = { grain: 60 }
-    v.morale = 80
+    v.morale = 120
     const pop = v.population
     tick(s, sunday)
     expect(v.arrivals ?? []).toHaveLength(0)

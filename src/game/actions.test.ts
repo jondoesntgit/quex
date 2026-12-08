@@ -3,7 +3,7 @@ import { distance as distanceOf } from '../world/hex'
 import { generateWorld } from '../world/generate'
 import { BUILDINGS, HEADS } from './data'
 import { line } from '../world/hex'
-import { FREE, HEX_MINUTES, apply, caravanMinutes, caravanTier, cellIndex, homeNetwork, inTerritory, newGame, roadReach, scoutRadius, scoutsNew, tonight, validate } from './reducer'
+import { FREE, HEX_MINUTES, MORALE_MAX, apply, caravanMinutes, caravanTier, cellIndex, homeNetwork, inTerritory, newGame, roadReach, scoutRadius, scoutsNew, tonight, validate } from './reducer'
 import { neighbours } from '../world/hex'
 import type { Building, GameEvent, GameState } from './types'
 
@@ -432,7 +432,7 @@ describe('welcoming caravans', () => {
     expect(send('2026-11-20T09:00:00Z')).toMatch(/first 3 days/)
     const before = v.morale
     expect(send('2026-11-18T09:00:00Z')).toBeNull()
-    expect(v.morale).toBe(Math.min(100, before + 5))
+    expect(v.morale).toBe(Math.min(MORALE_MAX, before + 5))
     expect(v.greeted).toEqual(['v_bob'])
     expect(send('2026-11-18T10:00:00Z')).toMatch(/once to each village/)
     // an ordinary caravan still needs an action

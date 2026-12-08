@@ -34,6 +34,7 @@ export function newGame(world: World, seasonStart: ISODate): GameState {
     cheeseRations: true,
     startersPlaced: true,
     wellsMoved: true,
+    moralePercent: true,
     orcWarning: true,
     foodUpdate: true,
     worldSeed: world.seed,
@@ -117,8 +118,17 @@ export const KEEP_TOKENS_FROM = '2026-11-21T12:00:00.000Z'
 export const SABBATH_FROM = '2026-11-21T12:00:00.000Z'
 /** A Sabbath's score for the night's tick: the same floor a freeze gives. */
 const REST_SCORE = 60
-/** Morale a village needs before newcomers settle. */
-export const GROW_MORALE = 45
+/** Morale is a percentage: the buildings make morale/100 of what they would. It settles at MORALE_BASE (100%),
+ *  and stays between MORALE_MIN and MORALE_MAX. */
+export const MORALE_BASE = 100
+export const MORALE_MIN = 50
+export const MORALE_MAX = 150
+/** Morale (%) a village needs before newcomers settle. */
+export const GROW_MORALE = 75
+/** What morale does to the work: 100% is ×1. */
+export const moraleK = (v: Village) => v.morale / 100
+/** Morale kept in its range and to whole percents. */
+export const cheer = (m: number) => Math.round(Math.max(MORALE_MIN, Math.min(MORALE_MAX, m)))
 /** From this moment, yesterday's tasks can still be ticked off (raised, never
  *  lowered) after its night has passed: the late ticks earn their action and
  *  score, and the village gets the extra share of that night's harvest. */
@@ -972,7 +982,7 @@ function nightRaid(s: GameState, c: Camp, v: Village, p: Player, at: string) {
   const ours = Object.entries(r.tally).map(([vid, t]) => `${vid === v.id ? 'Of ours' : `Of the soldiers from ${s.villages[vid] ? V(s.villages[vid]) : 'afar'}`}: ${tallyText(t)}.`).join(' ')
   const report = `${they} from ${c.name} came in the night, ${r.orcs} of them. ${r.story.join(' ')} ${ours}`
   if (r.win) {
-    v.morale = Math.min(100, v.morale + 2)
+    v.morale = cheer(v.morale + 2)
     c.lair.strength = round2(c.lair.strength * 0.95)
     log(s, at, p.id, `${report} ${walls ? 'Our palisade held.' : 'We drove them off.'}`, 'good')
   } else {
@@ -983,7 +993,7 @@ function nightRaid(s: GameState, c: Camp, v: Village, p: Player, at: string) {
       addGoods(v, { [g]: -k })
       ;(st.plunder ??= {})[g] = round2((st.plunder[g] ?? 0) + k)
     }
-    v.morale = Math.max(0, v.morale - 5)
+    v.morale = cheer(v.morale - 5)
     c.lair.strength = round2(c.lair.strength * 1.05)
     const took = Object.keys(r.plunder).length ? ` They carried off ${fmtGoods(r.plunder)}.` : ''
     log(s, at, p.id, `${report} ${walls ? 'They took our palisade, and its armoury with it.' : 'They broke into our village.'}${took} A raid on ${c.name} could win it all back.`, 'monster')
@@ -1103,7 +1113,7 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
     case 'act': return act(s, world, p, ev)
     case 'roads': return s // digRoads has already run, up to this moment
     case 'tick': return tick(s, world, p, ev)
-    case 'abandon': return abandon(s, p, ev.at)
+    case 'abandon': return abandon(s, p, ev.at, !!ev.forget)
     case 'jobs': {
       const v = s.villages[p.villageId]
       v.autoJobs = ev.auto
@@ -1172,8 +1182,9 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
 const KIND_NAME = { ship: 'trading ship', barge: 'river barge', caravan: 'overland caravan', pedlar: 'pedlar' } as const
 
 /** The village and all progress go; the map it revealed stays known to everyone. */
-function abandon(s: GameState, p: Player, at: string) {
+function abandon(s: GameState, p: Player, at: string, forget = false) {
   const v = s.villages[p.villageId]
+  if (forget) forgetPlayer(s, p, v)
   s.caravans = s.caravans.filter((c) => c.from !== v.id && c.to !== v.id)
   // troops on its walls go home; its own troops abroad have no home to go to
   for (const d of [...garrison(s, v)]) sendHome(s, v, d, at, 'went home: the village they guarded is gone')
@@ -1183,8 +1194,38 @@ function abandon(s: GameState, p: Player, at: string) {
   }
   delete s.villages[v.id]
   delete s.players[p.id]
-  log(s, at, null, `${P(p)} abandoned ${V(v)}. The land is free again.`, 'info')
+  log(s, at, null, forget ? 'A player left the world, and their village with them. The land is free again.' : `${P(p)} abandoned ${V(v)}. The land is free again.`, 'info')
   return s
+}
+
+/** A deleted account: the player's own log lines go, and everywhere else their names (and their village's, past
+ *  and present) give way to "a former player" and "a village since abandoned". */
+export function forgetPlayer(s: GameState, p: Player, v: Village) {
+  const PLAYER = 'a former player', VILLAGE = 'a village since abandoned'
+  const names = new Set([p.name])
+  const places = new Set([v.name])
+  for (const l of s.log) {
+    for (const m of l.text.matchAll(/\{p:([^|}]*)\|([^}]*)\}/g)) if (m[1] === p.id) names.add(m[2])
+    for (const m of l.text.matchAll(/\{v:([^|}]*)\|([^}]*)\}/g)) if (m[1] === v.id) places.add(m[2])
+  }
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const word = (xs: Set<string>) => [...xs].filter((x) => x.trim().length > 1).sort((a, b) => b.length - a.length).map(esc)
+  const placeRe = word(places).length ? new RegExp(`(?<![\\w'])(${word(places).join('|')})(?![\\w'])`, 'g') : null
+  const nameRe = word(names).length ? new RegExp(`(?<![\\w'])(${word(names).join('|')})(?![\\w])`, 'g') : null
+  s.log = s.log.filter((l) => l.playerId !== p.id)
+  for (const l of s.log) {
+    let t = l.text
+      .replace(/\{p:([^|}]*)\|[^}]*\}/g, (all, id) => (id === p.id ? PLAYER : all))
+      .replace(/\{v:([^|}]*)\|[^}]*\}/g, (all, id) => (id === v.id ? VILLAGE : all))
+    // names written out in full (an old rename line, say): villages first, since they hold the player's name
+    if (placeRe) t = t.replace(placeRe, VILLAGE)
+    if (nameRe) t = t.replace(nameRe, PLAYER)
+    l.text = t
+  }
+  for (const c of s.arrived ?? []) {
+    if (c.from === v.id) c.fromName = VILLAGE
+    if (c.to === v.id) c.toName = VILLAGE
+  }
 }
 
 /** A habit with a goal is done exactly when the day's total reaches it. */
@@ -1451,7 +1492,7 @@ function join(s: GameState, world: World, ev: Extract<GameEvent, { t: 'join' }>)
   }
   const v: Village = {
     id: vid, playerId: p.id, foundedAt: ev.at, name: `${ev.name}'s ${ev.role ? ROLE_TOWN[ev.role] : 'Village'}`, ...(ev.role ? { role: ev.role } : {}),
-    col: ev.site.col, row: ev.site.row, population: 5 * HEADS, morale: 60,
+    col: ev.site.col, row: ev.site.row, population: 5 * HEADS, morale: MORALE_BASE,
     goods: { grain: ev.at >= FOOD_FROM ? 18 : 12, timber: 8, stone: 3, berries: 4, ...(ev.at >= PURSE_FROM ? PURSE : {}) }, buildings: [], outposts: [], roads: [], planted: [], cleared: [],
     winterForecast: 'tight',
   }
@@ -1710,8 +1751,8 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       if (ev.welcome) {
         // a welcome for new neighbours lifts the village's own spirits
         ;(v.greeted ??= []).push(to.id)
-        v.morale = Math.min(100, v.morale + WELCOME_MORALE)
-        log(s, ev.at, p.id, `${V(v)} sent a welcoming caravan of ${ev.crew} to ${V(to)} with ${fmtGoods(ev.goods!)}. Morale +${WELCOME_MORALE}.`, 'good')
+        v.morale = cheer(v.morale + WELCOME_MORALE)
+        log(s, ev.at, p.id, `${V(v)} sent a welcoming caravan of ${ev.crew} to ${V(to)} with ${fmtGoods(ev.goods!)}. Morale +${WELCOME_MORALE}%.`, 'good')
       } else log(s, ev.at, p.id, `${P(p)} sent a caravan of ${ev.crew} to ${V(to)}.`, 'info')
       break
     }
@@ -1735,7 +1776,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       break
     case 'work': {
       const b = buildingAt(s, ev.col, ev.row)!.building
-      const got = shift(s, world, v, b, k * (0.75 + v.morale / 200), playerDate(ev.at, p.resetHour, p.tz), ev.at, { roll: ev.id })
+      const got = shift(s, world, v, b, k * moraleK(v), playerDate(ev.at, p.resetHour, p.tz), ev.at, { roll: ev.id })
       log(s, ev.at, p.id, `${P(p)} worked an extra shift at the ${BUILDINGS[b.type].name.toLowerCase()}: ${fmtGoods(got) || 'nothing'}.`, 'good')
       break
     }
@@ -1789,10 +1830,10 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
         state.fallen = ev.at
         state.by = v.id
         addGoods(v, fort.loot)
-        v.morale = Math.min(100, v.morale + 10)
+        v.morale = cheer(v.morale + 10)
         log(s, ev.at, p.id, `${V(v)} stormed ${fort.name}${kit ? ` with ${kit}` : ''}: the walls (x${walls}) gave way and the keep fell! Its hoard: ${fmtGoods(fort.loot)}.`, 'good')
       } else {
-        v.morale = Math.max(0, v.morale - 10)
+        v.morale = cheer(v.morale - 10)
         state.strength = round2(state.strength * 0.9) // the defenders are worn down a little all the same
         log(s, ev.at, p.id, `${P(p)} laid siege to ${fort.name}, but its walls held (x${walls}). ${kit ? `Spent: ${kit}. ` : ''}Bring timber, iron and hides for rams and siege towers, or cannon, to break them.`, 'monster')
       }
@@ -1825,7 +1866,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
           const home = s.villages[vid]
           if (!home) continue
           addGoods(home, goods)
-          home.morale = Math.min(100, home.morale + 4)
+          home.morale = cheer(home.morale + 4)
           if (vid !== v.id) log(s, ev.at, home.playerId, `Your soldiers marched with ${V(v)} on ${c.name}, and won. Yours: ${tallyText(r.tally[vid] ?? { lost: 0, wounded: 0, captured: 0, ran: 0, unhurt: 0 })}. Your share of the plunder came home: ${fmtGoods(goods)}.`, 'good')
         }
         // our people they held come home, and what they'd carried off from us goes out with the shares
@@ -1849,7 +1890,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
         for (const vid of new Set(groups.map((g) => g.village))) {
           const home = s.villages[vid]
           if (!home) continue
-          home.morale = Math.max(0, home.morale - 5)
+          home.morale = cheer(home.morale - 5)
           if (vid !== v.id) log(s, ev.at, home.playerId, `Your soldiers marched with ${V(v)} on ${c.name}, and were beaten back. Yours: ${tallyText(r.tally[vid] ?? { lost: 0, wounded: 0, captured: 0, ran: 0, unhurt: 0 })}.`, 'monster')
         }
         c.lair.strength = round2(c.lair.strength * 1.1)
@@ -1879,7 +1920,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
           dungeon.raids -= 1
           log(s, ev.at, p.id, `${D.win} Loot: ${fmtGoods(D.loot)}.${dungeon.raids <= 0 ? ' ' + D.empty : ''}`, 'good')
         } else {
-          v.morale = Math.max(0, v.morale - 4)
+          v.morale = cheer(v.morale - 4)
           dungeon.strength += 1
           log(s, ev.at, p.id, D.lose, 'monster')
         }
@@ -1892,7 +1933,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
         addGoods(v, loot)
         log(s, ev.at, p.id, `${CHEEK.win[lair_.kind]} Loot: ${fmtGoods(loot)}.`, 'good')
       } else {
-        v.morale = Math.max(0, v.morale - 6)
+        v.morale = cheer(v.morale - 6)
         lair!.strength += 1
         log(s, ev.at, p.id, CHEEK.lose[lair!.kind], 'monster')
       }
@@ -2175,6 +2216,17 @@ export function upgradeState(s: GameState, world: World, at: string) {
   stockTools(s, at)
   mergeMines(s, at)
   seamCoal(s, world)
+  moralePercent(s, at)
+}
+
+/** Morale became a percentage of a full day's work (2026-12-08): the old 0-100 scale made ×0.75 to ×1.25, so each
+ *  village's morale m becomes 75 + m/2 percent, the same output it had. */
+function moralePercent(s: GameState, at: string) {
+  if (s.moralePercent) return
+  s.moralePercent = true
+  const vs = Object.values(s.villages)
+  for (const v of vs) v.morale = cheer(75 + v.morale / 2)
+  if (vs.length) log(s, at, null, `Morale is a percentage now: at 100% your buildings make a full day's work, above it more, below it less. Every village's morale was converted so it makes just what it did. Newcomers settle only while morale is at least ${GROW_MORALE}%.`, 'info')
 }
 
 /** The share of stone deposits that turn out to be coal seams. */
@@ -2347,7 +2399,7 @@ function deliverCaravans(s: GameState, at: string) {
     s.arrived = [...(s.arrived ?? []), { ...c, fromName: s.villages[c.from]?.name, toName: to.name }].slice(-ARRIVED_KEPT)
     addGoods(to, c.goods)
     const gift = Object.keys(c.goods).some((g) => ['berries', 'cheese', 'relic', 'cloth', 'bread', 'tin'].includes(g))
-    if (gift) to.morale = Math.min(100, to.morale + 2)
+    if (gift) to.morale = cheer(to.morale + 2)
     log(s, c.arriveAt, to.playerId, `${s.villages[c.from] ? `${who(s, s.villages[c.from])}'s caravan` : 'A caravan from afar'} reached ${V(to)} with ${fmtGoods(c.goods)}.`, 'good')
     // and the sender hears it too: what was handed over, and when the crew will be home
     const from = s.villages[c.from]
@@ -2726,7 +2778,7 @@ export function streakBonus(p: Player, d: DayRecord, date: ISODate, at: string):
 
 export function produce(s: GameState, world: World, v: Village, p: Player, d: DayRecord, date: ISODate, prod: number, at: string, odds?: Odds, trace?: Source[], score?: number): Goods {
   const habitOn = (effect: string) => d.habitsDone.some((h) => p.habits.find((x) => x.id === h)?.effect === effect)
-  const moraleK = 0.75 + v.morale / 200
+  const moraleX = moraleK(v)
   const libraryK = habitOn('library') && done(v).some((b) => b.type === 'library') ? 1.05 : 1
   const streakK = 1 + streakBonus(p, d, date, at)
   const made: Goods = {}
@@ -2734,11 +2786,11 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
     const def = BUILDINGS[b.type]
     if (!def.produces && !def.mine && !def.smelts && !def.recipes) continue
     const role = onRole(v, def, at) ? 1.25 : 1
-    const k = prod * moraleK * libraryK * streakK * role
+    const k = prod * moraleX * libraryK * streakK * role
     const why: Factor[] | undefined = trace ? [] : undefined
     if (why) {
       why.push({ label: weekSeason(date) === 'winter' ? 'Winter: the buildings rest' : `Today's tasks: score ${score ?? '?'}/100`, value: times(prod) })
-      why.push({ label: `Morale ${Math.round(v.morale)}`, value: times(moraleK) })
+      why.push({ label: `Morale ${Math.round(v.morale)}%`, value: times(moraleX) })
       if (libraryK !== 1) why.push({ label: 'Library habit', value: times(libraryK) })
       if (streakK !== 1) why.push({ label: `Perfect days in a row: ${streakAfter(p, d, date, at)}`, value: times(streakK) })
       if (role !== 1) why.push({ label: "The village's calling", value: times(role) })
@@ -2868,12 +2920,12 @@ export const MORALE_PULL = 0.25
  *  buildings that cheer, and the devotions and sleep habits. The sum is the target. */
 export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, variety: number): MoralePart[] {
   const habitOn = (effect: string) => d.habitsDone.some((h) => p.habits.find((x) => x.id === h)?.effect === effect)
-  const cheer = done(v).filter((b) => BUILDINGS[b.type].morale)
+  const cheery = done(v).filter((b) => BUILDINGS[b.type].morale)
   return [
-    { label: 'Where it settles', value: 50, how: 'the starting point, before the rest' },
+    { label: 'Where it settles', value: MORALE_BASE, how: 'the starting point, before the rest' },
     { label: `Today's tasks: ${score}/100`, value: (score - 50) / 5, how: 'finish your tasks: a perfect day adds 10, half a day nothing, none takes 10 away' },
     { label: `Kinds of food eaten: ${variety}`, value: Math.max(-4, (variety - 2) * 3), how: 'a varied table: 3 for each kind past two (fields, gardens, fish, game, cheese, bread...)' },
-    { label: cheer.length ? cheer.map((b) => BUILDINGS[b.type].name).join(', ') : 'Buildings that cheer', value: cheer.reduce((a, b) => a + (BUILDINGS[b.type].morale ?? 0), 0), how: `build a ${BUILDINGS.chapel.name} (+${BUILDINGS.chapel.morale}) or a ${BUILDINGS.market.name} (+${BUILDINGS.market.morale})` },
+    { label: cheery.length ? cheery.map((b) => BUILDINGS[b.type].name).join(', ') : 'Buildings that cheer', value: cheery.reduce((a, b) => a + (BUILDINGS[b.type].morale ?? 0), 0), how: `build a ${BUILDINGS.chapel.name} (+${BUILDINGS.chapel.morale}) or a ${BUILDINGS.market.name} (+${BUILDINGS.market.morale})` },
     { label: 'Devotions habit', value: habitOn('morale') ? 6 : 0, how: 'keep the devotions habit today (+6)' },
     { label: 'Bed on time habit', value: habitOn('health') ? 2 : 0, how: 'keep the sleep habit today (+2)' },
   ]
@@ -2924,7 +2976,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
       notes.push('a family left to find food')
     }
   }
-  v.morale = Math.round(Math.max(0, Math.min(100, v.morale + (moraleTarget - v.morale) * MORALE_PULL)))
+  v.morale = cheer(v.morale + (moraleTarget - v.morale) * MORALE_PULL)
 
   // 2b. the winter night: wood or peat on the fire, a unit for every FUEL_PEOPLE people (peat first)
   if (winter) {
@@ -2941,7 +2993,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
       }
     }, () => [{ label: `${pop} people`, value: `1 for each ${FUEL_PEOPLE}: peat, then coal (it lasts twice as long), then wood` }, ...(stoves.equipped ? [{ label: `Iron stoves for ${Math.floor(stoves.equipped)}`, value: `÷${Math.round(stoves.efficiency * 100) / 100}` }] : [])])
     if (burn > 0.005) {
-      v.morale -= 6
+      v.morale = cheer(v.morale - 6)
       notes.push('no wood, peat or coal to burn: a cold night')
     } else if (want > 0) notes.push(`burned ${fmtGoods(burned)} to keep warm`)
   }
@@ -2959,7 +3011,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
       traced('Newcomers', () => welcome(s, v, ev.at, 'winter', n), () => [{ label: `${n} people`, value: `${TRAVEL_DAYS} days of food each` }])
       notes.push(`${n} newcomers settled`)
     } else {
-      notes.push(hungry ? 'no newcomers: the village went hungry in winter' : popCap(v) - v.population < 1 ? 'no newcomers: the homes are full' : `no newcomers: morale is under ${GROW_MORALE}`)
+      notes.push(hungry ? 'no newcomers: the village went hungry in winter' : popCap(v) - v.population < 1 ? 'no newcomers: the homes are full' : `no newcomers: morale is under ${GROW_MORALE}%`)
     }
   }
 

@@ -36,6 +36,27 @@ first, one line per change, saying what it means for the player). The game shows
 and `/news/changelog/` and the RSS feed list them all. A longer story goes in `site/news/<slug>.md`, linked from
 the entry's `post`.
 
+## The iOS and Android apps
+Capacitor (`capacitor.config.ts`, app id `com.playquex.app`, projects in `ios/` and `android/`). The apps **ship their
+own copy of the game**: `npm run build:app` builds only `/game/` into `dist-app/` (`QUEX_APP=1`, see `vite.config.ts`
+and `scripts/app-index.mjs`), and `npm run ios` / `npm run android` build, sync and open Xcode / Android Studio.
+- In the app, links to the site and links meant for others (invites, parent links, sign-in emails) go to
+  playquex.com: use `siteLink` / `shareBase` / `isNativeApp` from `src/app/site.ts`, never `location.origin`.
+- **An app can be a release behind the server.** The server stamps its rules fingerprint (`scripts/rules.mjs`, a
+  hash of `src/game`, `src/world`, `src/server/act.ts`) on every state and event; a client with other rules
+  (`Game.stale`) reloads the server's state instead of applying events itself, and shows an "Update" chip. If a
+  change would break older apps outright (new building, good or action kinds they can't draw), release the apps
+  first, then raise `minBuild` in `public/app.json`: older builds then show "Time to update" (`src/ui/Update.tsx`).
+- Every store release: bump `APP_BUILD` (and `APP_VERSION`) in `src/app/version.ts`; `build:app` copies them into
+  Xcode and Gradle (`scripts/app-version.mjs`). Set the real App Store id in `STORE_URL` once it exists.
+- Icons and splash: `npm run app:assets` (from `tools/make_icons.py` → `assets/`).
+- Android needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home` and
+  `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools` for `./gradlew`; Play signing reads
+  `android/keystore.properties` (gitignored, see `android/app/build.gradle`).
+- App Store rules the game now meets, keep them working: account deletion in the app (Account → Delete my account,
+  `quex-act` op `deleteAccount`), reporting players (`player_reports`, `src/ui/Report.tsx`), `/privacy/` and
+  `/support/` (`site/pages/*.md`). Turning Google sign-in on in the app would also need Sign in with Apple.
+
 ## Database
 Supabase project `snzgotquolwdbdnmbdov`. Schema changes go in a new file under
 `supabase/migrations/` and are applied on push to main, both by CI (`supabase db push --yes`)

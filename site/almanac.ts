@@ -12,7 +12,7 @@ import {
 } from '../src/game/data'
 import { CROP_SEASON, SEASON_WEEKS, type WeekSeason } from '../src/game/calendar'
 import { CARRY_EACH, needOf } from '../src/game/workers'
-import { VILLAGE_RADIUS } from '../src/game/reducer'
+import { GROW_MORALE, VILLAGE_RADIUS } from '../src/game/reducer'
 import { WAGON_LB } from '../src/game/market'
 import { shown, shownCost } from '../src/game/amount'
 import { esc, inline, readDocs, render, type Doc } from './md'
@@ -44,6 +44,7 @@ export const FACTS: Record<string, string> = {
   CROP_SPRING: pct(CROP_SEASON.spring),
   CROP_SUMMER: pct(CROP_SEASON.summer),
   CROP_AUTUMN: pct(CROP_SEASON.autumn),
+  GROW_MORALE: `${GROW_MORALE}%`,
 }
 
 const slug = (id: string) => id.replace(/_/g, '-')
@@ -216,7 +217,7 @@ ${legacy.length ? `<h2>No longer built</h2><p>${legacy.map((b) => this.building(
     if (def.popCap) rows.push(['Homes for', `${def.popCap} people`])
     if (def.storage) rows.push(['Stores', `${def.storage * FOOD_SCALE} rations of food`])
     if (def.defence) rows.push(['Defence', `+${def.defence}`])
-    if (def.morale) rows.push(['Morale', `+${def.morale}`])
+    if (def.morale) rows.push(['Morale', `+${def.morale}%`])
     const tools = Object.entries(TOOL_FAMILIES).filter(([, f]) => f.users.includes(def.id)).flatMap(([fam]) => TOOLS.filter((t) => t.family === fam))
     if (tools.length) rows.push(['Tools that help', tools.map((t) => this.good(t.id)).join(', ')])
     const recipes = def.recipes ? `<h2>What it makes</h2>

@@ -11,13 +11,18 @@
     "preview": "vite preview",
     "test": "vitest run",
     "art": "bash tools/build_art.sh",
-    "ios": "npm run build && npx cap sync ios && npx cap open ios",
+    "ios": "npm run build:app && npx cap sync ios && npx cap open ios",
     "world": "tsx scripts/dump-world.ts",
     "deploy": "bash scripts/deploy.sh",
-    "build:functions": "esbuild src/server/act.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=supabase/functions/quex-act/game.js",
-    "site": "tsx site/build.ts"
+    "build:functions": "esbuild src/server/act.ts --bundle --format=esm --platform=neutral --target=es2022 --define:__RULES__=\\\"$(node scripts/rules.mjs)\\\" --outfile=supabase/functions/quex-act/game.js",
+    "site": "tsx site/build.ts",
+    "build:app": "tsc -b && QUEX_APP=1 vite build && node scripts/app-index.mjs && node scripts/app-version.mjs",
+    "android": "npm run build:app && npx cap sync android && npx cap open android",
+    "app:sync": "npm run build:app && npx cap sync",
+    "app:assets": "python3 tools/make_icons.py && npx capacitor-assets generate --ios --android --iconBackgroundColor \"#141424\" --iconBackgroundColorDark \"#141424\" --splashBackgroundColor \"#141424\" --splashBackgroundColorDark \"#141424\""
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.2",
     "@capacitor/ios": "^8.6.2",
     "@supabase/supabase-js": "^2.119.0",
@@ -26,6 +31,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.6.2",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",

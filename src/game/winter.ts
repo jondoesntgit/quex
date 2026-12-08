@@ -3,7 +3,7 @@
  *  only: it mirrors the nightly tick's rules (see tick() in reducer.ts). */
 import { BUILDINGS, producesIn, EAT, FOOD, FOOD_SCALE, type BuildingId, type Good, type TaskSize } from './data'
 import { CROP_SEASON, weekday, weekSeason } from './calendar'
-import { defence, fieldRain, foodStock, storageCap } from './reducer'
+import { defence, fieldRain, foodStock, moraleK, storageCap } from './reducer'
 import { people } from './workers'
 import { HOMES } from './city'
 import type { ISODate, Village } from './types'
@@ -49,7 +49,7 @@ function keepsMade(v: Village, date: ISODate, score: number): number {
   const season = weekSeason(date)
   if (season === 'winter') return 0
   const prod = 0.15 + 0.85 * (score / 100)
-  const moraleK = 0.75 + v.morale / 200
+  const moraleX = moraleK(v)
   let t = 0
   for (const b of v.buildings) {
     if (b.progress < 1) continue
@@ -57,7 +57,7 @@ function keepsMade(v: Village, date: ISODate, score: number): number {
     const yields = producesIn(def, season)
     if (!yields) continue
     if (def.harvest && season !== 'autumn') continue
-    let k = prod * moraleK
+    let k = prod * moraleX
     if (def.harvest) k *= (0.25 + 0.75 * (b.sown ?? 1)) * fieldRain(b)
     else if (def.crop) k *= CROP_SEASON[season]
     for (const [g, n] of Object.entries(yields)) {
@@ -96,7 +96,7 @@ export function winterPrep(v: Village, today: ISODate, score: number): WinterPre
     status: `${r1(keeps)} of ${r1(target)} in store (grain, smoked fish, cheese). Your ${people(v)} villagers at home eat ${r1(need)} on Saturday.`,
     impact: keeps >= need
       ? 'Enough to get through, but with little to spare. Fresh food (fish, bread, berries, game) loses 30% every night, so it can\'t be counted on.'
-      : 'If the stores run out on Saturday, morale drops by 12 and a family may leave.',
+      : 'If the stores run out on Saturday, morale drops by 12% and a family may leave.',
     todo: keeps >= target ? [] : foodTodo,
   })
 
@@ -137,7 +137,7 @@ export function winterPrep(v: Village, today: ISODate, score: number): WinterPre
     status: kinds.length
       ? `${kinds.length} kind${kinds.length === 1 ? '' : 's'} of food in store: ${list}.${kinds.length === 2 ? ' That\'s enough to keep spirits even; a third kind lifts them.' : ''}`
       : 'No food in store.',
-    impact: `Villagers eat a little of each food they have. Three or more kinds lifts morale (+3 for each kind past two), one kind lowers it, and morale drives how much your buildings make.${fresh.length ? ` Fresh food (${fresh.map(goodName).join(', ')}) loses 30% a night, so gather it close to Saturday.` : ''}`,
+    impact: `Villagers eat a little of each food they have. Three or more kinds lifts morale (+3% for each kind past two), one kind lowers it, and morale drives how much your buildings make.${fresh.length ? ` Fresh food (${fresh.map(goodName).join(', ')}) loses 30% a night, so gather it close to Saturday.` : ''}`,
     todo: kinds.length >= 3 ? [] : [{ size: 'small', text: `Gather ${missing.length ? missing.map(goodName).join(', ').replace(/, ([^,]*)$/, ' or $1') : 'another food'} on your land (small tasks) for a ${kinds.length === 2 ? 'third' : 'new'} kind of food.` }],
   })
 

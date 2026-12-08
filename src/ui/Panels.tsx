@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor } from '../game/units'
 import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
-import { GROW_MORALE, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
+import { GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
 import { hands, jobs, needOf, people, spare, storesFull, toolsAtWork } from '../game/workers'
@@ -331,8 +331,8 @@ export function VillagePanel({ game, p, onAbandon, notify }: { game: Game; p: Pl
         <span>Winter: <b>{outlook.fed ? 'fed' : 'hungry'}</b> <small className="muted">(forecast)</small></span>
       </div>
       <div style={{ margin: '8px 0' }}>
-        <span className="muted">Morale {v.morale}</span>
-        <div className="bar"><i style={{ width: `${v.morale}%`, background: v.morale < 35 ? 'var(--danger)' : undefined }} /></div>
+        <span className="muted">Morale {v.morale}%: the buildings make ×{Math.round(v.morale) / 100}</span>
+        <div className="bar"><i style={{ width: `${(v.morale / MORALE_MAX) * 100}%`, background: v.morale < GROW_MORALE ? 'var(--danger)' : undefined }} /></div>
       </div>
       <WinterPrepCard game={game} p={p} o={outlook} />
       <Focus game={game} p={p} />
@@ -966,7 +966,7 @@ function Growth({ game, p, o }: { game: Game; p: Player; o: Outlook }) {
       : `Food for winter: about ${store} rations in store going into Saturday, short of the ${o.need} the winter night needs${winterDay.short ? ` (${Math.round(winterDay.short)} short)` : ''}: more fields, fishing, herds, or food that keeps`
   const checks = [
     { ok: room >= 1, text: room >= 1 ? `Room in the homes: ${Math.floor(v.population)} of ${popCap(v)} places` : `The homes are full (${popCap(v)} places): lay cobblestone, then build a cottage (12 more) or town house (24 more) in the city` },
-    { ok: v.morale >= GROW_MORALE, text: `Morale at least ${GROW_MORALE}: it's ${v.morale}${v.morale < GROW_MORALE ? ' (a varied larder, a good day, a chapel or devotions lift it)' : ''}` },
+    { ok: v.morale >= GROW_MORALE, text: `Morale at least ${GROW_MORALE}%: it's ${v.morale}%${v.morale < GROW_MORALE ? ' (a varied larder, a good day, a chapel or devotions lift it)' : ''}` },
     { ok: sunday ? !hungry : o.fed, text: fedText },
   ]
   const all = checks.every((c) => c.ok)

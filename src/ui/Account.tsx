@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { account, SupabaseStore, type AccountInfo, type AssistantLink } from '../app/supabase'
 import { clearMeta, eventId, type Game } from '../app/store'
 import { validate } from '../game/reducer'
+import { AdminReports } from './Report'
+import { siteLink } from '../app/site'
 import type { Player } from '../game/types'
 import { TodayPanel } from './Panels'
 import { Help } from './Help'
@@ -272,6 +274,43 @@ export function Account({ game, onClose, notify }: { game: Game; onClose: () => 
           <button className="btn" onClick={() => setPicking(true)} title="Switch to another account on this device">Switch account</button>
           <button className="btn primary" onClick={onClose}>Done</button>
         </div>
+        {info && !info.guest && <DeleteAccount email={info.email ?? ''} notify={notify} />}
+      </div>
+    </div>
+  )
+}
+
+/** Delete the account for good (App Store guideline 5.1.1(v): an account made in the app can be deleted in it). */
+function DeleteAccount({ email, notify }: { email: string; notify: (s: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true)
+    try {
+      await account.deleteAccount()
+      alert('Your account and your villages are deleted. Thanks for playing Quex.')
+      location.reload()
+    } catch (e) { notify(e instanceof Error ? e.message : String(e)); setBusy(false) }
+  }
+  if (!open) return (
+    <p style={{ margin: '14px 0 0', textAlign: 'right' }}>
+      <button className="linkbtn muted" onClick={() => setOpen(true)}>Delete my account…</button>
+    </p>
+  )
+  return (
+    <div className="danger-zone" style={{ marginTop: 14, borderTop: '2px solid var(--ink)', paddingTop: 10 }}>
+      <label style={{ marginTop: 0 }}>Delete my account</label>
+      <p style={{ margin: '0 0 6px' }}>
+        This deletes <b>{email}</b> and everything in it, for good: your villages in every world (their land is freed),
+        your tasks and task names, your streaks, parent links and assistant links. Other players see only that
+        a player left. It can't be undone. See <a href={siteLink('/privacy/')} target="_blank" rel="noopener">Privacy</a>.
+      </p>
+      <label style={{ marginTop: 6 }}>Type DELETE to confirm</label>
+      <div className="row" style={{ gap: 6 }}>
+        <input type="text" value={typed} autoCapitalize="characters" onChange={(e) => setTyped(e.target.value)} style={{ flex: 1 }} />
+        <button className="btn" onClick={() => { setOpen(false); setTyped('') }}>Cancel</button>
+        <button className="btn danger" disabled={busy || typed.trim().toUpperCase() !== 'DELETE'} onClick={() => void go()}>{busy ? 'Deleting…' : 'Delete'}</button>
       </div>
     </div>
   )
@@ -325,9 +364,10 @@ function WorldSettings({ game, remote, notify }: { game: Game; remote: SupabaseS
   }
   // people with a village here who aren't admins yet
   const candidates = [...new Set(a.owners.map((o) => o.user))].filter((u) => !a.admins.includes(u))
-  const link = worldUrl(game.meta.worldSeed)
+  const link = worldUrl(game.meta.worldSeed, {}, true)
   return (
     <>
+      <AdminReports game={game} notify={notify} />
       <label>World <span className="muted">(you're an admin)</span></label>
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <input type="checkbox" id="world-public" checked={a.public} disabled={busy}

@@ -22,6 +22,8 @@ import { Onboarding, type Spot } from './ui/Onboarding'
 import { GuestPanel, LogPanel, PartyPanel, TodayPanel, VillagePanel } from './ui/Panels'
 import { linkedSpot, SIZE_LABEL, spendables, useGame } from './ui/helpers'
 import { Icon } from './ui/Icon'
+import { StaleChip } from './ui/Update'
+import { useReports } from './ui/Report'
 
 type Tab = 'today' | 'village' | 'party' | 'log'
 
@@ -147,6 +149,8 @@ function Main({ game }: { game: Game }) {
   const [managing, setManaging] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showAccount, setShowAccount] = useState(false)
+  // admins: players reported to them in this world (a chip in the top bar)
+  const { reports } = useReports(game)
   const [showHelp, setShowHelp] = useState(false)
   const [showNews, setShowNews] = useState(false)
   const [showCaravans, setShowCaravans] = useState(false)
@@ -277,12 +281,14 @@ function Main({ game }: { game: Game }) {
         <span className="chip title">QUEX</span>
         <button className="chip" onClick={() => setShowSeason(true)} title="How long the world has left">{SEASON_ICON[season]} {season} · wk {Math.min(week, SEASON_WEEKS)}/{SEASON_WEEKS}</button>
         {p && <span className="chip score"><Icon name="star" size={16} /> <b>{score}</b>/100</span>}
-        {v && <button className="chip" onClick={() => setShowVillage(true)} title="What lifts your village's work, morale and numbers"><Icon name="people" size={16} /> {Math.floor(v.population)} · morale {v.morale}</button>}
+        {v && <button className="chip" onClick={() => setShowVillage(true)} title="What lifts your village's work, morale and numbers"><Icon name="people" size={16} /> {Math.floor(v.population)} · morale {v.morale}%</button>}
         <span className="spacer" />
         {p && game.meta.localPlayers.length > 1 && <span className="chip">{p.name}</span>}
         {game.store instanceof SupabaseStore && game.store.offline && (
           <span className="chip" title="No connection: you're playing from this device's copy of the world. Your changes will send when you're back online.">📴 Offline</span>
         )}
+        {game.stale && <StaleChip />}
+        {reports.length > 0 && <button className="chip" onClick={() => setShowAccount(true)} title="Players reported to you as this world's admin">⚑ {reports.length} report{reports.length > 1 ? 's' : ''}</button>}
         <button className="chip" onClick={() => setShowCaravans(true)} title="Caravans on the road and lately arrived">
           Caravans{game.state.caravans.length > 0 && ` · ${game.state.caravans.length}`}
         </button>

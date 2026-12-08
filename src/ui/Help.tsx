@@ -1,8 +1,9 @@
 import { ACTIONS, BUILDINGS, GOOD_LABEL, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, SIZE_POINTS, STATION_RATE, STREAK_MAX, STREAK_STEP, type Good } from '../game/data'
 import { SEASON_WEEKS } from '../game/calendar'
-import { VILLAGE_RADIUS } from '../game/reducer'
+import { GROW_MORALE, VILLAGE_RADIUS } from '../game/reducer'
 import { ROLE_INFO } from './helpers'
 import { siteLink } from '../app/site'
+import { APP_BUILD, APP_VERSION, platform } from '../app/version'
 
 /** The player's guide. Numbers come from the game's own data so the guide
  *  stays true when the rules change. */
@@ -90,7 +91,7 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
             <li>Each night the villagers taste every food in store, then fill up on fresh food before touching what keeps, so as little as possible spoils. Eating a variety of foods lifts morale. Running short hurts morale, and families may leave.</li>
             <li><b>Food:</b> a village should need no more than about 40% of its people on food. A <b>field</b> is sown in spring (half a crew, Sunday and Monday), idle in summer, and reaped in autumn (a full crew, Thursday and Friday): about half the village for those two days feeds it all week on grain alone, and ground left unsown still gives a quarter. <b>Gardens</b> make about 3 rations a worker of vegetables, a different one each season (worts in spring, peas in summer, turnips in autumn), and no grain, <b>fishing</b> about 3 (on the sea or a river), <b>hunters</b> about 4 from the game around the lodge (they never take the last of it), and a <b>sheep pen</b> about 5, net of winter feed. <b>Tools</b> (Village tab) raise these: scythes, fishing spears, boats, bows, muskets.</li>
             <li><b>Workers:</b> your people at home do the work. Each building needs a good few hands (a field 10 at harvest, a mine 15, a kiln 5), and one with half its workers makes half as much. The village manages its workers for you (food buildings first; once the stores are full, only enough on food to feed everyone, the rest on other work), or switch that off in the Village tab and assign them yourself. People not working are free to go with a caravan or as troops; while they're away they're still yours (their houses kept), but they can't work until they're home.</li>
-            <li><b>More people</b> come once a year: on <b>Sunday night</b>, the first night of spring after the Saturday winter. A fifth of the village again arrives, with three days of food, if three things hold: room in the homes (the village square holds 30; each cottage you build in the city holds 12 more, each town house 24; lay cobblestone next to the city first), morale of at least 45, and <b>enough food to get through winter</b>: nobody went hungry on Saturday night. No one joins on the other nights of the week.</li>
+            <li><b>More people</b> come once a year: on <b>Sunday night</b>, the first night of spring after the Saturday winter. A fifth of the village again arrives, with three days of food, if three things hold: room in the homes (the village square holds 30; each cottage you build in the city holds 12 more, each town house 24; lay cobblestone next to the city first), morale of at least {GROW_MORALE}%, and <b>enough food to get through winter</b>: nobody went hungry on Saturday night. No one joins on the other nights of the week.</li>
             <li><b>Food for winter:</b> the Village tab forecasts it all week. It runs the days to Saturday as the nights will run them, at your usual score: the grain still in your fields (reaped Thursday and Friday), what everything else makes, what the village eats and what spoils, and says whether the stores will see you through the winter night. If you assign workers yourself, it assumes everyone not on food goes to the fields when they need sowing or reaping.</li>
             <li><b>The morning report:</b> the first time you open Quex after a night, it shows what the night made and used, building by building, and why: your score, morale, workers, tools, water and the season. Read it again from <b>Last night</b> on the Village tab.</li>
           </ul>
@@ -250,7 +251,9 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
           </p>
         </details>
         <p className="muted build" title={`Built ${new Date(__BUILD_TIME__).toLocaleString()}`}>
-          Version {__BUILD_COMMIT__} · built {new Date(__BUILD_TIME__).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {platform() !== 'web' && <>App {APP_VERSION} ({APP_BUILD}) · </>}Version {__BUILD_COMMIT__} · built {new Date(__BUILD_TIME__).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {' · '}<a href={siteLink('/support/')} target="_blank" rel="noopener">Support</a>
+          {' · '}<a href={siteLink('/privacy/')} target="_blank" rel="noopener">Privacy</a>
         </p>
       </div>
     </div>

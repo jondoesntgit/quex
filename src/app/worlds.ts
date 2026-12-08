@@ -2,15 +2,17 @@
  *  - FAMILY: the friends-and-family playtest. Anyone can look; only its
  *    players (and people its admins let in) can play.
  *  - SANDBOX: open to anyone on the internet who wants to try Quex. */
+import { shareBase } from './site'
 export const FAMILY_WORLD = 'quex-season-1'
 export const SANDBOX_WORLD = 'quex-sandbox'
 
 export const worldName = (seed: string) =>
   seed === FAMILY_WORLD ? 'the family playtest world' : seed === SANDBOX_WORLD ? 'the sandbox' : `world "${seed}"`
 
-/** A link to the game in this world (always names the world, so it works whatever the visitor's default is). */
-export function worldUrl(seed: string, params: Record<string, string> = {}): string {
-  const u = new URL(location.origin + location.pathname)
+/** A link to the game in this world (always names the world, so it works whatever the visitor's default is).
+ *  `share`: for someone else to open (in the app, the live site's address). */
+export function worldUrl(seed: string, params: Record<string, string> = {}, share = false): string {
+  const u = new URL(share ? shareBase() : location.origin + location.pathname)
   u.searchParams.set('seed', seed)
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
   return u.toString()

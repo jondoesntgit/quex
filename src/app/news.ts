@@ -14,6 +14,17 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-08',
+    title: 'Morale in percent, reports and privacy',
+    items: [
+      'Morale is a percentage of a full day\'s work: at 100% your buildings make what they should, at 120% a fifth more, at 80% a fifth less. It settles at 100%, and your village\'s morale was converted so it makes just what it did.',
+      'Newcomers settle on Sunday as long as morale is at least 75%.',
+      'Report a player: tap their village, then ⚑ Report. The world\'s admins are told, and can rename them.',
+      'Delete your account any time from Account → Delete my account. Your villages leave every world and your name is wiped from it.',
+      'New Privacy and Support pages, linked from the bottom of the ? guide.',
+    ],
+  },
+  {
     date: '2026-12-02',
     title: 'Roads, stone and asking first',
     post: 'hello',
