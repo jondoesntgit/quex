@@ -195,12 +195,28 @@
    0.9
   ]
  ],
- "k_forge_wagon": [
+ "k_workshop_wagon_forge_kit": [
   [
    0.24,
    0.16,
    0.46,
    1.0
+  ]
+ ],
+ "k_workshop_wagon_smoking_rack": [
+  [
+   0.06,
+   0.12,
+   0.3,
+   0.8
+  ]
+ ],
+ "k_workshop_wagon_field_oven": [
+  [
+   0.16,
+   0.16,
+   0.42,
+   0.8
   ]
  ]
 }

@@ -59,12 +59,14 @@ check(/can't be undone/.test(await text('.confirm')), 'splitting says it cannot 
 await page.getByRole('button', { name: 'No, keep it whole' }).click()
 check((await page.locator('.token').allInnerTexts()).includes('B'), 'saying no keeps the action whole')
 
-// gather stone, through the confirmation
+// gather something, through the confirmation: whatever the village's own hex offers (loose stone on stony ground,
+// grain from a deposit, clay...: the land varies from world to world)
 const cx = box.x + box.width / 2, cy = box.y + box.height / 2
 await page.mouse.click(cx, cy)
 await page.waitForTimeout(350)
 await page.getByRole('button', { name: /^Gather…/ }).click()
-await page.getByRole('button', { name: /Pick up loose stone/ }).click()
+await page.waitForTimeout(250)
+await page.locator('.inspector .actions button:not([disabled])').first().click()
 await page.waitForTimeout(250)
 check(/You spend/i.test(await text('.confirm')) && /You get/i.test(await text('.confirm')), 'gathering shows what is spent and what you get')
 await page.screenshot({ path: `${out}/05-gather-confirm.png` })
@@ -75,8 +77,20 @@ await page.waitForTimeout(400)
 let built = false
 const offs = []
 for (let dy = -150; dy <= 150; dy += 30) for (let dx = -200; dx <= 200; dx += 48) offs.push([dx, dy + (Math.abs(dx / 48) % 2 ? 16 : 0)])
-for (const [dx, dy] of offs) {
-  if (!dx && !dy) continue
+// (the dev build's window.quexGame says where the city's cobbles are: tap one of those first, then look around)
+const cobbled = await page.evaluate(() => {
+  const g = window.quexGame, view = window.quexView
+  if (!g || !view) return null
+  const v = g.state.villages[g.state.players[g.meta.activePlayer].villageId]
+  const i = (v.city ?? []).find((j) => j !== v.row * g.world.width + v.col)
+  if (i === undefined) return null
+  const col = i % g.world.width, row = Math.floor(i / g.world.width)
+  view.centreOn(col, row, g.world.cells[i].tier, 0.5)
+  return { col, row }
+})
+await page.waitForTimeout(400)
+for (const [dx, dy] of cobbled ? [[0, 0], ...offs] : offs) {
+  if (!dx && !dy && !cobbled) continue
   await page.mouse.click(cx + dx, cy + dy)
   await page.waitForTimeout(150)
   if (!/Cobbled city/.test(await text('.inspector')) || /'s Village/.test(await text('.inspector'))) continue
@@ -103,8 +117,31 @@ check(cap2 && Number(cap2[2]) === 42, `the cap is 42 after one cottage (${cap2 ?
 await page.locator('.tab.on').click()
 await page.waitForTimeout(300)
 
-// cobblestone on an open hex beside the city
-let laid = false
+// cobbles cost stone (a new village starts a load short): pick some up on stony ground nearby first
+let picked = false
+for (const [dx, dy] of offs) {
+  await page.mouse.click(cx + dx, cy + dy)
+  await page.waitForTimeout(150)
+  const gather = page.getByRole('button', { name: /^Gather…/ })
+  if (!(await gather.count())) continue
+  await gather.click()
+  await page.waitForTimeout(150)
+  const pick = page.locator('.inspector .actions button:not([disabled])', { hasText: /Pick up loose stone|Gather stone/ })
+  if (await pick.count()) {
+    await pick.first().click()
+    await page.waitForTimeout(250)
+    await page.getByRole('button', { name: 'Yes, do it' }).click()
+    await page.waitForTimeout(400)
+    picked = true
+    break
+  }
+  await page.keyboard.press('Escape')
+}
+if (picked) console.log('ok   picked up stone for the cobbles')
+await page.keyboard.press('Escape')
+
+// cobblestone on an open hex beside the city (with no stony ground nearby, the button has to say what it's short of)
+let laid = false, explains = false
 for (const [dx, dy] of offs) {
   await page.mouse.click(cx + dx, cy + dy)
   await page.waitForTimeout(150)
@@ -112,6 +149,7 @@ for (const [dx, dy] of offs) {
   if (!(await build.count())) continue
   await build.click()
   const lay = page.getByRole('button', { name: /^Lay cobblestone/ })
+  if (!picked && await lay.count() && /stone/i.test(await lay.first().innerText())) { explains = true; break }
   if (await lay.count() && await lay.isEnabled()) {
     await lay.click()
     await page.waitForTimeout(250)
@@ -122,7 +160,7 @@ for (const [dx, dy] of offs) {
   }
   await page.keyboard.press('Escape')
 }
-check(laid, 'laid cobblestone beside the city')
+check(picked ? laid : explains, picked ? 'laid cobblestone beside the city' : 'cobblestone says what stone it needs (no stony ground nearby to pick)')
 await page.keyboard.press('Escape')
 await page.mouse.move(cx, cy)
 await page.mouse.wheel(0, -120)

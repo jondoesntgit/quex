@@ -8,6 +8,10 @@ export const SANDBOX_WORLD = 'quex-sandbox'
 /** the nomad world (see src/world/modes.ts): a small party's wagon trains crossing from west to east */
 export const NOMAD_WORLD = 'quex-nomad-1'
 
+/** A world's short name, for the world switcher's chip. */
+export const shortName = (seed: string) =>
+  seed === FAMILY_WORLD ? 'Family' : seed === SANDBOX_WORLD ? 'Sandbox' : seed === NOMAD_WORLD ? 'Nomad' : seed
+
 export const worldName = (seed: string) =>
   seed === FAMILY_WORLD ? 'the family playtest world' : seed === SANDBOX_WORLD ? 'the sandbox' : seed === NOMAD_WORLD ? 'the nomad world' : `world "${seed}"`
 

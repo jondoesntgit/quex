@@ -38,6 +38,19 @@ export interface Habit {
   goal?: { target: number; unit: string }
 }
 
+/** A person's task list: the part of a player that is theirs in every world they play (see src/server/ledger.ts).
+ *  Each world keeps its own record of which nights it has worked out (DayRecord.ticked) and what follows from them. */
+export interface Ledger {
+  days: Record<ISODate, Omit<DayRecord, 'ticked'>>
+  habits: Habit[]
+  habitSlots: number
+  freezes: number
+  tokens: Token[]
+  resetHour: number
+  resetChangedAt: string | null
+  tz: number
+}
+
 export interface Player {
   id: string
   name: string
@@ -83,6 +96,12 @@ export interface Building {
   herd?: number[]
   /** a nomad world's old mine, opened again (it cost REOPEN_COST, so pulling it down gives back half of that) */
   reopened?: true
+  /** a workshop wagon's fitting (the trade it works at), if one is installed */
+  fitting?: import('./data').Fitting
+  /** the day (the builder's) it was finished: a crop gives nothing that night (unset for older buildings) */
+  builtOn?: ISODate
+  /** what its walls were built of, when not as listed (see costIn) */
+  material?: import('./data').Wall
 }
 
 export interface Village {
@@ -144,10 +163,18 @@ export interface Village {
   /** old save: tools the village had made (now goods in the stores: see stockTools) */
   tools?: string[]
 
+  /** what the player would like from other villages, and what they have to spare (their trade wishes, for the party to see) */
+  wants?: Good[]
+  surplus?: Good[]
   /** a wagon train in a nomad world (see nomad.ts): its centre (col, row) is the hearth wagon */
   nomad?: true
   /** the train on the road to a new camp */
   trek?: import('./nomad').Trek
+  /** a nomad camp: the places it has listened to the gossip at today, and the rumours it has heard (newest last) */
+  heard?: { date: ISODate; places: number[] }
+  rumours?: { at: string; text: string; col: number; row: number; place: string }[]
+  /** a nomad camp's own seagoing ships moored offshore (where it last landed with each) */
+  moored?: { col: number; row: number }[]
   /** when it got into the camp it's in */
   campedAt?: string
   /** the last night its oxen went hungry (they pull slower the next day: see graze.ts) */
@@ -158,7 +185,7 @@ export interface Village {
   cleared: number[]
   winterForecast: 'stocked' | 'tight' | 'hungry'
   /** today's barters with the merchants: what was bought from each (see game/market) */
-  trade?: { date: ISODate; took: Partial<Record<'ship' | 'barge' | 'caravan' | 'pedlar', Goods>>; got?: Partial<Record<'ship' | 'barge' | 'caravan' | 'pedlar', Goods>> }
+  trade?: { date: ISODate; took: Partial<Record<import('./market').MerchantKind, Goods>>; got?: Partial<Record<import('./market').MerchantKind, Goods>> }
 }
 
 /** One line of a night's breakdown: a building's shift (or the village eating, or food spoiling), what it
@@ -267,6 +294,8 @@ export interface GameState {
   lairs: LairState[]
   /** hexes any player has seen: fog of war is shared by the whole world */
   revealed: number[]
+  /** hexes known only from gossip (a nomad world's): on the map under a haze until someone sees them */
+  rumoured?: number[]
   log: LogEntry[]
   /** count of applied events (for sync) */
   version: number
@@ -307,6 +336,10 @@ export interface GameState {
   /** a nomad world: when each player's train reached the goal town, and when the last of them did */
   reached?: Record<string, string>
   won?: string
+  /** a nomad world: what the trains have given towards each ship crossing, by ferry index (see SHIP_COST) */
+  ships?: Record<number, Goods>
+  /** a nomad world: sheep each band of herders has sold, by place index (see HERD_SPARE) */
+  herdsSold?: Record<number, number>
   /** a nomad world: how much grass each grazed or mown hex had left, as of a day (see graze.ts) */
   grazed?: Record<number, { left: number; date: ISODate }>
 }
@@ -346,7 +379,7 @@ export type GameEvent =
   /** log progress toward a habit's daily goal (negative to correct a mistake) */
   | (Base & { t: 'drink'; date: ISODate; habitId: string; amount: number })
   | (Base & { t: 'freeze'; date: ISODate })
-  | (Base & { t: 'act'; tokenId: string; /** a second half-done token, merged with the first into a whole action */ tokenId2?: string; action: ActionKind; col: number; row: number; building?: BuildingId; to?: string; goods?: Goods; /** troops sent to a neighbour's palisade, or marching on a raid */ troops?: number; /** how a raid goes about it */ strategy?: import('./battle').Strategy; /** a caravan's people, and the food they take for the road */ crew?: number; food?: Goods; /** a welcoming caravan to a new village: no action needed (see welcomeOpen) */ welcome?: boolean; /** a home built in the city (for an upgrade, the town house that replaces the cottage at `replace`) */ home?: Home; replace?: number })
+  | (Base & { t: 'act'; tokenId: string; /** a second half-done token, merged with the first into a whole action */ tokenId2?: string; action: ActionKind; col: number; row: number; building?: BuildingId; to?: string; goods?: Goods; /** troops sent to a neighbour's palisade, or marching on a raid */ troops?: number; /** how a raid goes about it */ strategy?: import('./battle').Strategy; /** a caravan's people, and the food they take for the road */ crew?: number; food?: Goods; /** a welcoming caravan to a new village: no action needed (see welcomeOpen) */ welcome?: boolean; /** a home built in the city (for an upgrade, the town house that replaces the cottage at `replace`) */ home?: Home; replace?: number; /** what to build it of (walls of wood, stone or brick), when not as listed */ material?: import('./data').Wall; /** refit: the fitting to install in a workshop wagon (none: take its fitting out) */ fitting?: import('./data').Fitting })
   | (Base & { t: 'tick'; date: ISODate })
   | (Base & { t: 'resetHour'; hour: number })
   /** change the player's display name (themselves, or a guardian for them) */
@@ -360,7 +393,7 @@ export type GameEvent =
   /** the player has had these notices (arrival ids, `night:<date>` for a morning report), on any device */
   | (Base & { t: 'seen'; ids: string[] })
   /** barter with a merchant calling at the village today (game/market) */
-  | (Base & { t: 'barter'; merchant: 'ship' | 'barge' | 'caravan' | 'pedlar'; give: Goods; take: Goods })
+  | (Base & { t: 'barter'; merchant: import('./market').MerchantKind; give: Goods; take: Goods })
   /** give up this village entirely; the player can found a new one */
   | (Base & { t: 'abandon'; /** the account was deleted: forget the player's name too (see abandon) */ forget?: boolean })
   /** who works where: the village decides (auto), or the player assigns by building id */
@@ -375,6 +408,17 @@ export type GameEvent =
   | (Base & { t: 'garrison'; detachment: string; accept: boolean })
   /** load goods onto a neighbour's caravan on its way to you, for its crew to carry home to them (free: no action) */
   | (Base & { t: 'sendBack'; caravan: string; goods: Goods })
+  /** what the player would like from other villages, and what they can spare (free; replaces both lists) */
+  | (Base & { t: 'wishes'; wants: Good[]; surplus: Good[] })
+  /** the person's task list (one for all their worlds, see src/server/ledger.ts), set on their village here by the
+   *  game server: their days' tasks and habits, their habits, freezes and unspent actions */
+  | (Base & { t: 'ledger'; ledger: Ledger; why?: string })
+  /** a nomad camp: leave goods behind (free), when the wagons can't carry them all */
+  | (Base & { t: 'dump'; goods: Goods })
+  /** a nomad camp: listen to the gossip at an NPC place within reach (free, once a day at each) */
+  | (Base & { t: 'gossip'; place: number })
+  /** a nomad camp: give goods towards the ship at a slipway (free) */
+  | (Base & { t: 'contribute'; ferry: number; goods: Goods })
   /** a nomad camp: stop the train where it is and make camp there (free) */
   | (Base & { t: 'halt' })
   /** a nomad camp: move one of its wagons (or flocks) to another hex of the camp (free) */

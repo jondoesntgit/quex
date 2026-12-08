@@ -1,7 +1,7 @@
 /** How amounts are shown to players. Weights are in pounds; a wagon load is WAGON_LB. Food is counted in
  *  rations (one person's food for a day) however the stores hold it; everything else bulk is in wagon loads. */
 import { FOOD, isBulk, type Good } from './data'
-import { WAGON_LB } from './market'
+import { VALUE, WAGON_LB, WEIGHT } from './market'
 import { shown, STEP } from './amount'
 
 const n1 = (x: number) => Math.round(x * 10) / 10
@@ -24,4 +24,19 @@ export const shownStock = (g: Good, n: number) => shown(rationsOf(g, n), stepFor
 export function fmtAmount(g: Good, n: number): string {
   if (FOOD[g]) return `${shownStock(g, n)} rations`
   return `${shownStock(g, n)}${isBulk(g) ? ' loads' : ''}`
+}
+
+/** What one of a good weighs and is worth, by the unit it's shown in: a ration of food, a wagon load of bulk goods,
+ *  a pinch of salt, a piece of anything else. `lb` in pounds, `copper` in copper coins. */
+export function unitOf(g: Good): { unit: string; lb: number; copper: number } {
+  const per = FOOD[g]?.value ?? 1
+  const unit = FOOD[g] ? 'ration' : g === 'salt' ? 'pinch' : isBulk(g) ? 'load' : g === 'ox' || g === 'sheep' ? 'head' : 'piece'
+  return { unit, lb: WEIGHT[g] / per, copper: VALUE[g] / per / VALUE.copper }
+}
+/** "2 lb · 0.1 copper a ration" */
+export function unitText(g: Good): string {
+  const u = unitOf(g)
+  const lb = u.lb >= 10 ? Math.round(u.lb).toLocaleString('en') : u.lb >= 1 ? String(Math.round(u.lb * 10) / 10) : String(Math.round(u.lb * 100) / 100)
+  const cu = u.copper >= 10 ? Math.round(u.copper) : u.copper >= 1 ? Math.round(u.copper * 10) / 10 : Math.round(u.copper * 100) / 100
+  return `${lb} lb · ${cu} copper a ${u.unit}`
 }

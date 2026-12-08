@@ -9,15 +9,15 @@
  *  (preview.test.ts checks it against the reducer). Nothing here changes the game. */
 import { ACTIONS, BUILDINGS, FOOD, FOOD_SCALE, GATHER, gatherAmount, GOOD_LABEL, type ActionKind, type BuildingId, type TaskSize } from './data'
 import { DEPLETION_FROM, gameLeft, leftAt } from './deposits'
-import { PAVE_COST, buildCost, buildingAt, fmtCost, fmtGoods, landAt, landFn, cellIndex, refundOf, moraleK, reopens, shift } from './reducer'
+import { standingTrees, actCost, buildCost, buildingAt, fmtCost, fmtGoods, landAt, landFn, cellIndex, refundOf, moraleK, reopens, shift } from './reducer'
 import { HAY_CUT, linkCamps, planTrek, trekTimes } from './nomad'
 import { WEAK_OXEN, weakOxen } from './graze'
-import { COBBLE_COST, HOMES } from './city'
+import { HOMES } from './city'
 import { campAt, fittingText, forecast } from './camps'
 import { STRATEGIES, type Strategy } from './battle'
 import { stationed } from './garrison'
 import type { GameState, Home, Player } from './types'
-import { WELL_COST, clayLeft, clayRenews, mountainSpring } from './water'
+import { clayLeft, clayRenews, mountainSpring } from './water'
 import { hasTrees, treeCount } from '../world/land'
 import type { World } from '../world/types'
 import { playerDate } from './calendar'
@@ -33,7 +33,7 @@ export function taskText(tok: { size: TaskSize; strength: number; merged?: boole
 }
 
 export function outcome(world: World, s: GameState, p: Player, action: ActionKind, col: number, row: number,
-  extra: { building?: BuildingId; home?: Home; troops?: number; strategy?: Strategy; goods?: Record<string, number> } = {}, tok: { size: TaskSize; strength: number; merged?: boolean }, at: string): Outcome {
+  extra: { building?: BuildingId; home?: Home; troops?: number; strategy?: Strategy; goods?: Record<string, number>; material?: import('./data').Wall } = {}, tok: { size: TaskSize; strength: number; merged?: boolean }, at: string): Outcome {
   const v = s.villages[p.villageId]
   const i = cellIndex(world, col, row)
   const land = landAt(world, s, i)
@@ -132,7 +132,10 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
     }
     case 'chop': {
       out.gets.push(`+${round2((land.terrain === 'forest' ? 3 : 1) * k)} timber`)
-      out.notes.push('The forest stays as thick as it was: you can cut wood here as often as you like.')
+      if (world.nomad) {
+        const left = standingTrees(world, s, i) - 1
+        out.notes.push(left > 0 ? `A tree comes down: ${left} left on this hex. Woods here grow back only a tree a winter.` : 'The last tree on this hex comes down: the land is bare.')
+      } else out.notes.push('The forest stays as thick as it was: you can cut wood here as often as you like.')
       break
     }
     case 'clear': {
@@ -161,15 +164,15 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       break
     }
     case 'pave':
-      out.spends.push(fmtCost(PAVE_COST))
+      out.spends.push(fmtCost(actCost('pave', extra.material)))
       out.gets.push(world.cells[i].riverTo !== -1 && !s.villages[p.villageId]?.roads.includes(i) ? 'A stone bridge carries a paved road over the river' : 'Stone paving: caravans along it go 9x faster than cross-country, and carry more')
       break
     case 'well':
-      out.spends.push(fmtCost(WELL_COST))
+      out.spends.push(fmtCost(actCost('well', extra.material)))
       out.gets.push('A well: fresh water that never runs dry, for herds within a hex')
       break
     case 'cobble': {
-      out.spends.push(fmtCost(COBBLE_COST))
+      out.spends.push(fmtCost(actCost('cobble', extra.material)))
       out.gets.push('A hex of cobbled city: homes can stand on it, and it joins the cobbles beside it')
       if (hasTrees(land)) {
         const n = treeCount(land)
@@ -179,7 +182,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       break
     }
     case 'upgrade': {
-      out.spends.push(fmtCost(HOMES.townhouse.cost))
+      out.spends.push(fmtCost(actCost('upgrade', extra.material)))
       out.gets.push('A town house in place of the cottage', `Room for ${HOMES.townhouse.cap - HOMES.cottage.cap} more villagers (${HOMES.townhouse.cap} instead of ${HOMES.cottage.cap})`)
       out.notes.push('The cottage is pulled down; its materials are not returned.')
       break
@@ -188,7 +191,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       const h = extra.home
       if (!h) break
       const def = HOMES[h.kind]
-      out.spends.push(fmtCost(def.cost))
+      out.spends.push(fmtCost(actCost('home', extra.material, h)))
       if (def.storage) {
         out.gets.push(`A ${def.name.toLowerCase()} in the city`, `Room to store ${def.storage * FOOD_SCALE} more rations`)
         out.notes.push(def.blurb)
@@ -207,6 +210,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       if (extra.goods && Object.keys(extra.goods).length) out.spends.push(`${fmtCost(extra.goods)} for the ferry`)
       out.gets.push(`A new camp ${plan.path.length - 1} hexes away: there ${hours < 30 ? `in about ${Math.max(1, Math.round(hours))} hours` : `in about ${Math.round(hours / 2.4) / 10} days`}`)
       if (plan.ferries.length) out.notes.push(`Crossing by ${plan.ferries.map((f) => world.nomad!.ferries[f.ferry].name).join(' and ')}.`)
+      if (plan.sails) out.spends.push(`${plan.sails} seagoing ship${plan.sails === 1 ? '' : 's'}: the train sails ${plan.sails === 1 ? 'it' : 'them'} over and leaves ${plan.sails === 1 ? 'it' : 'them'} at the far shore`)
       if (slow > 1) out.warn = 'Your oxen went hungry last night: the train will go slowly.'
       out.notes.push('On the road the camp works nothing, and fields and mines it leaves behind stay where they are. The wagons stop for the winter day wherever they are.')
       break
@@ -227,7 +231,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
     case 'build': {
       const def = BUILDINGS[extra.building!]
       if (!def) break
-      const cost = buildCost(v, def, at, { world, s, col, row })
+      const cost = buildCost(v, def, at, { world, s, col, row }, extra.material)
       if (reopens(world, s, v, def, col, row)) out.notes.push('An old mine, worked out at the top and left long ago: it opens again cheaply, as deep as it went.')
       const old = buildingAt(s, col, row)
       if (old && old.village.id === v.id && old.building.type !== def.id) {

@@ -13,7 +13,32 @@ import {
 import { CROP_SEASON, SEASON_WEEKS, type WeekSeason } from '../src/game/calendar'
 import { CARRY_EACH, needOf } from '../src/game/workers'
 import { GROW_MORALE, VILLAGE_RADIUS } from '../src/game/reducer'
-import { WAGON_LB } from '../src/game/market'
+import { COPPER_PER_SILVER, VALUE, WAGON_LB, WEIGHT, rates } from '../src/game/market'
+
+/** What one of a good weighs, in pounds, as it's counted (a wagon load, a ration, a piece). */
+function lbOf(g: Good): string {
+  // food by the ration (what the game shows), bulk goods by the wagon load, salt by the pinch, the rest by the piece
+  const lb = WEIGHT[g] / (FOOD[g]?.value ?? 1)
+  const n = lb >= 10 ? Math.round(lb).toLocaleString('en') : String(Math.round(lb * 100) / 100)
+  return `${n} lb ${FOOD[g] ? 'a ration' : g === 'salt' ? 'a pinch' : isBulk(g) ? 'a load' : g === 'ox' || g === 'sheep' ? 'a head' : 'a piece'}`
+}
+
+/** A price in copper (silver too, past ten), to two figures. */
+function copper(x: number): string {
+  const c = x / VALUE.copper
+  const r = c >= 10 ? Math.round(c) : c >= 1 ? Math.round(c * 10) / 10 : Math.round(c * 100) / 100
+  return `${r} copper${c >= COPPER_PER_SILVER * 2 ? ` (${Math.round((c / COPPER_PER_SILVER) * 10) / 10} silver)` : ''}`
+}
+/** What one of a good is worth, and what merchants pay for it and ask for it: from the remotest village (a pedlar,
+ *  at the worst rates) to the best-connected hub. Money (copper, silver) is taken at face value. */
+function priceOf(g: Good): { worth: string; buy: string; sell: string } {
+  // food by the ration, as the game shows it
+  const v = VALUE[g] / (FOOD[g]?.value ?? 1)
+  if (g === 'copper' || g === 'silver') return { worth: copper(v), buy: copper(v), sell: '—' }
+  const lo = rates(0), hi = rates(1)
+  const bare = (x: number) => copper(x).replace(/ copper.*$/, '')
+  return { worth: copper(v), buy: `${bare(v * lo.buy)}–${copper(v * hi.buy)}`, sell: `${bare(v * hi.sell)}–${copper(v * lo.sell)}` }
+}
 import { shown, shownCost } from '../src/game/amount'
 import { esc, inline, readDocs, render, type Doc } from './md'
 
@@ -252,7 +277,12 @@ ${usedBy.length ? `<p>Leads to: ${usedBy.map((b) => this.building(b.id)).join(',
       path: '/almanac/goods/', title: 'Goods', description: 'Every good in Quex: where it comes from and what uses it.',
       body: `<h1>Goods</h1>
 <p class="lede">Food is counted in rations, one person's food for a day. Timber, stone, ore and other bulk goods are counted in wagon loads of ${FACTS.WAGON_LB} lb. Metals, cloth, tools and kit are counted by the piece.</p>
-${groups.map(([t, gs]) => `<h2>${t}</h2><ul class="goods">${gs.map((g) => `<li>${this.good(g)}</li>`).join('')}</ul>`).join('\n')}`,
+${groups.map(([t, gs]) => `<h2>${t}</h2><ul class="goods">${gs.map((g) => `<li>${this.good(g)}</li>`).join('')}</ul>`).join('\n')}
+<h2 id="prices">Prices</h2>
+<p>What each good is worth, in copper (ten copper make a silver). Merchants pay less than this and ask more: how much less and more depends on how well connected the village is.</p>
+<div class="table"><table><thead><tr><th>Good</th><th>Counted in</th><th>Weighs</th><th>Worth</th><th>Merchants pay</th><th>Merchants ask</th></tr></thead><tbody>
+${[...GOODS].sort((a, b) => GOOD_LABEL[a].localeCompare(GOOD_LABEL[b])).map((g) => { const pr = priceOf(g); return `<tr><td>${this.good(g)}</td><td>${FOOD[g] ? 'rations' : g === 'salt' ? 'pinches' : isBulk(g) ? 'wagon loads' : 'pieces'}</td><td>${lbOf(g)}</td><td>${pr.worth}</td><td>${pr.buy}</td><td>${pr.sell}</td></tr>` }).join('')}
+</tbody></table></div>`,
     }
   }
 
@@ -280,6 +310,9 @@ ${groups.map(([t, gs]) => `<h2>${t}</h2><ul class="goods">${gs.map((g) => `<li>$
     const rows: [string, string][] = []
     rows.push(['Counted in', f ? `rations (${f.value === 1 ? 'one ration a piece' : `${f.value} to a wagon load`})` : g === 'salt' ? 'pinches, one to a ration of cheese or cured meat' : isBulk(g) ? `wagon loads (${FACTS.WAGON_LB} lb)` : 'pieces'])
     if (f) rows.push(['Keeps', f.keeps ? 'Yes: it lasts through winter.' : 'No: fresh food partly spoils each night.'])
+    const price = priceOf(g)
+    rows.push(['Weighs', lbOf(g)])
+    rows.push(['Worth', `${price.worth} a ${f ? 'ration' : g === 'salt' ? 'pinch' : isBulk(g) ? 'wagon load' : g === 'ox' || g === 'sheep' ? 'head' : 'piece'}. Merchants pay ${price.buy} for it, and ask ${price.sell}: the better your village's trade routes, the better the deal (and a merchant pays a fifth more for what it wants).`])
     if (gathered.length) rows.push(['Gathered', `by hand from hexes with ${list(gathered)} (a small task)`])
     if (made.length) rows.push(['Made by', [...new Set(made)].join(', ')])
     if (used.length) rows.push(['Used for', [...new Set(used)].join(', ')])

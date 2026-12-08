@@ -361,3 +361,19 @@ describe('what the village eats', () => {
     expect((v.goods.smoked_fish ?? 0) / 20).toBeCloseTo((v.goods.dried_peas ?? 0) / 20, 1) // the tastes are equal rations, not equal shares
   })
 })
+
+describe('a new crop', () => {
+  it('gives nothing the night it is finished, and its first crop the next', async () => {
+    const { generateWorld } = await import('../world/generate')
+    const { apply, newGame, shift } = await import('./reducer')
+    const world = generateWorld('test-seed')
+    const s = newGame(world, '2026-11-15')
+    apply(s, world, { t: 'join', id: 'j', at: '2026-12-08T10:00:00.000Z', playerId: 'ann', name: 'Ann', site: world.regions[world.startRegion].sites[0], resetHour: 0, tz: 0 } as never)
+    const v = s.villages.v_ann
+    v.population = 40
+    const b = { id: 'g', type: 'garden' as const, col: v.col + 2, row: v.row, progress: 1, builtOn: '2026-12-08' }
+    v.buildings.push(b)
+    expect(shift(s, world, v, b, 1, '2026-12-08', '2026-12-08T23:00:00.000Z')).toEqual({})
+    expect(Object.keys(shift(s, world, v, b, 1, '2026-12-09', '2026-12-09T23:00:00.000Z')).length).toBeGreaterThan(0)
+  })
+})

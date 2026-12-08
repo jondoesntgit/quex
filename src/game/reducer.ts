@@ -9,26 +9,28 @@ import { hasTrees, isOpen, isVillageSite, MOUNTAIN_TERRAIN, treeCount, type Land
 import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
+  costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
   ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
-import { barterProblem, noteTrade, VALUE, weightOf } from './market'
+import { barterProblem, noteTrade, VALUE, WEIGHT, weightOf } from './market'
 import { shown, shownCost } from './amount'
 import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
 import { CARRY_EACH, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
-import { CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
+import { flock, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
 import { GEAR, OLD_GEAR, PER_PALISADE, RATION, WAIT_DAYS, eat, foodValue, garrison, gearWith, nightsOf, stationed, troopsAt, type Detachment } from './garrison'
 import { CAMP_GROWTH, MAX_INTEL, MAX_PRESSURE, QUIET_DAYS, RAID_PRESSURE, RAID_RANGE, campAt, campsOf, defend, fight, tallyText, type Camp, type Fitting, type Group } from './camps'
 import { STRATEGIES, type Fate } from './battle'
 import { type Odds, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
-import { linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, HEARTH_STORAGE, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
+import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
+import { carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
-import { WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
-import type { Arrival, Building, Caravan, DayRecord, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
+import { OXEN_PER_WAGON, WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
+import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
 export type { Factor, Source } from './types'
 
 export function newGame(world: World, seasonStart: ISODate): GameState {
@@ -257,12 +259,45 @@ export function landAt(world: World, s: GameState, i: number, today?: ISODate): 
   return { terrain, feature, resource, tier: cell.tier }
 }
 
-/** Each winter: saplings become trees, and standing trees double up to the hex's number. */
+/** Trees standing on a hex now. */
+export function standingTrees(world: World, s: GameState, i: number): number {
+  const w = s.woods?.[i]
+  return w ? w.n : hasTrees(landAt(world, s, i)) ? treeCount(world.cells[i]) : 0
+}
+/** Fell up to `want` trees on a hex (a nomad world's woods run out): how many came down. */
+export function fellTrees(world: World, s: GameState, i: number, want: number, date: ISODate): number {
+  const n0 = standingTrees(world, s, i)
+  const take = Math.min(want, n0)
+  if (take <= 0) return 0
+  const old = s.woods?.[i]
+  const cell = world.cells[i]
+  ;(s.woods ??= {})[i] = { n: n0 - take, young: old?.young ?? 0, max: old?.max ?? Math.max(1, treeCount(cell)), kind: old?.kind ?? (cell.feature?.startsWith('pine') ? 'pine' : 'oak'), since: date }
+  return take
+}
+/** A nomad camp's lumber camp fells what it cuts, on its own hex first, then the hexes beside it: when the woods
+ *  round it are gone, it cuts nothing (3 loads of timber a tree from a forest). */
+function cutWoods(world: World, s: GameState, v: Village, b: Building, got: Goods, date: ISODate) {
+  if (!world.nomad || b.type !== 'lumber_camp' || !(got.timber ?? 0)) return
+  let need = Math.ceil((got.timber ?? 0) / 3 - 1e-9)
+  for (const o of spiral(b, 1)) {
+    if (need <= 0 || o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) continue
+    need -= fellTrees(world, s, cellIndex(world, o.col, o.row), need, date)
+  }
+  if (need > 0) {
+    // short of trees: what it couldn't fell, it didn't cut
+    const short = Math.min(got.timber ?? 0, need * 3)
+    addGoods(v, { timber: -short })
+    got.timber = round2((got.timber ?? 0) - short)
+  }
+}
+
+/** Each winter: saplings become trees, and standing trees double up to the hex's number (in a nomad world, where
+ *  the woods run out, they come back a tree a winter). */
 function growWoods(s: GameState, world: World, winterDate: ISODate) {
   for (const [k, w] of Object.entries(s.woods ?? {})) {
     if (w.since > winterDate || (w.grew && w.grew >= winterDate)) continue
     if (w.young > 0) { w.n += w.young; w.young = 0 }
-    else w.n = Math.min(w.max, w.n * 2)
+    else w.n = Math.min(w.max, world.nomad ? w.n + (w.n > 0 ? 1 : 0) : w.n * 2)
     w.grew = winterDate
     const cell = world.cells[Number(k)]
     // back to how the world made it (planted woods on open land stay on the books)
@@ -321,7 +356,8 @@ export function villageAt(s: GameState, col: number, row: number) {
 /** What the village square itself holds (the town houses round the well). */
 export const BASE_CAP = 6 * HEADS
 export function popCap(v: Village) {
-  if (v.nomad) return HEARTH_CAP + done(v).reduce((a, b) => a + (BUILDINGS[b.type].popCap ?? 0), 0)
+  // a camp: the hearth wagon, its living wagons, and the tents pitched round them
+  if (v.nomad) return HEARTH_CAP + done(v).reduce((a, b) => a + (BUILDINGS[b.type].popCap ?? 0), 0) + tentsPitched(v) * TENT_SLEEPS
   return BASE_CAP + done(v).reduce((a, b) => a + (BUILDINGS[b.type].popCap ?? 0), 0) + homesCap(v)
 }
 
@@ -373,7 +409,8 @@ export function done(v: Village) {
 }
 
 export function storageCap(v: Village) {
-  if (v.nomad) return FOOD_SCALE * (HEARTH_STORAGE + done(v).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0))
+  // a camp's stores are weighed (see carryCap): this is the grain, in rations, its wagons could carry (2 lb each)
+  if (v.nomad) return Math.floor(carryCap(v) / (WEIGHT.grain / FOOD.grain!.value))
   return FOOD_SCALE * (30 + done(v).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0) + homesStorage(v))
 }
 
@@ -466,12 +503,26 @@ export function buildSiteError(world: World, s: GameState, v: Village, def: Buil
 }
 
 /** What a building costs; `where` (in a nomad world) for an old mine there, which is cheap to open again. */
-export function buildCost(v: Village, def: BuildingDef, at: string, where?: { world: World; s: GameState; col: number; row: number }): Goods {
+export function buildCost(v: Village, def: BuildingDef, at: string, where?: { world: World; s: GameState; col: number; row: number }, material?: Wall): Goods {
   if (where && reopens(where.world, where.s, v, def, where.col, where.row)) return { ...REOPEN_COST }
   const k = at >= ROLELESS_FROM || def.role === 'any' || def.role === v.role ? 1 : 2
   const out: Goods = {}
-  for (const [g, n] of Object.entries(def.cost)) out[g as Good] = (n ?? 0) * k
+  for (const [g, n] of Object.entries(costIn(def.cost, def.walls, material))) out[g as Good] = (n ?? 0) * k
   return out
+}
+
+/** What an action's walls, paving or lining may be made of (empty: only as listed). Homes are any; paving, cobbles
+ *  and wells are stone or brick. */
+export function wallsOfAct(action: ActionKind, building?: BuildingId): Walls | undefined {
+  if (action === 'build') return building ? BUILDINGS[building]?.walls : undefined
+  if (action === 'home' || action === 'upgrade') return 'any'
+  if (action === 'pave' || action === 'cobble' || action === 'well') return 'masonry'
+  return undefined
+}
+/** What an action costs built of a material (as listed without one): a home, a town house, paving, cobbles, a well. */
+export function actCost(action: 'home' | 'upgrade' | 'pave' | 'cobble' | 'well', m: Wall | undefined, home?: Home): Goods {
+  const base = action === 'home' ? HOMES[home!.kind].cost : action === 'upgrade' ? HOMES.townhouse.cost : action === 'pave' ? PAVE_COST : action === 'cobble' ? COBBLE_COST : WELL_COST
+  return costIn(base, wallsOfAct(action), m)
 }
 
 /** Is building this here reopening an old mine (a nomad world's)? */
@@ -491,7 +542,7 @@ export const TEARDOWN_SHARE = 0.5
 export function refundOf(v: Village, b: Building, at: string): Goods {
   const out: Goods = {}
   const k = v.nomad ? TEARDOWN_SHARE : 1
-  for (const [g, n] of Object.entries(b.reopened ? REOPEN_COST : buildCost(v, BUILDINGS[b.type], at))) out[g as Good] = round2((n ?? 0) * Math.min(1, b.progress) * k)
+  for (const [g, n] of Object.entries(b.reopened ? REOPEN_COST : buildCost(v, BUILDINGS[b.type], at, undefined, b.material))) out[g as Good] = round2((n ?? 0) * Math.min(1, b.progress) * k)
   return out
 }
 
@@ -590,7 +641,9 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
     case 'order': {
       const b = v.buildings.find((x) => x.id === ev.building)
       if (!b) return 'No such building'
-      if (!BUILDINGS[b.type].recipes?.some((r) => r.id === ev.recipe)) return "It can't make that"
+      const r = BUILDINGS[b.type].recipes?.find((x) => x.id === ev.recipe)
+      if (!r || (r.nomad && !v.nomad)) return "It can't make that"
+      if (r.fitting && r.fitting !== b.fitting) return `Install a ${GOOD_LABEL[r.fitting].toLowerCase()} first`
       return null
     }
     case 'split': {
@@ -649,9 +702,49 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (ev.crew !== undefined && (!Number.isInteger(ev.crew) || ev.crew < 0 || ev.crew > people(v))) return `The team can be at most ${people(v)} people`
       return null
     }
-    case 'halt':
-      if (!v.trek) return 'Your wagons are not on the road'
+    case 'wishes': {
+      const lists = [ev.wants, ev.surplus]
+      if (!lists.every((l) => Array.isArray(l) && l.length <= MAX_WISHES)) return `At most ${MAX_WISHES} goods in each list`
+      if (!lists.every((l) => l.every((g) => (GOODS as readonly string[]).includes(g)) && new Set(l).size === l.length)) return 'Pick goods from the list'
+      if (ev.wants.some((g) => ev.surplus.includes(g))) return "A good can't be both wanted and spare"
       return null
+    }
+    case 'gossip': {
+      const pl = world.nomad?.places[ev.place]
+      if (!pl || !GOSSIPS.includes(pl.kind)) return 'Nobody there to talk to'
+      if (v.trek || distance(v, pl) > CAMP_RADIUS) return `Make camp within ${CAMP_RADIUS} hexes of ${pl.name} to hear their news`
+      const date = playerDate(ev.at, p.resetHour, p.tz)
+      if (heardToday(v, ev.place, date)) return 'You have heard their news today: come back tomorrow'
+      if (!rumourAt(world, s, ev.place, date)) return 'Nothing new to hear here: everything they talk of has been seen'
+      return null
+    }
+    case 'contribute': {
+      const f = world.nomad?.ferries[ev.ferry]
+      if (!f || f.kind !== 'ship') return 'No ship is being built there'
+      const left = shipLeft(s, ev.ferry)
+      if (!Object.keys(left).length) return 'The ship is built'
+      const slip = world.nomad!.places[f.a]
+      if (v.trek || distance(v, slip) > CAMP_RADIUS) return `Make camp within ${CAMP_RADIUS} hexes of ${slip.name} to bring goods to the ship`
+      const g = Object.entries(ev.goods ?? {}).filter(([, n]) => (n ?? 0) > 0)
+      if (!g.length || g.some(([, n]) => !Number.isFinite(n))) return 'Pick something to give'
+      if (g.some(([x, n]) => (left[x as Good] ?? 0) + 1e-9 < (n ?? 0))) return `The ship still wants only ${fmtGoods(left)}`
+      if (!hasGoods(v, ev.goods)) return 'Not enough goods'
+      return null
+    }
+    case 'ledger':
+      return ev.ledger && typeof ev.ledger.days === 'object' && Array.isArray(ev.ledger.tokens) && Array.isArray(ev.ledger.habits) ? null : 'Not a task list'
+    case 'dump': {
+      if (!v.nomad) return 'Only a wagon train leaves goods behind'
+      const g = Object.entries(ev.goods ?? {}).filter(([, n]) => (n ?? 0) > 0)
+      if (!g.length || g.some(([, n]) => !Number.isFinite(n))) return 'Pick something to leave'
+      if (!hasGoods(v, ev.goods)) return 'Not enough goods'
+      return null
+    }
+    case 'halt': {
+      if (!v.trek) return 'Your wagons are not on the road'
+      const here = world.cells[v.trek.path[trekStep(v.trek, ev.at)]]
+      return here && here.tier === 0 ? 'At sea: the train makes camp once it lands' : null
+    }
     case 'wagon': {
       const b = v.buildings.find((x) => x.id === ev.building)
       if (!b || !isMobile(v, b)) return 'Only one of your wagons (or flocks)'
@@ -678,6 +771,9 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       return barterProblem(world, s, v, playerDate(ev.at, p.resetHour, p.tz), ev)
   }
 }
+
+/** Goods a village can list as wanted, and as spare. */
+export const MAX_WISHES = 12
 
 /** From this moment a task takes an action of exactly its size (before, a bigger one could pay for it). */
 export const EXACT_SIZE_FROM = '2026-11-26T02:00:00.000Z'
@@ -738,19 +834,31 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
   const revealed = s.revealed.includes(i)
   const land = landAt(world, s, i)
   const terr = land.terrain
+  if (ev.material !== undefined) {
+    const ok = wallsFor(wallsOfAct(ev.action, ev.building))
+    if (!ok.includes(ev.material)) return ok.length ? `That is built of ${ok.map((m) => WALL_NAME[m].toLowerCase()).join(' or ')}` : 'That is built just as listed'
+  }
   if (v.nomad && (ev.action === 'cobble' || ev.action === 'home' || ev.action === 'upgrade' || ev.action === 'outpost'))
     return ev.action === 'outpost' ? 'A wagon camp reaches as far as its hearth wagon: break camp to go further' : 'A wagon camp lives in its wagons: build a living wagon instead'
-  if (!v.nomad && (ev.action === 'move' || ev.action === 'teardown' || ev.action === 'hay')) return 'Only a wagon train in a nomad world does that'
+  if (!v.nomad && (ev.action === 'move' || ev.action === 'teardown' || ev.action === 'hay' || ev.action === 'refit')) return 'Only a wagon train in a nomad world does that'
   switch (ev.action) {
     case 'move': {
       if (v.trek) return 'The train is already on the road'
       if (isSabbath(playerDate(ev.at, p.resetHour, p.tz))) return 'Nothing rolls in winter: break camp tomorrow'
-      if (!revealed) return 'Scout there first'
+      if (!revealed && !s.rumoured?.includes(i)) return 'Scout there first'
       const bad = campProblem(world, s, landFn(world, s), v, ev.col, ev.row)
       if (bad) return bad
+      // everything goes in the wagons
+      const load = carried(v), cap = carryCap(v)
+      if (load > cap) return `Too heavy: your wagons carry ${cap.toLocaleString('en')} lb and you have ${load.toLocaleString('en')} lb of goods. Build a store wagon, or leave something behind`
+      // every wagon needs a yoke of oxen to pull it
+      const oxen = Math.floor(v.goods.ox ?? 0), need = wagonsOf(v) * OXEN_PER_WAGON
+      if (oxen < need) return `Your ${wagonsOf(v)} wagons need ${need} oxen to roll, and you have ${oxen}: buy oxen from herders or at the town`
       const plan = planTrek(world, s, landFn(world, s), v, ev)
       if (typeof plan === 'string') return plan
+      if (plan.sails > shipsFor(v).length) return `That way puts to sea ${plan.sails} times: a seagoing ship for each`
       const fare = plan.fares.reduce((a, n) => a + n, 0)
+      if (plan.sails && ev.goods?.sea_ship) return 'Your ships are not the ferry fare'
       if (fare > 0) {
         const pay = ev.goods ?? {}
         if (Object.values(pay).some((n) => !Number.isFinite(n) || (n ?? 0) < 0)) return 'Pay the ferry in goods'
@@ -762,6 +870,17 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
     case 'teardown': {
       const here = buildingAt(s, ev.col, ev.row)
       if (!here || here.village.id !== v.id) return 'Only one of your own buildings'
+      return null
+    }
+    case 'refit': {
+      const here = buildingAt(s, ev.col, ev.row)
+      if (!here || here.village.id !== v.id || here.building.type !== 'workshop_wagon') return 'Only one of your workshop wagons'
+      if (here.building.progress < 1) return 'Finish building it first'
+      if (ev.fitting) {
+        if (!FITTINGS.includes(ev.fitting)) return 'That is not a fitting'
+        if (here.building.fitting === ev.fitting) return 'It has that fitting already'
+        if ((v.goods[ev.fitting] ?? 0) < 1) return `You have no ${GOOD_LABEL[ev.fitting].toLowerCase()} in the stores`
+      } else if (!here.building.fitting) return 'Nothing is fitted in it'
       return null
     }
     case 'hay': {
@@ -826,24 +945,24 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!roadReach(world, s, v, ev)) return 'A road must join a road that leads back to your square (anyone\'s roads and cities count)'
       if (!revealed && !inTerritory(v, ev.col, ev.row)) return 'Scout there first'
       return null
-    case 'cobble': return cobbleError(world, s, v, i)
+    case 'cobble': return cobbleError(world, s, v, i, ev.material)
     case 'home': {
       const h = ev.home, def = h && HOMES[h.kind]
       if (!h || !def) return 'Pick a home to build'
       if (!validKey(h.kind, h.key) || !Number.isFinite(h.x) || !Number.isFinite(h.y) || (h.side !== 'front' && h.side !== 'back')) return 'That is not a home'
       if (!v.city?.length) return 'Lay cobblestone first'
       if (hexAt(world, v, [h.x, h.y]) !== i) return 'That home is not on this hex'
-      if (!hasGoods(v, def.cost)) return `Needs ${fmtCost(def.cost)}`
+      if (!hasGoods(v, actCost('home', ev.material, h))) return `Needs ${fmtCost(actCost('home', ev.material, h))}`
       return homeFits(world, v, h) ? null : 'No room for that there: it would cover a door or block the way'
     }
     case 'upgrade': {
-      const h = ev.home, k = ev.replace, def = HOMES.townhouse
+      const h = ev.home, k = ev.replace
       if (!h || h.kind !== 'townhouse' || !validKey('townhouse', h.key) || !Number.isFinite(h.x) || !Number.isFinite(h.y) || (h.side !== 'front' && h.side !== 'back')) return 'That is not a town house'
       const old = k === undefined ? undefined : v.homes?.[k]
       if (!old || old.kind !== 'cottage') return 'Pick a cottage to rebuild'
       // the hex is where the cottage stands (the town house reaches back from its front, and may lean into the next hex)
       if (hexAt(world, v, [old.x, old.y]) !== i) return 'That cottage is not on this hex'
-      if (!hasGoods(v, def.cost)) return `Needs ${fmtCost(def.cost)}`
+      if (!hasGoods(v, actCost('upgrade', ev.material))) return `Needs ${fmtCost(actCost('upgrade', ev.material))}`
       const without = { ...v, homes: v.homes!.filter((_, n) => n !== k) }
       return homeFits(world, without, h) ? null : 'No room for a town house there: it would cover a door, hide a home or block the way'
     }
@@ -854,13 +973,13 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       // any road on the network that leads home can be paved, whoever laid it; a new paved road must join that network
       if (!homeNetwork(world, s, v).has(i) && !roadReach(world, s, v, ev)) return 'A road must join a road that leads back to your square (anyone\'s roads and cities count)'
       if (!revealed && !inTerritory(v, ev.col, ev.row)) return 'Scout there first'
-      if (!hasGoods(v, PAVE_COST)) return `Paving takes ${fmtCost(PAVE_COST)}`
+      if (!hasGoods(v, actCost('pave', ev.material))) return `Paving takes ${fmtCost(actCost('pave', ev.material))}`
       return null
     case 'well':
       if (!inTerritory(v, ev.col, ev.row)) return 'Only inside your territory'
       if (cell.tier === 0) return 'Not in the water'
       if (waterAt(world, s, i)) return 'There is water here already'
-      if (!hasGoods(v, WELL_COST)) return `A well takes ${fmtCost(WELL_COST)}`
+      if (!hasGoods(v, actCost('well', ev.material))) return `A well takes ${fmtCost(actCost('well', ev.material))}`
       return null
     case 'dig_clay': {
       if (!inTerritory(v, ev.col, ev.row)) return 'Only inside your territory'
@@ -882,7 +1001,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
         if (existing.building.type === def.id) return `You already have a ${def.name} here`
       }
       if (def.needs && !done(v).some((b) => b.type === def.needs)) return `Build a ${BUILDINGS[def.needs].name} first`
-      const cost = buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row })
+      const cost = buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row }, ev.material)
       // the old building's materials come back first, so they can pay for the new one
       const purse: Village = replaced ? { ...v, goods: { ...v.goods } } : v
       if (replaced) addGoods(purse, refundOf(v, replaced, ev.at))
@@ -1126,6 +1245,7 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
   s.version++
   deliverCaravans(s, ev.at)
   moveCamps(s, world, ev.at)
+  if (world.nomad) roadNews(world, s)
   digRoads(s, world, ev.at)
   crewsHome(s, ev.at)
   givePurses(s, ev.at)
@@ -1205,6 +1325,61 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
       p.resetChangedAt = ev.at
       return s
     case 'act': return act(s, world, p, ev)
+    case 'wishes': {
+      const v = s.villages[p.villageId]
+      if (ev.wants.length) v.wants = [...ev.wants]; else delete v.wants
+      if (ev.surplus.length) v.surplus = [...ev.surplus]; else delete v.surplus
+      return s
+    }
+    case 'gossip': {
+      const v = s.villages[p.villageId]
+      const date = playerDate(ev.at, p.resetHour, p.tz)
+      const r = rumourAt(world, s, ev.place, date)!
+      const pl = world.nomad!.places[ev.place]
+      // heard of, not seen: under a haze on the map until someone gets there
+      const seen = new Set(s.revealed)
+      const heard = new Set(s.rumoured ?? [])
+      for (const i of rumourHexes(world, r)) if (!seen.has(i)) heard.add(i)
+      s.rumoured = [...heard]
+      v.heard = v.heard?.date === date ? { date, places: [...v.heard.places, ev.place] } : { date, places: [ev.place] }
+      v.rumours = [...(v.rumours ?? []), { at: ev.at, text: r.text, col: r.col, row: r.row, place: pl.name }].slice(-20)
+      log(s, ev.at, p.id, `At ${pl.name}, ${P(p)} heard: ${r.text}`, r.kind === 'orcs' || r.kind === 'dragon' ? 'monster' : 'info')
+      return s
+    }
+    case 'contribute': {
+      const v = s.villages[p.villageId]
+      addGoods(v, ev.goods, -1)
+      const got = ((s.ships ??= {})[ev.ferry] ??= {})
+      for (const [g, n] of Object.entries(ev.goods)) if ((n ?? 0) > 0) got[g as Good] = round2((got[g as Good] ?? 0) + (n ?? 0))
+      log(s, ev.at, p.id, `${P(p)} brought ${fmtGoods(ev.goods)} to the ship at the slipway.`, 'good')
+      if (!Object.keys(shipLeft(s, ev.ferry)).length) log(s, ev.at, null, 'The ship is built! It will carry every train across the last sea.', 'good')
+      return s
+    }
+    case 'ledger': {
+      // the person's task list, as it stands in all their worlds: this world keeps its own record of the nights it
+      // has worked out
+      const l = ev.ledger
+      const gone = p.tokens.filter((t) => !l.tokens.some((u) => u.id === t.id || tokenKey(u) === tokenKey(t))).length
+      for (const [date, d] of Object.entries(l.days)) {
+        const mine = ensureDay(p, date)
+        p.days[date] = { ...structuredClone(d), date, ticked: mine.ticked }
+      }
+      p.habits = structuredClone(l.habits)
+      p.habitSlots = Math.max(p.habitSlots, l.habitSlots)
+      p.freezes = l.freezes
+      p.tokens = structuredClone(l.tokens)
+      p.resetHour = l.resetHour
+      p.resetChangedAt = l.resetChangedAt
+      p.tz = l.tz
+      if (gone && ev.why) log(s, ev.at, p.id, `${gone} action${gone === 1 ? '' : 's'} ${ev.why}.`, 'info')
+      return s
+    }
+    case 'dump': {
+      const v = s.villages[p.villageId]
+      addGoods(v, ev.goods, -1)
+      log(s, ev.at, p.id, `${P(p)} left ${fmtGoods(ev.goods)} behind: the wagons couldn't carry it all.`, 'info')
+      return s
+    }
     case 'halt': {
       const v = s.villages[p.villageId]
       const t = v.trek!
@@ -1272,6 +1447,15 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
       addGoods(v, ev.give, -1)
       addGoods(v, ev.take)
       noteTrade(v, playerDate(ev.at, p.resetHour, p.tz), ev.merchant, ev.take, ev.give)
+      // sheep bought from herders join a pen's flock (as yearlings), and the herders have that many fewer to spare
+      const sheep = v.goods.sheep ?? 0
+      if (sheep > 0) {
+        const pen = v.buildings.find((b) => b.type === 'pen' && b.progress >= 1)!
+        const f = flock(pen); f[1] += sheep; pen.herd = f
+        delete v.goods.sheep
+        const band = world.nomad ? herdersNear(world, v) : null
+        if (band) { const k = world.nomad!.places.indexOf(band); (s.herdsSold ??= {})[k] = (s.herdsSold[k] ?? 0) + sheep }
+      }
       const gave = Object.keys(ev.give).length ? fmtGoods(ev.give) : 'nothing'
       log(s, ev.at, p.id, `${V(v)} traded ${gave} for ${fmtGoods(ev.take)} with a ${KIND_NAME[ev.merchant]}.`, 'good')
       return s
@@ -1289,7 +1473,7 @@ export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
   }
 }
 
-const KIND_NAME = { ship: 'trading ship', barge: 'river barge', caravan: 'overland caravan', pedlar: 'pedlar' } as const
+const KIND_NAME = { ship: 'trading ship', barge: 'river barge', caravan: 'overland caravan', pedlar: 'pedlar', herder: 'band of herders', miner: 'party of miners', woodsman: 'party of woodsmen' } as const
 
 /** The village and all progress go; the map it revealed stays known to everyone. */
 function abandon(s: GameState, p: Player, at: string, forget = false) {
@@ -1367,7 +1551,7 @@ function log(s: GameState, at: string, playerId: string | null, text: string, ki
 }
 
 /** Why a hex can't be laid with cobblestone (null if it can). */
-export function cobbleError(world: World, s: GameState, v: Village, i: number): string | null {
+export function cobbleError(world: World, s: GameState, v: Village, i: number, m?: Wall): string | null {
   const c = world.cells[i]
   if (!v.city?.length) return 'Your village has no city yet'
   if (v.city.includes(i)) return 'Cobbled already'
@@ -1375,7 +1559,7 @@ export function cobbleError(world: World, s: GameState, v: Village, i: number): 
   if (distance(c, v) > CITY_RADIUS) return 'Too far from the village square'
   if (!neighbours(c.col, c.row).some(([nc, nr]) => nc >= 0 && nr >= 0 && nc < world.width && nr < world.height && v.city!.includes(nr * world.width + nc))) return 'Cobbles must join the city'
   if (buildingAt(s, c.col, c.row) || villageAt(s, c.col, c.row)) return 'Something is built here already'
-  if (!hasGoods(v, COBBLE_COST)) return `Needs ${fmtCost(COBBLE_COST)}`
+  if (!hasGoods(v, actCost('cobble', m))) return `Needs ${fmtCost(actCost('cobble', m))}`
   return null
 }
 
@@ -1625,11 +1809,14 @@ function join(s: GameState, world: World, ev: Extract<GameEvent, { t: 'join' }>)
 
 /** A nomad world: the player's village is a wagon train (see nomad.ts), with a living wagon and a store wagon
  *  besides the hearth wagon, and some hay for the oxen. */
-export const CAMP_START_GOODS: Goods = { hay: 6 }
+/** What a train sets out with: it all fits in its wagons (2,700 lb), with the oxen walking alongside. */
+export const CAMP_START_GOODS: Goods = { grain: 18, berries: 4, hay: 0.5, ox: 6, wheel: 4, workbench: 1, tent: 5 }
 function joinCamp(s: GameState, world: World, p: Player, v: Village, ev: Extract<GameEvent, { t: 'join' }>) {
   v.nomad = true
   v.name = `${p.name}'s ${townName(v)}`
   v.campedAt = ev.at
+  // no timber or stone to haul: a train carries food, its purse, and what it needs to grow
+  v.goods = { ...(ev.at >= PURSE_FROM ? PURSE : {}) }
   addGoods(v, CAMP_START_GOODS)
   v.buildings.push(
     { id: `${ev.id}-living`, type: 'living_wagon', col: v.col, row: v.row, progress: 1 },
@@ -1660,6 +1847,18 @@ function moveCamps(s: GameState, world: World, at: string) {
  *  reach of the goal town has arrived (and when the last one has, the world is won). */
 function makeCamp(s: GameState, world: World, v: Village, i: number, at: string, halted: boolean) {
   const c = world.cells[i]
+  // its ships: those it sailed moor offshore where it landed; any it didn't get to stay where they were
+  const t = v.trek
+  if (t?.sails) {
+    const k = t.path.indexOf(i)
+    for (const sl of t.sails) {
+      if (sl.launch < k) {
+        const m = world.cells[t.path[sl.moor]]
+        ;(v.moored ??= []).push({ col: m.col, row: m.row })
+      } else if (sl.from) (v.moored ??= []).push(sl.from)
+      else addGoods(v, { sea_ship: 1 })
+    }
+  }
   v.col = c.col
   v.row = c.row
   delete v.trek
@@ -1691,6 +1890,8 @@ function reveal(world: World, s: GameState, at: { col: number; row: number }, ra
     if (o.col >= 0 && o.row >= 0 && o.col < world.width && o.row < world.height) set.add(cellIndex(world, o.col, o.row))
   }
   s.revealed = [...set]
+  // a nomad world: seeing a place on a paved road brings news of the places down it
+  if (world.nomad) roadNews(world, s)
 }
 
 function progress(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'progress' }>) {
@@ -1734,6 +1935,10 @@ function progressInner(s: GameState, p: Player, ev: Extract<GameEvent, { t: 'pro
   return s
 }
 
+/** Which real-life task an action came from ("date:slot"), the same in every world the player plays: an action is
+ *  spent once, wherever it's spent (one task list per person across their worlds: see src/server/ledger.ts). */
+export const tokenKey = (t: { date: ISODate; slot: number }) => `${t.date}:${t.slot}`
+
 function consumeToken(p: Player, id: string) {
   p.tokens = p.tokens.filter((t) => t.id !== id)
 }
@@ -1754,21 +1959,48 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const total = plan.fares.reduce((a, n) => a + n, 0)
       const pay = total > 0 ? ev.goods ?? {} : {}
       addGoods(v, pay, -1)
+      // its own ships: the nearest moored ones first, then from the stores; each moors offshore where it lands
+      const sails: NonNullable<Trek['sails']> = []
+      if (plan.sails) {
+        const ships = shipsFor(v)
+        for (let k = 1; k < plan.path.length; k++) {
+          if (world.cells[plan.path[k]].tier !== 0 || world.cells[plan.path[k - 1]].tier === 0) continue
+          let land = k
+          while (land < plan.path.length && world.cells[plan.path[land]].tier === 0) land++
+          const from = ships[sails.length] ?? null
+          if (from) v.moored = (v.moored ?? []).filter((m) => m !== from)
+          else addGoods(v, { sea_ship: -1 })
+          sails.push({ launch: k - 1, moor: land - 1, from })
+        }
+      }
       // each ferry's share of what was paid, refunded if the train stops short of it
       const fares = plan.fares.map((f) => Object.fromEntries(Object.entries(pay).map(([g, n]) => [g, round2((n ?? 0) * f / total)])) as Goods)
       // oxen that went hungry last night pull slower
       const slow = weakOxen(v, playerDate(ev.at, p.resetHour, p.tz)) ? WEAK_OXEN : 1
-      v.trek = { path: plan.path, times: trekTimes(p, ev.at, plan.minutes.map((m) => m * slow)), departAt: ev.at, ...(plan.ferries.length ? { ferries: plan.ferries, fares } : {}) }
+      v.trek = { path: plan.path, times: trekTimes(p, ev.at, plan.minutes.map((m) => m * slow)), departAt: ev.at, ...(plan.ferries.length ? { ferries: plan.ferries, fares } : {}), ...(sails.length ? { sails } : {}) }
       for (const b of v.buildings) if (isMobile(v, b)) { b.col = v.col; b.row = v.row }
       const hours = (Date.parse(trekEnd(v.trek)) - Date.parse(ev.at)) / 3_600_000
       const days = Math.round(hours / 2.4) / 10
       const ferried = plan.ferries.map((f) => world.nomad!.ferries[f.ferry].name)
-      log(s, ev.at, p.id, `${P(p)} broke camp: ${V(v)} is on the road, ${plan.path.length - 1} hexes${ferried.length ? `, by ${ferried.join(' and ')} (paid ${fmtGoods(pay)})` : ''}, ${hours < 30 ? `about ${Math.max(1, Math.round(hours))} hour${Math.round(hours) <= 1 ? '' : 's'}` : `about ${days} days`}.`, 'info')
+      log(s, ev.at, p.id, `${P(p)} broke camp: ${V(v)} is on the road, ${plan.path.length - 1} hexes${ferried.length ? `, by ${ferried.join(' and ')} (paid ${fmtGoods(pay)})` : ''}${plan.sails ? `, sailing ${plan.sails === 1 ? 'its own ship' : `${plan.sails} of its own ships`} (moored offshore where it lands)` : ''}, ${hours < 30 ? `about ${Math.max(1, Math.round(hours))} hour${Math.round(hours) <= 1 ? '' : 's'}` : `about ${days} days`}.`, 'info')
+      break
+    }
+    case 'refit': {
+      const b = buildingAt(s, ev.col, ev.row)!.building
+      const old = b.fitting
+      if (old) addGoods(v, { [old]: 1 })
+      if (ev.fitting) {
+        addGoods(v, { [ev.fitting]: -1 })
+        b.fitting = ev.fitting
+        b.order = BUILDINGS.workshop_wagon.recipes!.find((r) => r.fitting === ev.fitting)!.id
+      } else { delete b.fitting; b.order = '' }
+      log(s, ev.at, p.id, ev.fitting ? `${P(p)} fitted a workshop wagon with a ${GOOD_LABEL[ev.fitting].toLowerCase()}${old ? `, and put the ${GOOD_LABEL[old].toLowerCase()} back in the stores` : ''}.` : `${P(p)} took the ${GOOD_LABEL[old!].toLowerCase()} out of a workshop wagon: it's back in the stores.`, 'info')
       break
     }
     case 'teardown': {
       const b = buildingAt(s, ev.col, ev.row)!.building
       const back = refundOf(v, b, ev.at)
+      if (b.fitting) addGoods(v, { [b.fitting]: 1 })
       addGoods(v, back)
       v.buildings = v.buildings.filter((x) => x !== b)
       if (v.jobs) delete v.jobs[b.id]
@@ -1825,6 +2057,16 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       break
     }
     case 'chop': {
+      if (world.nomad) {
+        // a nomad world's woods run out: every load of wood is trees felled, a tree for a small action
+        const wood = land0.terrain === 'forest' ? 3 : 1
+        const felled = fellTrees(world, s, i, Math.max(1, Math.round(k)), ev.at.slice(0, 10))
+        const n = round2(wood * felled * Math.min(1, k))
+        addGoods(v, { timber: n })
+        const left = standingTrees(world, s, i)
+        log(s, ev.at, p.id, `${P(p)} felled ${felled === 1 ? 'a tree' : `${felled} trees`} for ${n} timber. ${left ? `${left} tree${left === 1 ? '' : 's'} left on that hex.` : 'The last of them: the hex is bare.'}`, 'good')
+        break
+      }
       // cutting wood from a forest takes branches and the odd tree, and the forest stays as it was
       const n = round2((land0.terrain === 'forest' ? 3 : 1) * k)
       addGoods(v, { timber: n })
@@ -1864,7 +2106,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       log(s, ev.at, p.id, `${P(p)} planted saplings. A forest in three days.`, 'good')
       break
     case 'cobble': {
-      addGoods(v, COBBLE_COST, -1)
+      addGoods(v, actCost('cobble', ev.material), -1)
       ;(v.city ??= []).push(i)
       const felled = clearForCity(world, s, i, ev.at)
       const timber = round2(felled * (world.cells[i].terrain === 'forest' ? 3 : 1) * 0.5)
@@ -1874,29 +2116,29 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     }
     case 'home': {
       const h = ev.home!, def = HOMES[h.kind]
-      addGoods(v, def.cost, -1)
+      addGoods(v, actCost('home', ev.material, h), -1)
       ;(v.homes ??= []).push({ kind: h.kind, key: h.key, x: h.x, y: h.y, side: h.side })
       log(s, ev.at, p.id, isDwelling(h.kind) ? `${P(p)} built ${an(def.name.toLowerCase())} in the city: room for ${def.cap} more villagers.` : `${P(p)} built ${an(def.name.toLowerCase())} in the city: room to store ${(def.storage ?? 0) * FOOD_SCALE} more rations.`, 'good')
       break
     }
     case 'upgrade': {
       const h = ev.home!
-      addGoods(v, HOMES.townhouse.cost, -1)
+      addGoods(v, actCost('upgrade', ev.material), -1)
       v.homes![ev.replace!] = { kind: 'townhouse', key: h.key, x: h.x, y: h.y, side: h.side }
       log(s, ev.at, p.id, `${P(p)} pulled down a cottage and raised a town house in its place: room for ${HOMES.townhouse.cap - HOMES.cottage.cap} more villagers.`, 'good')
       break
     }
     case 'pave':
-      addGoods(v, PAVE_COST, -1)
+      addGoods(v, actCost('pave', ev.material), -1)
       const fresh = !Object.values(s.villages).some((x) => x.roads.includes(i))
       if (!v.roads.includes(i)) v.roads.push(i)
       ;(v.paved ??= []).push(i)
       // the road team has nothing left to dig here
       if (v.roadPlan?.includes(i)) v.roadPlan = v.roadPlan.filter((j) => j !== i)
-      log(s, ev.at, p.id, fresh ? (world.cells[i].riverTo !== -1 ? `${P(p)} built a stone bridge over the river.` : `${P(p)} laid a paved road.`) : `${P(p)} paved a stretch of road with stone.`, 'good')
+      log(s, ev.at, p.id, fresh ? (world.cells[i].riverTo !== -1 ? `${P(p)} built a ${ev.material === 'brick' ? 'brick' : 'stone'} bridge over the river.` : `${P(p)} laid a paved road.`) : `${P(p)} paved a stretch of road with ${ev.material === 'brick' ? 'brick' : 'stone'}.`, 'good')
       break
     case 'well':
-      addGoods(v, WELL_COST, -1)
+      addGoods(v, actCost('well', ev.material), -1)
       ;(s.wells ??= {})[i] = true
       log(s, ev.at, p.id, `${P(p)} dug a well: fresh water for the herds nearby.`, 'good')
       break
@@ -1928,7 +2170,9 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
         existing = null
       }
       const old = !existing && reopens(world, s, v, def, ev.col, ev.row) ? world.nomad!.mines.find((m) => m.i === i)! : null
-      addGoods(v, buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row }), -k)
+      // finishing a half-built one goes on in what it was begun in
+      const begun = existing && existing.building.type === def.id && existing.building.progress < 1 ? existing.building : null
+      addGoods(v, buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row }, begun ? begun.material : ev.material), -k)
       if (old) {
         // an old mine, shored up again: it digs where it always did, as deep as it went
         v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), depth: old.depth, reopened: true, ...(old.dig !== i ? { dig: old.dig } : {}) })
@@ -1937,8 +2181,10 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       }
       if (existing) existing.building.progress = Math.min(1, existing.building.progress + k)
       // a workshop does nothing until someone picks what it makes (from RAIDS_FROM; '' is nothing picked yet)
-      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
+      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
       const b = buildingAt(s, ev.col, ev.row)!.building
+      // a crop finished today gives its first crop tomorrow (see shift)
+      if (b.progress >= 1 && def.crop) b.builtOn = playerDate(ev.at, p.resetHour, p.tz)
       log(s, ev.at, p.id, b.progress >= 1 ? `${P(p)} built ${an(def.name.toLowerCase())}!` : `${P(p)} half-built ${an(def.name.toLowerCase())}.`, 'good')
       break
     }
@@ -1988,6 +2234,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const b = buildingAt(s, ev.col, ev.row)!.building
       const got = shift(s, world, v, b, k * moraleK(v), playerDate(ev.at, p.resetHour, p.tz), ev.at, { roll: ev.id })
       wearAnvil(v, b, got, k)
+      cutWoods(world, s, v, b, got, playerDate(ev.at, p.resetHour, p.tz))
       log(s, ev.at, p.id, `${P(p)} worked an extra shift at the ${BUILDINGS[b.type].name.toLowerCase()}: ${fmtGoods(got) || 'nothing'}.`, 'good')
       break
     }
@@ -2689,6 +2936,8 @@ function spoil(v: Village): boolean {
   for (const [g, f] of Object.entries(FOOD) as [Good, { keeps: boolean }][]) {
     if (!f.keeps && v.goods[g]) addGoods(v, { [g]: -(v.goods[g]! * 0.3) })
   }
+  // a camp's food isn't short of room: what its wagons can't carry is stacked on the ground (it can't roll on with it)
+  if (v.nomad) return false
   const cap = storageCap(v)
   const stock = foodStock(v)
   if (stock <= cap) return false
@@ -2848,9 +3097,13 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   const def0 = BUILDINGS[b.type]
   // a workshop makes whatever it's been ordered to (the first thing, if nothing)
   if (idle(b)) return {}
-  // the forge wagon works on an anvil of its own
-  if (b.type === 'forge_wagon' && (v.goods.anvil ?? 0) <= 0) { why('No anvil to work on: buy one from a caravan at a trading post', '×0'); return {} }
-  const recipe = def0.recipes ? def0.recipes.find((r) => r.id === b.order) ?? def0.recipes[0] : null
+  // a crop just planted gives nothing the night it goes in
+  if (def0.crop && b.builtOn && b.builtOn === date) { why('Just planted: its first crop comes tomorrow', '×0'); return {} }
+  // a workshop wagon works at the trade it's fitted for; a forge needs an anvil to work on
+  if (b.type === 'workshop_wagon' && !b.fitting) { why('No fitting installed: install a forge, loom, bench, rack or oven', '×0'); return {} }
+  if (b.type === 'workshop_wagon' && b.fitting === 'forge_kit' && (v.goods.anvil ?? 0) <= 0) { why('No anvil to work on: buy one from a caravan at a trading post', '×0'); return {} }
+  const options = def0.recipes?.filter((r) => !r.fitting || r.fitting === b.fitting)
+  const recipe = options?.length ? options.find((r) => r.id === b.order) ?? options[0] : null
   const def = recipe ? { ...def0, consumes: recipe.consumes, produces: recipe.produces } : def0
   // it makes as much as it has hands for
   const season = weekSeason(date)
@@ -3011,6 +3264,7 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
     const before = trace ? { ...v.goods } : null
     const got = shift(s, world, v, b, k, date, at, { rain: habitOn('rain'), odds, why })
     wearAnvil(v, b, got, k)
+    cutWoods(world, s, v, b, got, date)
     for (const [g, n] of Object.entries(got)) made[g as Good] = round2((made[g as Good] ?? 0) + (n ?? 0))
     if (trace && before) {
       // what it makes when it works, so a building making nothing tonight still says why
@@ -3022,9 +3276,9 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
   return made
 }
 
-/** The forge wagon's hammering wears its anvil down, by how hard it worked (an anvil worn through is gone). */
+/** A workshop wagon's forge wears its anvil down with the hammering, by how hard it worked (an anvil worn through is gone). */
 function wearAnvil(v: Village, b: Building, got: Goods, k: number) {
-  if (b.type !== 'forge_wagon' || !Object.values(got).some((n) => (n ?? 0) > 0)) return
+  if (b.type !== 'workshop_wagon' || b.fitting !== 'forge_kit' || !Object.values(got).some((n) => (n ?? 0) > 0)) return
   addGoods(v, { anvil: -Math.min(v.goods.anvil ?? 0, round2(ANVIL_WEAR * Math.min(1, k) * 1000) / 1000) })
 }
 
@@ -3199,7 +3453,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     notes.push('the oxen went hungry: they will pull slowly tomorrow')
   }
   if (v.nomad) {
-    const rot = rotHay(v, storageCap(v) / FOOD_SCALE)
+    const rot = rotHay(v, carryCap(v), carried(v))
     if (rot.hay) notes.push(`${rot.hay} loads of hay spoiled in the rain: no room for it in the wagons`)
   }
   traced('The flock', () => herdsNight(s, world, v, ev.date, notes, grazing), () => notes.slice(herdNotes).map((t) => ({ label: t, value: '' })))

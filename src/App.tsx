@@ -14,6 +14,7 @@ import { Confirm } from './ui/Confirm'
 import { Arrivals } from './ui/Arrivals'
 import { MorningReport } from './ui/NightReport'
 import { WhatsNewCard, WhatsNewNotice } from './ui/WhatsNew'
+import { WorldSwitch } from './ui/WorldSwitch'
 import { MapView } from './render/MapView'
 import { SEASON_ICON, SEASON_WEEKS, seasonWeek, weekSeason } from './game/calendar'
 import { dayScore, foundingBlockedCells } from './game/reducer'
@@ -107,6 +108,8 @@ export default function App() {
           if (info?.email) { rememberAccount(info.email); setAway(null) }
         }
         if (gone) { g.dispose(); return }
+        // development only: let review scripts read the game (window.quexGame.state)
+        if (import.meta.env.DEV) (window as unknown as { quexGame: Game }).quexGame = g
         setGame(g)
       } catch (e) {
         console.error(e)
@@ -280,6 +283,7 @@ function Main({ game }: { game: Game }) {
 
       <div className="topbar">
         <span className="chip title">QUEX</span>
+        {!game.guest && game.served && <WorldSwitch seed={game.meta.worldSeed} />}
         <button className="chip" onClick={() => setShowSeason(true)} title="How long the world has left">{SEASON_ICON[season]} {season} · wk {Math.min(week, SEASON_WEEKS)}/{SEASON_WEEKS}</button>
         {p && <span className="chip score"><Icon name="star" size={16} /> <b>{score}</b>/100</span>}
         {v && <button className="chip" onClick={() => setShowVillage(true)} title="What lifts your village's work, morale and numbers"><Icon name="people" size={16} /> {Math.floor(v.population)} · morale {v.morale}%</button>}

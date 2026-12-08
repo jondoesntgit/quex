@@ -36,6 +36,9 @@ await draw.click({ force: true })
 await page.waitForTimeout(2500)
 await page.screenshot({ path: `${out}/n02-camp.png` })
 check(/\b25\b/.test((await page.locator('.chip').allInnerTexts()).join(' ')), 'a train starts with 25 people')
+// the What's new window may be up: close it
+await page.locator('.whatsnew button[aria-label=close]').click({ timeout: 1500 }).catch(() => {})
+await page.waitForTimeout(300)
 
 // earn actions
 const slots = page.locator('.slot')
@@ -49,6 +52,37 @@ await page.waitForTimeout(400)
 check(/hearth wagon/i.test(await text('.inspector')), 'tapping the camp shows the hearth wagon')
 await page.screenshot({ path: `${out}/n03-hearth.png` })
 await page.locator('.inspector .close').click()
+
+// the build menu: what to build walls of
+for (const [dx, dy] of [[60, 0], [-60, 0], [0, 50], [0, -50], [60, 40], [-60, -40]]) {
+  await page.mouse.click(cx + dx, cy + dy)
+  await page.waitForTimeout(300)
+  const build = page.locator('.inspector button', { hasText: 'Build…' })
+  if (await build.count()) {
+    await build.click()
+    await page.waitForTimeout(300)
+    await page.locator('.inspector button', { hasText: /^Brick$/ }).click()
+    await page.waitForTimeout(300)
+    check(/bricks?/i.test(await text('.inspector')), 'the build menu prices buildings in brick')
+    await page.screenshot({ path: `${out}/n03b-build-brick.png` })
+    break
+  }
+  await page.locator('.inspector .close').click().catch(() => {})
+}
+await page.locator('.inspector .close').click().catch(() => {})
+
+// trade wishes on the Village tab
+await page.locator('.tab', { hasText: 'Village' }).click()
+await page.waitForTimeout(300)
+await page.locator('select[aria-label="Add to would like"]').selectOption('iron')
+await page.waitForTimeout(300)
+await page.locator('select[aria-label="Add to can spare"]').selectOption('timber')
+await page.waitForTimeout(300)
+check(/Would like:[^A-Za-z]*Iron/i.test(await text('.sheet')), 'a player lists what they would like')
+await page.locator('select[aria-label="Add to would like"]').scrollIntoViewIfNeeded()
+await page.screenshot({ path: `${out}/n03c-wishes.png` })
+await page.locator('.tab', { hasText: 'Today' }).click()
+await page.waitForTimeout(300)
 
 // tap hexes off to the east until one offers to break camp and roll there
 let rolled = false

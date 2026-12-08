@@ -1,6 +1,8 @@
+import { WishMatches, WishesEditor, WishesLine } from './Wishes'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { rationsOf, shown, shownStock, stepFor } from '../game/units'
+import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
+import { carried, carryCap, HEARTH_CAP, tentsPitched, TENT_SLEEPS } from '../game/nomad'
 import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
 import { GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
@@ -336,6 +338,7 @@ export function VillagePanel({ game, p, onAbandon, notify }: { game: Game; p: Pl
       </div>
       <WinterPrepCard game={game} p={p} o={outlook} />
       <Focus game={game} p={p} />
+      <WishesEditor game={game} p={p} />
       <button className="btn" style={{ marginBottom: 4 }} onClick={async () => {
         const msg = await shareSpot(game, v, `Come settle near ${v.name} in Quex!`)
         if (msg) notify(msg)
@@ -402,6 +405,7 @@ export function PartyPanel({ game, p, onAddFriend, onManage }: { game: Game; p: 
     <div>
       <h3 style={{ marginTop: 0 }}>Your party</h3>
       <p className="muted" style={{ marginTop: 0 }}>Neighbours see <i>whether</i> you finished tasks and habits, never <i>what</i> they were.</p>
+      <WishMatches game={game} p={p} />
       {players.map((o) => {
         const d = o.days[game.today(o.id)]
         const v = game.state.villages[o.villageId]
@@ -425,6 +429,7 @@ export function PartyPanel({ game, p, onAddFriend, onManage }: { game: Game; p: 
                 <button className="btn primary" onClick={() => onManage(o.id)}>Set & check tasks</button>
               )}
             </div>
+            {v && <WishesLine them={v} you={game.state.villages[p.villageId] ?? null} />}
           </div>
         )
       })}
@@ -738,14 +743,15 @@ function Stores({ game, p, goods }: { game: Game; p: Player; goods: [Good, numbe
   const [open, setOpen] = useState<Good | null>(null)
   return (
     <>
-      <h3 style={{ marginBottom: 2 }}>Goods <small className="muted">(in wagon loads)</small></h3>
+      <h3 style={{ marginBottom: 2 }}>Goods <small className="muted">(each with what it weighs and is worth)</small></h3>
+      <Load game={game} p={p} />
       <p className="muted" style={{ margin: '0 0 6px' }}>
-        Bulk goods are counted in wagon loads (1,000 lb). Food is counted in rations, one person's food for a day (about 3 lb). Tonight, at today's score ({t.score}/100): what your buildings make and use, what the village eats, and what spoils.
+        Bulk goods are counted in wagon loads (1,000 lb). Food is counted in rations, one person's food for a day (2 lb of grain; other foods weigh what they weigh). Prices are in copper (10 copper to a silver). Tonight, at today's score ({t.score}/100): what your buildings make and use, what the village eats, and what spoils.
         {t.hungry && <span className="deal-no"> Not enough food for tonight!</span>}
       </p>
       {all.length ? (
         <div className="goods">{all.map(([g, n]) => (
-          <button key={g} className="good" title="How tonight's number comes about" onClick={() => setOpen(g)}><Icon name={g} title={GOOD_LABEL[g]} /> <span>{GOOD_LABEL[g]}<br /><b>{shownStock(g, n)}</b>{FOOD[g] ? <small className="muted"> rations</small> : isBulk(g) && <small className="muted"> loads</small>} {change(g)}</span></button>
+          <button key={g} className="good" title="How tonight's number comes about" onClick={() => setOpen(g)}><Icon name={g} title={GOOD_LABEL[g]} /> <span>{GOOD_LABEL[g]}<br /><b>{shownStock(g, n)}</b>{FOOD[g] ? <small className="muted"> rations</small> : isBulk(g) && <small className="muted"> loads</small>} {change(g)}<br /><small className="muted">{unitText(g)}</small></span></button>
         ))}</div>
       ) : <p className="muted">Nothing in store.</p>}
       {open && <Breakdown good={open} sources={t.sources} net={net.get(open)?.net ?? [0, 0]} score={t.score} onClose={() => setOpen(null)} />}
@@ -1005,6 +1011,36 @@ function Growth({ game, p, o }: { game: Game; p: Player; o: Outlook }) {
           </table>
         </details>
       )}
+    </div>
+  )
+}
+
+/** A wagon train's load: what its goods weigh against what its wagons carry, who sleeps where, and goods to leave
+ *  behind when it's too heavy to roll. */
+function Load({ game, p }: { game: Game; p: Player }) {
+  const v = game.state.villages[p.villageId]
+  const [g, setG] = useState<Good | ''>('')
+  const [n, setN] = useState(0)
+  if (!v?.nomad) return null
+  const load = carried(v), cap = carryCap(v)
+  const living = v.buildings.filter((b) => b.type === 'living_wagon' && b.progress >= 1).length
+  const tents = tentsPitched(v)
+  const heavy = (Object.keys(v.goods) as Good[]).filter((x) => (v.goods[x] ?? 0) > 0 && x !== 'ox' && x !== 'sheep' && x !== 'sea_ship')
+  const most = g ? Math.floor((v.goods[g] ?? 0) * 100) / 100 : 0
+  return (
+    <div style={{ margin: '4px 0 8px' }}>
+      <p style={{ margin: '2px 0' }}><b>Load: {load.toLocaleString('en')} of {cap.toLocaleString('en')} lb</b>{load > cap ? <span className="deal-no"> Too heavy to roll: build a store wagon, or leave something behind.</span> : <span className="muted"> (the hearth wagon carries 500 lb, a store wagon 2,000, living and workshop wagons 200 each; oxen and sheep walk)</span>}</p>
+      <div className="bar"><i style={{ width: `${Math.min(100, (load / Math.max(1, cap)) * 100)}%`, background: load > cap ? 'var(--danger)' : undefined }} /></div>
+      <p className="muted" style={{ margin: '4px 0' }}>Beds for {popCap(v)}: {HEARTH_CAP} in the hearth wagon, {living * 6} in {living} living wagon{living === 1 ? '' : 's'}, {tents * TENT_SLEEPS} in {tents} tent{tents === 1 ? '' : 's'} pitched round them{(v.goods.tent ?? 0) > tents ? ` (${Math.floor((v.goods.tent ?? 0) - tents)} more tents packed: no room to pitch them)` : ''}.</p>
+      <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="muted">Leave behind:</span>
+        <select value={g} onChange={(e) => { setG(e.target.value as Good); setN(0) }} aria-label="Good to leave behind">
+          <option value="">pick a good…</option>
+          {heavy.map((x) => <option key={x} value={x}>{GOOD_LABEL[x]} ({unitText(x)})</option>)}
+        </select>
+        {g && <input type="number" min={0} max={most} step="any" value={n} style={{ width: 70 }} onChange={(e) => setN(Math.max(0, Math.min(most, Number(e.target.value) || 0)))} />}
+        {g && <button className="btn small" disabled={n <= 0} onClick={() => { void game.dispatch({ t: 'dump', id: eventId(), at: game.now().toISOString(), playerId: p.id, goods: { [g]: n } }); setN(0) }}>Leave it</button>}
+      </div>
     </div>
   )
 }

@@ -254,6 +254,7 @@ export function Account({ game, onClose, notify }: { game: Game; onClose: () => 
               You're in {worldName(game.meta.worldSeed)}.{' '}
               {game.meta.worldSeed !== SANDBOX_WORLD && <a href={worldUrl(SANDBOX_WORLD)}>Go to the sandbox</a>}
               {game.meta.worldSeed !== FAMILY_WORLD && <a href={worldUrl(FAMILY_WORLD)}>Go to the family playtest world</a>}
+              {' '}<span className="muted">(or tap the 🌍 chip at the top: all your worlds, and the actions waiting in each)</span>
             </p>
           </>
         )}

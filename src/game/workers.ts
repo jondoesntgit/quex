@@ -11,7 +11,7 @@
 import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
 import type { WeekSeason } from './calendar'
 import { penCrew } from './herds'
-import { HEARTH_STORAGE, builderOf, reaches, sharedFor, sharersOf } from './nomad'
+import { builderOf, reaches, sharedFor, sharersOf } from './nomad'
 import type { Building, Village } from './types'
 
 /** Hands each building needs to run at full strength (none: houses, walls, halls...). */
@@ -58,7 +58,8 @@ const feeds = (b: Building, season: WeekSeason) => netFood(b, season) > 0.01
 
 /** Food in store, and what the stores hold (more rots). */
 const stock = (v: Village) => foodOf(v.goods)
-const room = (v: Village) => FOOD_SCALE * ((v.nomad ? HEARTH_STORAGE : 30) + v.buildings.filter((b) => b.progress >= 1 && reaches(v, b)).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0))
+// (a camp's food is never short of room: what the wagons can't carry is stacked on the ground)
+const room = (v: Village) => v.nomad ? Infinity : FOOD_SCALE * (30 + v.buildings.filter((b) => b.progress >= 1 && reaches(v, b)).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0))
 
 /** The stores are as good as full: more food would only rot. */
 export function storesFull(v: Village): boolean {

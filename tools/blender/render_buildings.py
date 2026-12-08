@@ -929,14 +929,47 @@ def b_store_wagon(_):  # a big freight wagon, barrels and sacks and a rick of ha
     o = wagon(0.12, 0.1, L=0.62, Wd=0.26, h=0.29, cover=('#e8dcbc', '#d0c098', '#a49470'))
     o += barrel(0.42, -0.15) + barrel(0.48, -0.06) + barrel(0.36, -0.06, col=DKWOOD) + crate(0.3, -0.26) + sack(0.18, -0.25) + sack(0.1, -0.28, 0.035)
     return o + mound(-0.32, -0.25, 0.12, 0.12, WHEAT, segs=7, top=0.45)
-def b_forge_wagon(_):  # an open wagon bed with a brick forge and its chimney, bellows, and an anvil on a stump beside it
-    o = wagon(0.1, 0.12, top=False)
-    o += [box((0.2, 0.12, 0.12), (0.16, 0.16, 0.12), BRICK[1], BRICK), box((0.2, 0.12, 0.24), (0.1, 0.1, 0.008), FIRE[1], FIRE)]
-    o += chimney(0.24, 0.16, 0.24, 0.22, 0.045, BRICK)
-    o += [box((-0.02, 0.12, 0.12), (0.12, 0.1, 0.05), HIDE[1], HIDE)]  # the bellows
+def flatbed():
+    """A workshop wagon's bed, side on, no cover, a pennant in the camp's colour at the back."""
+    return wagon(0.1, 0.12, top=False) + pennant(0.42, 0.2, 0.13, 0.22, 0.1)
+def b_workshop_wagon(_):  # the bare flatbed, waiting for a fitting: a few crates lashed on it
+    return flatbed() + crate(0.0, 0.12, 0.08, 0.1) + crate(0.14, 0.14, 0.07, 0.1) + sack(0.25, 0.1)
+def b_workshop_wagon_forge_kit(_):  # a brick forge and its chimney on the bed, bellows, an anvil on a stump beside it
+    o = flatbed()
+    o += [box((0.2, 0.12, 0.13), (0.16, 0.16, 0.12), BRICK[1], BRICK), box((0.2, 0.12, 0.25), (0.1, 0.1, 0.008), FIRE[1], FIRE)]
+    o += chimney(0.24, 0.16, 0.25, 0.22, 0.045, BRICK)
+    o += [box((-0.02, 0.12, 0.13), (0.12, 0.1, 0.05), HIDE[1], HIDE)]  # the bellows
     o += [box((0.0, -0.26, 0), (0.06, 0.06, 0.06), LOG[0], LOG), box((0.0, -0.26, 0.06), (0.11, 0.045, 0.035), IRON, (IRON,) * 3)]
-    o += pennant(-0.12, 0.2, 0.13, 0.22, 0.1)
-    return o + barrel(0.3, -0.25, col=DKWOOD) + [box((-0.25, -0.28, 0), (0.12, 0.06, 0.02), '#5a5a60', ('#5a5a60',) * 3)]
+    return o + barrel(0.3, -0.25, col=DKWOOD)
+def b_workshop_wagon_loom(_):  # an upright loom on the bed with a half-woven cloth, wool baskets beside
+    o = flatbed()
+    for sx in (-0.12, 0.18): o.append(bar((sx, 0.12, 0.13), (sx, 0.12, 0.42), 0.02, WOOD[1]))
+    o += [bar((-0.14, 0.12, 0.4), (0.2, 0.12, 0.4), 0.02, WOOD[0]), bar((-0.14, 0.12, 0.17), (0.2, 0.12, 0.17), 0.02, WOOD[0])]
+    o.append(box((0.03, 0.115, 0.2), (0.26, 0.01, 0.17), '#c84848', ('#c84848', '#a83838', '#802828')))
+    return o + sack(0.36, -0.2, 0.045, ('#f4f0e4', '#dcd6c4', '#aaa490')) + sack(0.26, -0.24, 0.04, ('#f4f0e4', '#dcd6c4', '#aaa490'))
+def b_workshop_wagon_workbench(_):  # a carpenter's bench on the bed, planks stacked, a finished wheel leaning by it
+    o = flatbed()
+    o += [box((0.08, 0.12, 0.13), (0.3, 0.12, 0.1), WOOD[0], WOOD)]
+    o += planks(0.08, 0.12, 2, 0.24)
+    o += wheel(0.35, -0.2, 0.07, 0.07, plane='xz', col=('#f4dca8', '#e0bc78', '#9a7040'), spokes=6, paddles=False, th=2.0)
+    return o + logs(-0.3, -0.24, 2, 0.16, 0.04)
+def b_workshop_wagon_smoking_rack(_):  # a rack of poles over a smoky fire on the bed, meat and fish hung from it
+    o = flatbed()
+    for sx in (-0.1, 0.22): o.append(bar((sx, 0.12, 0.13), (sx, 0.12, 0.38), 0.018, LOG[1]))
+    o.append(bar((-0.12, 0.12, 0.37), (0.24, 0.12, 0.37), 0.016, LOG[0]))
+    for k2, x in enumerate((-0.04, 0.04, 0.12, 0.18)):
+        c = '#a83c30' if k2 % 2 == 0 else '#c0b8a0'
+        o.append(box((x, 0.12, 0.25), (0.035, 0.02, 0.1), c, (c, c, c)))
+    o += [box((0.06, 0.12, 0.13), (0.14, 0.1, 0.03), ROCK[1], ROCK)]
+    return o + barrel(0.34, -0.22, col=DKWOOD) + sack(0.22, -0.26, 0.035)
+def b_workshop_wagon_field_oven(_):  # a domed clay oven with a stovepipe on the bed, loaves cooling on a board
+    o = flatbed()
+    o += [cone((0.1, 0.12, 0.13), 0.13, 0.17, CLAY[1], segs=10, r_top=0.03, shade=(CLAY[0], CLAY[2]))]
+    o += [box((0.1, 0.0, 0.14), (0.06, 0.01, 0.05), DARK, (DARK,) * 3)]
+    o += chimney(0.16, 0.16, 0.25, 0.16, 0.03, (IRON, IRON, '#2e2e34'))
+    o += [box((0.32, -0.22, 0.03), (0.16, 0.08, 0.015), WOOD[0], WOOD)]
+    for x in (0.27, 0.33, 0.39): o.append(cone((x, -0.22, 0.045), 0.022, 0.02, '#d8a050', segs=6, r_top=0.012, shade=('#e8b868', '#a87838')))
+    return o
 def b_post(_):  # a trading post: a log hall with a flag, a stall or two, a hitching rail, goods piled up
     o = hut(-0.12, 0.18, 0.26, 0.17, 0.26, 0.16, 'shingle', ('#c09060', '#a07448', '#7a5432'), timber=0)
     o += T(stall(dict(color='#d83a34')), 0.36, 0.0) + T(stall(dict(color='#3a6ec8')), -0.38, -0.22)
@@ -980,6 +1013,22 @@ def b_goal(_):  # the town at the journey's end: a low wall round red roofs and 
         o += hut(x, y, 0.09, 0.07, 0.18, 0.1, roof, wall)
     o += [box((0.26, 0.22, 0), (0.1, 0.1, 0.46), CS[1], CS), pyramid((0.26, 0.22, 0), 0.07, 0.46, 0.72, ROOFS['slate'])]
     return o + flag(-0.13, -0.4, 0.33, '#e8c050', 0.18, 0.09) + flag(0.13, -0.4, 0.33, '#e8c050', 0.18, 0.09)
+def b_herders(_):  # herdsmen's camp: two hide tents, a fire, a hurdle fold with sheep in it, a dog
+    o = tent(-0.36, 0.22, 0.15, 0.24, HIDE, segs=6, rot=0.3) + tent(-0.08, 0.34, 0.13, 0.2, CANVAS, segs=6) + fire(-0.25, -0.12)
+    o += fence([(x + 0.36, y - 0.02) for (x, y) in ring(0.24, 10, 0.75)], h=0.06, col=LOG, gaps=(7,))
+    for (x, y) in ((0.28, 0.0), (0.36, 0.1), (0.42, -0.06), (0.3, -0.1), (0.48, 0.04)):
+        o += [box((x, y, 0.025), (0.07, 0.045, 0.045), '#f4f0e4', ('#f4f0e4', '#dcd6c4', '#aaa490')), box((x - 0.04, y, 0.04), (0.025, 0.025, 0.025), '#3a3030', ('#3a3030',) * 3)]
+    return o + [box((0.05, -0.3, 0.02), (0.05, 0.025, 0.03), '#6a4a30', ('#6a4a30',) * 3)] + crate(-0.42, -0.25) + sack(-0.3, -0.3)
+def b_moored_ship(_):  # a nomad camp's own seagoing ship at anchor offshore; its sails in the camp's colour
+    o = T(_ship(0.75), 0.0, 0.05, -1.07)  # turned so its sails face the viewer
+    return [tag([ob], tint=1)[0] if ob.name.startswith('sail') else ob for ob in o]
+def b_tent(_):  # a ridge tent of canvas, in the camp's colour, pegged out at the middle of the sprite
+    L, Wd, h = 0.34, 0.34, 0.32
+    pal = GREYS if TINT else CANVAS
+    vs = [(-L / 2, -Wd / 2, 0), (L / 2, -Wd / 2, 0), (L / 2, 0, h), (-L / 2, 0, h), (-L / 2, Wd / 2, 0), (L / 2, Wd / 2, 0)]
+    o = [tag([solid('tentcloth', vs, [(0, 1, 2, 3), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2)], pal)], tint=1)[0]]
+    o.append(solid("flap", [(L / 2 + 0.004, -0.05, 0), (L / 2 + 0.004, 0.0, h * 0.9), (L / 2 + 0.004, 0.05, 0)], [(0, 1, 2)], (DARK, DARK, DARK)))  # the open door flap
+    return T(o, 0, 0, -math.pi / 2)  # gable end and door to the viewer: it reads as a tent
 def b_mine_old(_):  # a mine left long ago: a fallen windlass, a boarded hole, grown-over spoil, a roofless hut
     o = pit_poly(-0.05, 0.1, 0.2, 0.14, 0.18, 10, seed=11, **SHAFT)
     o += [bar((-0.22, 0.04, 0.05), (0.14, 0.18, 0.05), 0.03, DKWOOD[1]), bar((-0.2, 0.12, 0.0), (-0.2, 0.12, 0.14), 0.025, DKWOOD[2]), bar((0.12, 0.06, 0.0), (0.05, 0.02, 0.1), 0.025, DKWOOD[2])]
@@ -1100,7 +1149,7 @@ def pack_grid(grid):
     return '%0*x' % (len(bits) // 4, int(bits, 2))
 
 CAT = {f'k_{k[2:]}': fn for k, fn in list(globals().items()) if k.startswith('b_') and callable(fn)}
-TINTED = {'k_hearth_wagon', 'k_living_wagon', 'k_store_wagon', 'k_forge_wagon'}
+TINTED = {'k_hearth_wagon', 'k_living_wagon', 'k_store_wagon', 'k_moored_ship', 'k_workshop_wagon', 'k_workshop_wagon_forge_kit', 'k_workshop_wagon_loom', 'k_workshop_wagon_workbench', 'k_workshop_wagon_smoking_rack', 'k_workshop_wagon_field_oven', 'k_tent'}
 DOORS = {'k_mill': (0.1, -0.3), 'k_palisade': (0.0, -0.3)}
 # docks and shipyards stand in the water with their pier running to the one shore hex that holds them up: a sprite
 # for each of the six edges it can be (edge k is at 30 + 60k degrees; the model has the land at +y, edge 1)

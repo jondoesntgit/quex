@@ -39,7 +39,9 @@ import { houseSpots, villageSpots, type Spot } from './townlayout'
 import { dims as homeDims, hexAt } from '../game/city'
 import { People } from './people'
 import { Traders } from './traders'
-import { isMobile, trainAt } from '../game/nomad'
+import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '../game/nomad'
+import { withNpcs } from './npcs'
+import { Fog } from './fog'
 import type { Atlas } from './atlas'
 
 export interface SceneInput {
@@ -68,6 +70,8 @@ const BUILDING_SPRITE: Partial<Record<BuildingId, string>> = {
   pen: 'f_hut', dairy: 'f_hut', weaver: 'f_hut', outfitter: 'f_hut',
   house: 'f_cottages', granary: 'f_hut', palisade: 'f_hut', chapel: 'f_hut', library: 'f_hut', market: 'f_village',
 }
+/** Where tents are pitched round a camp's wagon, as shares of the hex's width from its middle (screen x, y). */
+const TENT_SPOTS: [number, number][] = [[-0.34, -0.1], [0.34, -0.08], [-0.3, 0.14]]
 /** How far a building's front wall stands in front of its centre (ground px). */
 const homeDepth = (key: string) => { try { return homeDims(key)[1] } catch { return 0 } }
 const MONSTER_SPRITE = { goblins: 'f_goblins', orcs: 'f_orcs', trolls: 'f_troll', dragon: 'f_dragon' } as const
@@ -186,7 +190,7 @@ export class MapView {
     this.host = host
     // villagers live inside `cells` so they sort into the painter's order with trees and houses
     this.cells.sortableChildren = true
-    this.root.addChild(this.cells, this.overlay, this.selection)
+    this.root.addChild(this.cells, this.fog.layer, this.overlay, this.selection)
     await this.startRenderer()
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
@@ -227,6 +231,7 @@ export class MapView {
         const a = UNSETTLABLE.lo + (UNSETTLABLE.hi - UNSETTLABLE.lo) * k
         for (const g of this.unsettlable) g.alpha = a
       }
+      this.fog.update(performance.now() / 1000, this.stillSails)
       this.people.update(Math.min(0.1, t.deltaMS / 1000))
       this.traders.update(Date.now())
       this.flock.update(Math.min(0.1, t.deltaMS / 1000))
@@ -314,6 +319,10 @@ export class MapView {
   }
 
   private lostTimer?: ReturnType<typeof setTimeout>
+  /** the fog of war's haze, over land known only from hearsay */
+  private fog = new Fog()
+  /** hexes known only from hearsay: drawn still */
+  private hearsay = new Set<number>()
   /** re-draws the map each minute while a wagon train is on the road */
   private trainTimer?: ReturnType<typeof setInterval>
   private rebuilding = false
@@ -443,6 +452,12 @@ export class MapView {
 
     const revealed = visibleSet(input)
     this.revealedNow = revealed
+    // land known only from hearsay (gossip) is drawn still: nothing moves there, no people, no water, no smoke
+    const seenSet = new Set(input.state.revealed)
+    this.hearsay = new Set((input.state.rumoured ?? []).filter((i) => !seenSet.has(i)))
+    const hearsay = this.hearsay
+    /** hexes where things live and move: everything drawn, less the hearsay */
+    const alive = hearsay.size ? new Set([...revealed].filter((i) => !hearsay.has(i))) : revealed
     // draw box: revealed bounds + margin of fog
     let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity
     for (const i of revealed) {
@@ -454,7 +469,7 @@ export class MapView {
     c1 = Math.min(world.width - 1, c1 + M); r1 = Math.min(world.height - 1, r1 + M)
 
     // lookup tables for things standing on hexes
-    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number }>()
+    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number; /** tents pitched round it */ tents?: number }>()
     /** a camp's colour: the player's own border colour, else the borders' defaults */
     const campColor = (v: { playerId: string }) => {
       const own = state.players[v.playerId]?.colors?.border
@@ -472,6 +487,10 @@ export class MapView {
     for (const v of Object.values(state.villages)) {
       // a wagon train on the road: the hearth wagon on the hex it has reached, the others queued behind it
       const train = v.nomad && v.trek ? trainAt(v, Date.now()) : null
+      // a camp's tents, pitched round its hearth wagon (2) and living wagons (3 each) while it's camped
+      let tentsLeft = v.nomad && !v.trek ? tentsPitched(v) : 0
+      const pitch = (most: number) => { const n = Math.min(most, tentsLeft); tentsLeft -= n; return n }
+      const hearthTents = pitch(HEARTH_TENTS)
       for (const b of v.buildings) {
         const i = (train && isMobile(v, b) ? train.wagons.find((w) => w.id === b.id)?.i : undefined) ?? idx(b.col, b.row)
         // a pier runs to the shore hex that holds it up: the sprite for that edge
@@ -480,8 +499,11 @@ export class MapView {
           : b.type === 'shipyard' ? `k_shipyard_r${waterEdge(world, i, W)}` // its slipway runs down to the water
           // a timbered shaft at level 2, a headframe tower at 3; carts on rails once the village has mine carts
           : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(3, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`
+          // a workshop wagon shows its fitting
+          : b.type === 'workshop_wagon' ? `k_workshop_wagon${b.fitting ? `_${b.fitting}` : ''}`
           : this.houses?.tex(`k_${b.type}_${b.order}`) ? `k_${b.type}_${b.order}` : `k_${b.type}` // a workshop shows what it's making
-        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}) })
+        const tents = b.type === 'living_wagon' && b.progress >= 1 && !train ? pitch(TENTS_PER_WAGON) : 0
+        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}), ...(tents ? { tents } : {}) })
         // a mine at the foot of a mountain digs into it: its way in shows on the slope next door
         if (b.dig !== undefined && b.dig !== i && !things.has(b.dig)) things.set(b.dig, { name: own(key.replace(/_c$/, ''), 'f_mine'), alpha: b.progress < 1 ? 0.55 : 1 })
         // where people and roads can go on the hex, from the building's model (not on a mountainside)
@@ -489,12 +511,21 @@ export class MapView {
         if (site && !MOUNTAIN_FEATURE.has(world.cells[i].feature ?? '')) sites.set(i, site)
       }
       for (const o of v.outposts) things.set(idx(o.col, o.row), { name: 'f_hut' })
-      if (v.nomad) things.set(train ? train.hearth : idx(v.col, v.row), { name: own('k_hearth_wagon', 'f_village'), tint: campColor(v) })
+      // the hearth wagon (at sea, the train's own ship), and the camp's ships moored offshore
+      const at = train ? train.hearth : idx(v.col, v.row)
+      if (v.nomad) things.set(at, { name: world.cells[at].tier === 0 ? own('k_moored_ship', 'f_dock') : own('k_hearth_wagon', 'f_village'), tint: campColor(v), ...(hearthTents ? { tents: hearthTents } : {}) })
+      for (const m of v.moored ?? []) if (!things.has(idx(m.col, m.row))) things.set(idx(m.col, m.row), { name: own('k_moored_ship', 'f_dock'), tint: campColor(v) })
       else things.set(idx(v.col, v.row), { name: this.houses ? 'f_townhouses' : 'f_village' })
     }
     // a nomad world's trading posts, ferry landings, castles and the goal town, and its old mines
     if (world.nomad) {
-      for (const pl of world.nomad.places) if (revealed.has(pl.i) && !things.has(pl.i)) things.set(pl.i, { name: own(`k_${pl.kind}`, 'f_village') })
+      // the big town looks like Dawnhaven, the regent's quay is a castle, a bare landing a ferry landing, the slipway a shipyard
+      const SPRITE: Partial<Record<string, string>> = { town: 'k_goal', regent: 'k_castle', landing: 'k_ferry', mine: 'k_mine_2', lumber: 'k_sawmill' }
+      for (const pl of world.nomad.places) {
+        if (!revealed.has(pl.i) || things.has(pl.i)) continue
+        const key = pl.kind === 'slipway' ? `k_shipyard_r${waterEdge(world, pl.i, W)}` : SPRITE[pl.kind] ?? `k_${pl.kind}`
+        things.set(pl.i, { name: own(key, 'f_village') })
+      }
       for (const m of world.nomad.mines) if (revealed.has(m.i) && !things.has(m.i)) things.set(m.i, { name: own('k_mine_old', 'f_mine') })
     }
 
@@ -560,6 +591,11 @@ export class MapView {
       // a city's cobbles are paved: roads run into them from any side
       for (const c of v.city ?? []) hubs.add(c)
     }
+    // a nomad world's NPC roads, and the places they run between
+    for (const r of world.nomad?.roads ?? []) {
+      for (const i of r.path) if (revealed.has(i)) { roadSet.add(i); if (r.paved) pavedSet.add(i) }
+      hubs.add(world.nomad!.places[r.a].i); hubs.add(world.nomad!.places[r.b].i)
+    }
     // development only (?roadtest): roads on every river hex and a scatter of their
     // neighbours, so every kind of crossing and bridge can be reviewed at once
     if (import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('roadtest')) {
@@ -574,6 +610,21 @@ export class MapView {
       }
     }
 
+    // the fog of war: land known only from hearsay shows through a haze (land nobody knows of stays black)
+    const seenOnly = new Set(state.revealed)
+    const hazy: { shape: number[][]; x: number; y: number; i: number }[] = []
+    if (!input.showAll) for (const i of state.rumoured ?? []) {
+      if (seenOnly.has(i) || !revealed.has(i)) continue
+      const cell = world.cells[i]
+      const p = hexToPixel(cell.col, cell.row, W)
+      const y = p.y - cell.tier * TP
+      // the hex as it stands: its top, and the cliff face down to the ground
+      // one outline: the top's back half, then down its sides to the ground and round the front at the foot
+      const top = hexCorners(p.x, y, W), foot = hexCorners(p.x, p.y, W)
+      const outline = [top[0], foot[0], foot[1], foot[2], foot[3], top[3], top[4], top[5]]
+      hazy.push({ shape: [outline.flat()], x: p.x, y, i })
+    }
+    this.fog.build(hazy)
     const forts = new Map(strongholdsOf(world).map((f) => [f.i, f]))
     for (const i of order) {
       const cell = world.cells[i]
@@ -637,13 +688,13 @@ export class MapView {
           edges.push([corners[a][0], corners[a][1], corners[b][0], corners[b][1]])
         })
         const deep = land!.terrain !== 'shallow', zw = z(i, 0.4), zs = z(i, 0.5)
-        if (animate) this.ambient.add(cx, cy, () => [
+        if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [
           ...this.ambient.water(cx, cy, i, deep, edges.length > 0).map((n) => [n, zw] as [Container, number]),
           ...(edges.length ? this.ambient.shore(cx, cy, edges, i).map((n) => [n, zs] as [Container, number]) : []),
         ])
       } else if ((land!.terrain === 'meadow' || land!.terrain === 'savannah') && !land!.feature && !things.has(i) && ((i * 2654435761) >>> 0) % 3 === 0) {
         const zf = z(i, 0.5)
-        if (animate) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i, 2), zf]])
+        if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i, 2), zf]])
       }
       if (roadSet.has(i) || (hubs.has(i) && neighbours(cell.col, cell.row).some(([nc, nr]) => roadSet.has(idx(nc, nr)))))
       {
@@ -672,19 +723,19 @@ export class MapView {
         : null
       // mines and quarries are dug into the mountain: keep the peak, put the shaft in front
       const dug = !!thing && DUG.has(thing.name) && (land!.feature === 'mountain' || land!.feature === 'mountain_snow' || land!.feature === 'hills')
-      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number }[] = []
+      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number; tents?: number }[] = []
       // an outcrop on open ground says what's in it (on mountains, the ore stains the rock instead)
       const outcrop = deposit && !MOUNTAIN_FEATURE.has(land!.feature ?? '')
       if (outcrop) {
         // the deposit itself is drawn as rocks scattered on the ground (below)
-        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint })
+        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents })
         else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       }
       // on a mountainside, its way in on the slope as it is (k_…_slope, placed by the height map)
       else if (dug && natural && this.houses?.tex(slopeOf(thing!.name))) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: slopeOf(thing!.name), alpha: thing!.alpha ?? 1, dy: 0 })
       else if (dug && natural) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: thing!.name, alpha: thing!.alpha ?? 1, dy: Math.round(W / 10) })
       else if (dug) layers.push({ name: thing!.name, alpha: thing!.alpha ?? 1, dy: 0 })
-      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint })
+      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents })
       else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       // a warlord's stronghold out in the wastes (a ruin once it has fallen)
       const fort = forts.get(i)
@@ -812,6 +863,14 @@ export class MapView {
           // a wagon's canvas in its camp's colour, over it
           const colour = l.tint !== undefined ? art.tex(`${l.name}_t`) : null
           if (colour && !dim) put(colour, z(i, ledge ? 3.051 : 3.001), x, y).tint = l.tint!
+          // tents pitched round a camp's wagon: behind it, to either side, in front (in the camp's colour)
+          const tent = l.tents ? art.tex('k_tent') : null
+          const tentCol = l.tents ? art.tex('k_tent_t') : null
+          if (tent) TENT_SPOTS.slice(0, l.tents).forEach(([dx, dy]) => {
+            const zt = z(i, dy < 0 ? 2.98 : 3.02)
+            put(tent, zt, x + dx * W, y + dy * W)
+            if (tentCol && l.tint !== undefined) put(tentCol, zt + 0.001, x + dx * W, y + dy * W).tint = l.tint
+          })
           // the windmill's sails turn (in front of the tower)
           // (a sawmill's water wheel turns only where there is running water)
           const onRiver = l.name === 'k_sawmill' && world.cells[i].riverTo !== -1 && !ledge
@@ -824,16 +883,18 @@ export class MapView {
             let best = R.flows[0][0]
             for (const f of R.flows) for (const q of f) if (score(q) < score(best)) best = q
             const wx = best[0] - 16, wy = best[1]
-            this.spinners.push({ s: put(river[0], z(i, 3.02), wx, wy), frames: river, at: (i * 0.37) % 1, x: wx, y: wy, water: true })
+            const still = put(river[0], z(i, 3.02), wx, wy)
+            if (!hearsay.has(i)) this.spinners.push({ s: still, frames: river, at: (i * 0.37) % 1, x: wx, y: wy, water: true })
           } else {
             const frames = art.anim(`${l.name}_s`)
             const stream = l.name === 'k_sawmill' ? hasWater(world, state, i) : null
             const runs = l.name !== 'k_sawmill' || (!!stream && stream.kind !== 'well' && !stream.dry)
-            if (frames.length && runs) this.spinners.push({ s: put(frames[0], z(i, 3.02), x, y), frames, at: (i * 0.37) % 1, x, y, water: l.name === 'k_sawmill' })
+            if (frames.length && runs && hearsay.has(i)) put(frames[0], z(i, 3.02), x, y)
+            else if (frames.length && runs) this.spinners.push({ s: put(frames[0], z(i, 3.02), x, y), frames, at: (i * 0.37) % 1, x, y, water: l.name === 'k_sawmill' })
           }
           // smoke from a finished building's chimney, furnace or fire: above the building and the hexes behind it
           // (it rises into them), below whatever stands in front of this hex
-          if (!dim && l.alpha === 1 && !ledge) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
+          if (!dim && l.alpha === 1 && !ledge && !hearsay.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
           continue
         }
         const f = this.atlas.tex(l.name)
@@ -850,7 +911,7 @@ export class MapView {
         this.cells.addChild(s)
         if (l.name === 'f_farm' && l.alpha === 1) {
           const zf = z(i, 3.2)
-          if (animate) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i + 0.5), zf]])
+          if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i + 0.5), zf]])
         }
       }
     }
@@ -1064,14 +1125,17 @@ export class MapView {
     this.overlay.addChildAt(g, 0)
     this.people.siteAt = (j) => sites.get(j) ?? null
     this.traders.siteAt = (j) => sites.get(j) ?? null
-    this.people.sync(world, state, revealed)
+    // a nomad world's towns, villages, outposts and herders have folk of their own (scenery: see npcs.ts)
+    // (only on land someone has seen: hearsay is still)
+    const peopled = withNpcs(world, state, alive)
+    this.people.sync(world, peopled, alive)
     this.people.attach(this.cells, rank, this.townLayers)
-    this.traders.sync(world, state, revealed)
+    this.traders.sync(world, peopled, alive)
     this.traders.attach(this.cells, rank)
-    this.flock.sync(world, state, revealed, (vid) => this.people.shirt(vid))
+    this.flock.sync(world, peopled, alive, (vid) => this.people.shirt(vid))
     this.flock.attach(this.cells, rank)
     // no deer while choosing where to settle (that screen stays still)
-    this.herd.sync(world, state, input.showAll ? new Set() : revealed, input.today)
+    this.herd.sync(world, state, input.showAll ? new Set() : alive, input.today)
     this.herd.attach(this.cells, rank)
     this.settle()
   }
@@ -1225,7 +1289,7 @@ export class MapView {
     const { width, lip, flows } = this.riverShape(world, i, cx, cy)
     const legs = flows
     const zr = z(i, 1.1)
-    const animate = !this.last?.showAll
+    const animate = !this.last?.showAll && !this.hearsay.has(i)
     if (animate) this.ambient.add(cx, cy, () => legs.flatMap((pts, k) => this.ambient.stream(pts, width, i * 7 + k).map((n) => [n, zr] as [Container, number])))
     // a waterfall shows only on the cliff faces facing us (the hex below is SE, S or SW)
     const drop = cell.tier - down.tier
@@ -1344,12 +1408,13 @@ function visibleSet(s: SceneInput): Set<number> {
   // a nomad world is too big to show whole: what's been seen, and the land round the start
   const nw = s.world.nomad
   if (nw && (s.showAll || !s.viewer)) {
-    const out = new Set(s.state.revealed)
+    const out = new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
     for (const o of spiral(nw.start, nw.start.radius + 8)) if (o.col >= 0 && o.row >= 0 && o.col < s.world.width && o.row < s.world.height) out.add(o.row * s.world.width + o.col)
     return out
   }
   if (s.showAll || (!s.viewer && (!s.guest || !s.state.revealed.length))) return new Set(s.world.cells.map((_, i) => i))
-  return new Set(s.state.revealed)
+  // land heard of (gossip) is drawn too, under a haze (see Fog)
+  return new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
 }
 
 /** A chunky 2 px dashed line (3 on, 2 off), pixel-snapped, with a dark

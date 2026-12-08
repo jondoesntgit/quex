@@ -218,18 +218,30 @@ export class SupabaseStore implements EventStore {
     }
   }
 
-  /** Private task names for these players, last 30 days. */
-  async loadLabels(playerIds: string[]) {
+  /** Private task names, last 30 days: the person's own (one list for all their worlds, in task_names), given to each
+   *  of `own` (their villages here), and those of the children they look after (by village, in task_labels). */
+  async loadLabels(playerIds: string[], own: string[] = []) {
     const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
-    const { data, error } = await this.sb.from('task_labels').select('player_id, date, slot, text')
-      .in('player_id', playerIds).gte('date', since)
-    if (error) { console.warn('task_labels', error.message); return [] }
-    return data as { player_id: string; date: string; slot: number; text: string }[]
+    const wards = playerIds.filter((id) => !own.includes(id))
+    const out: { player_id: string; date: string; slot: number; text: string }[] = []
+    if (own.length) {
+      const { data, error } = await this.sb.from('task_names').select('date, slot, text').gte('date', since)
+      if (error) console.warn('task_names', error.message)
+      for (const r of (data ?? []) as { date: string; slot: number; text: string }[]) for (const id of own) out.push({ player_id: id, ...r })
+    }
+    if (wards.length) {
+      const { data, error } = await this.sb.from('task_labels').select('player_id, date, slot, text').in('player_id', wards).gte('date', since)
+      if (error) console.warn('task_labels', error.message)
+      out.push(...((data ?? []) as typeof out))
+    }
+    return out
   }
 
-  async saveLabel(playerId: string, date: string, slot: number, text: string) {
-    const { error } = await this.sb.from('task_labels')
-      .upsert({ player_id: playerId, date, slot, text }, { onConflict: 'player_id,date,slot' })
+  /** Save a task name: the person's own (theirs in every world), or a child's (by village). */
+  async saveLabel(playerId: string, date: string, slot: number, text: string, own = false) {
+    const { error } = own
+      ? await this.sb.from('task_names').upsert({ date, slot, text, updated_at: new Date().toISOString() }, { onConflict: 'user_id,date,slot' })
+      : await this.sb.from('task_labels').upsert({ player_id: playerId, date, slot, text }, { onConflict: 'player_id,date,slot' })
     if (error) throw new Error(error.message)
   }
 
@@ -345,6 +357,9 @@ export class SupabaseStore implements EventStore {
     const ch = this.sb.channel(`private:${this.world}:${topicId()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_labels' },
         (msg) => { if (msg.new && 'player_id' in msg.new) onLabel(msg.new as { player_id: string; date: string; slot: number; text: string }) })
+      // the person's own names (from another device, or another world): player_id '' means theirs
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_names' },
+        (msg) => { if (msg.new && 'date' in msg.new) onLabel({ ...(msg.new as { date: string; slot: number; text: string }), player_id: '' }) })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'player_guardians', filter: `world=eq.${this.world}` }, () => onAccess())
       .subscribe()
     return () => { this.sb.removeChannel(ch) }
@@ -390,6 +405,12 @@ const here = () => (isNativeApp() ? shareBase() : location.origin + location.pat
 /** Sign-in: emailed code/link, password, or Google (when enabled in Supabase
  *  and VITE_AUTH_GOOGLE=1). Emails carry a link and an 8-digit {{ .Token }}. */
 const GUEST_KEY = 'quex:guest'
+
+/** What the world switcher shows (see account.myWorlds). */
+export interface MyWorlds {
+  mine: { world: string; village: string; whole: number; half: number }[]
+  worlds: { seed: string; public: boolean; closed: boolean; member: boolean }[]
+}
 
 export const account = {
   enabled: supabaseEnabled,
@@ -451,6 +472,22 @@ export const account = {
     const sb = await getClient()
     const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type })
     if (error) throw error
+  },
+
+  /** The world switcher's list: this account's villages and unspent actions in each world, and the worlds it can
+   *  see (public ones, and those it's a member of). */
+  async myWorlds(): Promise<MyWorlds> {
+    const sb = await getClient()
+    const { data: s } = await sb.auth.getSession()
+    if (!s.session) return { mine: [], worlds: [] }
+    const r = await fetch(`${URL_}/functions/v1/quex-act`, {
+      method: 'POST',
+      headers: { apikey: KEY!, Authorization: `Bearer ${s.session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'mine' }),
+    })
+    const out = await r.json().catch(() => ({})) as MyWorlds & { error?: string }
+    if (!r.ok) throw new Error(out.error ?? `Server error ${r.status}`)
+    return { mine: out.mine ?? [], worlds: out.worlds ?? [] }
   },
 
   /** Delete the signed-in account for good: the game server abandons its villages (forgetting its names) and

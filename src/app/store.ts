@@ -39,8 +39,9 @@ export interface EventStore {
   /** the last send couldn't reach the server */
   offline?: boolean
   /** private task names synced to the owner's account (online only) */
-  loadLabels?(playerIds: string[]): Promise<{ player_id: string; date: string; slot: number; text: string }[]>
-  saveLabel?(playerId: string, date: string, slot: number, text: string): Promise<void>
+  /** `own`: the person's own villages here (their task names are one list, for all their worlds) */
+  loadLabels?(playerIds: string[], own?: string[]): Promise<{ player_id: string; date: string; slot: number; text: string }[]>
+  saveLabel?(playerId: string, date: string, slot: number, text: string, own?: boolean): Promise<void>
 }
 
 export type LabelStatus = 'saving' | 'saved' | 'error'
@@ -140,7 +141,8 @@ export class Game {
   private n = 0
   /** our actions on their way to the server, shown on top of base */
   private pending: GameEvent[] = []
-  private get served() { return !!this.store.snapshot }
+  /** a world held on the server (online), not just on this device */
+  get served() { return !!this.store.snapshot }
 
   /** The server runs different rules from this copy of the game (an app a release behind, or a page open across an
    *  update): its states are shown as they come, and nothing is worked out here on top of them, since it could come
@@ -207,8 +209,16 @@ export class Game {
     if (r.status === 'ok') this.confirmed(r.event, r.n)
     else if (r.status === 'refused') {
       this.pending = this.pending.filter((e) => e.id !== ev.id)
+      // a join turned down (actions still unspent in another world): this device isn't playing here after all
+      if (ev.t === 'join') {
+        this.meta.localPlayers = this.meta.localPlayers.filter((id) => id !== ev.playerId)
+        if (this.meta.activePlayer === ev.playerId) this.meta.activePlayer = this.meta.localPlayers[0] ?? null
+        delete this.meta.joinedOn[ev.playerId]
+        this.saveMeta()
+      }
       // a nightly tick someone else already did is no news
-      if (ev.t !== 'tick') this.alert = `The server turned it down: ${r.error}. Your goods and actions are as they were.`
+      if (ev.t === 'join') this.alert = `You can't join yet: ${r.error}`
+      else if (ev.t !== 'tick') this.alert = `The server turned it down: ${r.error}. Your goods and actions are as they were.`
       this.show()
     } else {
       // kept on this device: say so once per spell offline, and keep trying
@@ -351,7 +361,7 @@ export class Game {
     this.labelTimers.set(key, setTimeout(async () => {
       this.labelTimers.delete(key)
       try {
-        await this.store.saveLabel!(pid, date, slot, arr[slot])
+        await this.store.saveLabel!(pid, date, slot, arr[slot], this.ownVillages().includes(pid))
         if (!this.labelTimers.has(key)) this.labelState.set(key, 'saved')
       } catch (e) {
         console.warn('label not saved', e)
@@ -406,8 +416,16 @@ export class Game {
     })
   }
 
-  /** A task name changed elsewhere (a parent, or the child's other device). */
+  /** The person's own villages on this device (not the children they look after): their task names are theirs in
+   *  every world. */
+  ownVillages(): string[] {
+    const wards = new Set(this.wards())
+    return this.meta.localPlayers.filter((id) => !wards.has(id))
+  }
+
+  /** A task name changed elsewhere (a parent, the child's other device, or the person's own other world: player_id ''). */
   remoteLabel(r: { player_id: string; date: string; slot: number; text: string }) {
+    if (!r.player_id) { for (const id of this.ownVillages()) this.remoteLabel({ ...r, player_id: id }); return }
     const key = `${r.player_id}|${r.date}|${r.slot}`
     if (this.labelTimers.has(key)) return // we're mid-edit here: ours wins
     const arr = ((this.meta.labels[r.player_id] ??= {})[r.date] ??= ['', '', '', '', '', ''])
@@ -420,7 +438,7 @@ export class Game {
   async syncLabels() {
     const ids = [...new Set([...this.meta.localPlayers, ...this.wards()])]
     if (!this.store.loadLabels || !ids.length) return
-    const rows = await this.store.loadLabels(ids)
+    const rows = await this.store.loadLabels(ids, this.ownVillages())
     for (const r of rows) {
       const arr = ((this.meta.labels[r.player_id] ??= {})[r.date] ??= ['', '', '', '', '', ''])
       arr[r.slot] = r.text

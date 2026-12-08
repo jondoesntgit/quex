@@ -14,7 +14,7 @@
 // `npm run build:functions` (CI does this before deploying). Every write goes
 // through the commit_event SQL function, which checks who may act and saves the
 // event with the new state in one transaction.
-import { act, dueTicks, seed, worldFor } from './game.js'
+import { act, changesLedger, dueTicks, joinProblem, ledgerEvent, ledgerOf, merge, onLedger, sameLedger, seed, standing, withoutHalves, worldFor } from './game.js'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -74,23 +74,94 @@ async function load(world: string): Promise<{ state: Any; n: number } | null> {
   throw new Error('The world kept changing while its snapshot was being made')
 }
 
-/** Check and save one action, retrying if another action got in first. */
-async function commit(world: string, user: string | null, proposed: Any) {
+async function upsert(table: string, rows: Json[]) {
+  const r = await fetch(`${URL_}/rest/v1/${table}`, { method: 'POST', headers: { ...admin, Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(rows) })
+  if (!r.ok) throw new Error(`${table}: ${r.status} ${await r.text()}`)
+}
+
+/** Check and save one action, retrying if another action got in first. `cross`: also keep the person's task list,
+ *  one for all their worlds, in step (see src/server/ledger.ts). */
+async function commit(world: string, user: string | null, proposed: Any, cross = true) {
   // sent again after a dropped connection: it's already done
   const [prior] = await select(`events?world=eq.${encodeURIComponent(world)}&id=eq.${encodeURIComponent(proposed.id)}&select=n,body`)
   if (prior) return { status: 200, body: { n: prior.n, event: prior.body, duplicate: true } }
+  // a person with villages in several worlds: their list, made the first time if need be (merging their villages')
+  const crossing = cross && user && (proposed.t === 'join' || changesLedger(proposed)) ? await personOf(world, user, proposed).catch((e) => { console.error('task list:', e); return null }) : null
+  if (crossing?.problem) return { status: 422, body: { error: crossing.problem } }
   for (let tries = 0; tries < 5; tries++) {
     const cur = await load(world)
     if (!cur) return { status: 404, body: { error: 'No such world' } }
+    // an action already spent in another world (its task gone from the person's list) can't be spent here
+    if (crossing?.ledger && proposed.t === 'act' && (!onLedger(crossing.ledger, cur.state, proposed.playerId, proposed.tokenId) || (proposed.tokenId2 && !onLedger(crossing.ledger, cur.state, proposed.playerId, proposed.tokenId2))))
+      return { status: 422, body: { error: 'That action was spent in another of your worlds' } }
     const out = act(cur.state, worldFor(world), proposed, new Date())
     if (!out.ok) return { status: 422, body: { error: out.error } }
     const r = await rpc('commit_event', { p_world: world, p_user: user, p_n: cur.n, p_event: out.event, p_state: out.state })
     if (r.conflict) continue
     if (r.error) return { status: 403, body: { error: r.error } }
+    if (crossing && !r.duplicate) await afterwards(world, user!, crossing, out.event, out.state).catch((e) => console.error('task list:', e))
     return { status: 200, body: { n: r.n, event: out.event, duplicate: !!r.duplicate } }
   }
   return { status: 503, body: { error: 'The world is busy: try again' } }
 }
+
+/** A person's villages in every world, and their task list (null: they play in only one world, whose village's
+ *  list is theirs). `problem`: why what they're doing can't go ahead (joining with actions unspent). */
+async function personOf(world: string, user: string, ev: Any): Promise<{ villages: { world: string; player_id: string }[]; ledger: Any | null; problem?: string } | null> {
+  // a parent ticking a child's tasks: the child's list, not theirs
+  if (ev.t !== 'join') {
+    const own = await select(`player_owners?world=eq.${encodeURIComponent(world)}&player_id=eq.${encodeURIComponent(ev.playerId)}&user_id=eq.${user}&select=player_id`)
+    if (!own.length) return null
+  }
+  const villages: { world: string; player_id: string }[] = await select(`player_owners?user_id=eq.${user}&select=world,player_id`)
+  const elsewhere = villages.filter((o) => o.world !== world)
+  if (!elsewhere.length) return null // one world: its village's list is theirs
+  const [row] = await select(`task_ledgers?user_id=eq.${user}&select=ledger`)
+  let ledger = row?.ledger ?? null
+  if (!ledger) {
+    // the first time: one list from all their villages (the one they act in first, then the rest), set everywhere
+    const players = []
+    for (const o of [...villages.filter((x) => x.world === world), ...elsewhere]) {
+      const st = await load(o.world)
+      const p = st?.state?.players?.[o.player_id]
+      if (p) players.push(p)
+    }
+    if (!players.length) return null
+    ledger = merge(players)
+    await upsert('task_ledgers', [{ user_id: user, ledger, updated_at: new Date().toISOString() }])
+    await spread(villages, user, ledger, 'counted once across your worlds')
+  }
+  return { villages, ledger, problem: ev.t === 'join' ? joinProblem(ledger) ?? undefined : undefined }
+}
+
+/** Set a person's list on each of their villages whose list differs. */
+async function spread(villages: { world: string; player_id: string }[], user: string, ledger: Any, why?: string) {
+  for (const o of villages) {
+    const st = await load(o.world)
+    const p = st?.state?.players?.[o.player_id]
+    if (!p || sameLedger(ledgerOf(p), ledger)) continue
+    await commit(o.world, user, ledgerEvent(ledger, o.player_id, `ledger-${crypto.randomUUID()}`, why), false)
+  }
+}
+
+/** After a change to the person's list in one world: it's their list now, set in all their other worlds. Joining
+ *  a new world: the new village starts with their list, its half-done actions given up everywhere. */
+async function afterwards(world: string, user: string, person: { villages: { world: string; player_id: string }[]; ledger: Any }, ev: Any, state: Any) {
+  if (ev.t === 'join') {
+    const ledger = withoutHalves(person.ledger)
+    await upsert('task_ledgers', [{ user_id: user, ledger, updated_at: new Date().toISOString() }])
+    await spread([...person.villages, { world, player_id: ev.playerId }], user, ledger, 'given up to join another world')
+    return
+  }
+  const p = state.players[ev.playerId]
+  if (!p) return
+  const ledger = ledgerOf(p)
+  await upsert('task_ledgers', [{ user_id: user, ledger, updated_at: new Date().toISOString() }])
+  await spread(person.villages.filter((o) => o.world !== world), user, ledger, ev.t === 'act' ? `spent in ${worldName(world)}` : undefined)
+}
+
+const worldName = (seed: string) =>
+  seed === 'quex-season-1' ? 'the family playtest world' : seed === 'quex-sandbox' ? 'the sandbox' : seed === 'quex-nomad-1' ? 'the nomad world' : 'another world'
 
 /** Delete an account: abandon each of its villages (forgetting the names), then the user itself. */
 async function deleteAccount(user: string) {
@@ -133,6 +204,22 @@ Deno.serve(async (req) => {
       const secret = req.headers.get('x-quex-cron') ?? ''
       if (!secret || !(await rpc('cron_secret_ok', { p_secret: secret }))) return reply({ error: 'Not allowed' }, 403)
       return reply({ ticked: await tickAll() })
+    }
+    if (body.op === 'mine') {
+      // the world switcher: the person's villages and unspent actions in each world, and the worlds they can see
+      const user = await userOf(req)
+      if (!user) return reply({ error: 'Sign in first' }, 401)
+      const owned: { world: string; player_id: string }[] = await select(`player_owners?user_id=eq.${user}&select=world,player_id`)
+      const mine = []
+      for (const o of owned) {
+        const cur = await load(o.world)
+        const st = cur && standing(cur.state, o.player_id)
+        if (st) mine.push({ world: o.world, ...st })
+      }
+      const members: { world: string }[] = await select(`world_members?user_id=eq.${user}&select=world`)
+      const worlds: { seed: string; public: boolean; closed: boolean }[] = await select('worlds?select=seed,public,closed')
+      const seen = new Set(members.map((m) => m.world))
+      return reply({ mine, worlds: worlds.filter((w) => w.public || seen.has(w.seed)).map((w) => ({ ...w, member: seen.has(w.seed) })) })
     }
     if (body.op === 'deleteAccount') {
       const user = await userOf(req)

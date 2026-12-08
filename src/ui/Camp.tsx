@@ -1,9 +1,10 @@
+import { useState } from 'react'
 /** A nomad world on the hex card: the place on this hex (a trading post, a ferry landing, a castle, the goal town,
  *  an old mine), the grass left on it, and what a wagon train can do here: break camp and roll here, stop on the
  *  road, move a wagon here, pull a building down. */
-import { BUILDINGS, type ActionKind } from '../game/data'
+import { BUILDINGS, FITTINGS, GOOD_LABEL, type ActionKind, type Fitting } from '../game/data'
 import { buildingAt, cellIndex, fmtCost, landFn, refundOf } from '../game/reducer'
-import { CAMP_RADIUS, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldMineKind, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
+import { SHIP_COST, ferryShut, shipLeft, CAMP_RADIUS, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldMineKind, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
 import { grassLeft } from '../game/graze'
 import { PASTURE } from '../game/herds'
 import { VALUE } from '../game/market'
@@ -16,18 +17,26 @@ import { canPay } from './helpers'
 import { clockTime } from './Caravans'
 import { jobs, needOf, roomIn } from '../game/workers'
 import { sharedFor } from '../game/nomad'
+import { GOSSIPS, heardToday, rumourAt } from '../game/gossip'
 import { weekSeason } from '../game/calendar'
 
-const PLACE_NOTE = {
-  post: `A trading post: merchants call at camps within ${SHELTER_RADIUS} hexes of it (overland caravans with anvils and hay, ships too on the shore), and its guards keep raiders off.`,
-  ferry: `A ferry landing: it trades like a post, and raiders keep away from camps within ${SHELTER_RADIUS} hexes.`,
+const PLACE_NOTE: Record<import('../world/types').Place['kind'], string> = {
+  town: `A big trading town: the best market on the journey (ships, barges, caravans and pedlars, at good prices) for camps within ${SHELTER_RADIUS} hexes, and its watch keeps raiders off.`,
+  post: `A trading village: merchants call at camps within ${SHELTER_RADIUS} hexes of it (overland caravans with anvils and hay, ships too on the shore), and its people keep raiders off.`,
+  ferry: `A ferry landing: it trades like a village, and raiders keep away from camps within ${SHELTER_RADIUS} hexes.`,
+  landing: 'A bare landing place: nobody lives here, and nobody trades.',
   castle: `A castle: its riders keep orcs and goblins off camps within ${SHELTER_RADIUS} hexes. It doesn't trade.`,
+  regent: `The regent's castle and quay. His ship will carry the trains over the sea, but only once the orc camps that plague his land are broken: raid them from a palisade. His navy patrols the sea and turns back any private ship. Camps within ${SHELTER_RADIUS} hexes are safe from raiders.`,
+  slipway: 'An old slipway on the shore of the waste. Nobody sails from here: the trains have to build a ship together to cross the last sea. Any camp within reach can bring goods to it.',
+  mine: `A miners' outpost: its miners trade ore, stone and some metal with camps within ${SHELTER_RADIUS} hexes, for food, timber and tools, and they keep raiders off.`,
+  lumber: `A woodsmen's village with a sawmill: they trade logs, planks, charcoal and pitch with camps within ${SHELTER_RADIUS} hexes, for food, salt and iron, and they keep raiders off.`,
+  herders: `Herdsmen and their flocks. They come to trade with camps within ${SHELTER_RADIUS} hexes: cheese, wool, cured meat and leather, and a few sheep they can spare (only so many, ever).`,
   goal: `The town every wagon train is making for. Make camp within ${GOAL_REACH} hexes of it to arrive. It trades, and nothing raids near it.`,
-} as const
+}
 
 export function CampCard({ game, p, col, row, ask, notify }: {
   game: Game; p: Player; col: number; row: number
-  ask: (action: ActionKind, extra?: { goods?: Record<string, number>; building?: import('../game/data').BuildingId }, need?: 'big' | 'medium' | 'small', title?: string) => void
+  ask: (action: ActionKind, extra?: { goods?: Record<string, number>; building?: import('../game/data').BuildingId; fitting?: Fitting }, need?: 'big' | 'medium' | 'small', title?: string) => void
   notify: (s: string) => void
 }) {
   const { world, state } = game
@@ -61,6 +70,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
   return (
     <>
       {place && <p style={{ margin: '4px 0' }}><b>{place.name}</b>. {PLACE_NOTE[place.kind]}</p>}
+      {own && own.type === 'workshop_wagon' && <p style={{ margin: '4px 0' }}>🛠 {own.fitting ? `Fitted with a ${GOOD_LABEL[own.fitting].toLowerCase()}.` : 'No fitting installed: it makes nothing until you install one.'}{own.fitting === 'forge_kit' ? ` Anvil: ${Math.round((v.goods.anvil ?? 0) * 100) / 100} (worn down by the work).` : ''}</p>}
       {here && here.village.id !== v.id && sharedFor(v).includes(here.building) && (() => {
         const season = weekSeason(game.today(p.id))
         const mine = jobs(v, season)[here.building.id] ?? 0
@@ -68,11 +78,37 @@ export function CampCard({ game, p, col, row, ask, notify }: {
         const who = state.players[here.village.playerId]?.name ?? here.village.name
         return <p style={{ margin: '4px 0' }}>🤝 Shared: {who} built it, and your camp can work it too. {crew ? `${mine} of your people work here, of a crew of ${crew} (room for ${Math.max(0, roomIn(v, here.building, season) - mine)} more). What they make is yours.` : 'It needs no crew.'}</p>
       })()}
-      {ferries.map((f) => {
+      {ferries.filter((f) => (f.kind ?? 'ferry') === 'ferry').map((f) => {
         const other = world.nomad!.places[world.nomad!.places[f.a].i === i ? f.b : f.a]
         const cost = fareFor(f, wagonsOf(v))
         return <p key={f.name} className="muted" style={{ margin: '4px 0' }}>⛴ {f.name[0].toUpperCase() + f.name.slice(1)} crosses to {other.name} ({f.hexes} hexes of water). Your {wagonsOf(v)} wagons: {Math.ceil(cost)} grain's worth ({Math.ceil(cost / VALUE.copper)} copper, or {Math.round(cost / VALUE.silver * 10) / 10} silver), in metal or bartered goods.</p>
       })}
+      {place && (() => {
+        const k = world.nomad!.ferries.findIndex((f) => world.nomad!.places[f.a].i === i)
+        const f = k >= 0 ? world.nomad!.ferries[k] : null
+        if (!f || (f.kind !== 'regent' && f.kind !== 'ship')) return null
+        const shut = ferryShut(world, state, k)
+        if (f.kind === 'regent') {
+          const left = (f.camps ?? []).filter((j) => !state.lairs[j]?.cleared).length
+          return <p style={{ margin: '4px 0' }}>⚔ {shut ? `${left} of his ${f.camps?.length ?? 0} orc camps still stand (marked on the map near here).` : 'His orc camps are broken: the regent\'s ship carries the trains across, free.'}</p>
+        }
+        return <ShipCard game={game} p={p} k={k} />
+      })()}
+      {place && GOSSIPS.includes(place.kind) && (() => {
+        const k = world.nomad!.places.indexOf(place)
+        const today = game.today(p.id)
+        const near = !v.trek && distance(v, place) <= CAMP_RADIUS
+        const done = heardToday(v, k, today)
+        const news = near && !done ? rumourAt(world, state, k, today) : null
+        if (!near) return <p className="muted" style={{ margin: '4px 0' }}>💬 Make camp within {CAMP_RADIUS} hexes to hear the news here.</p>
+        return (
+          <div className="actions">
+            <button className="btn small action" disabled={!news} onClick={() => dispatch({ t: 'gossip', id: eventId(), at: now, playerId: p.id, place: k })}>
+              Listen to the gossip<small>{done ? 'heard today: come back tomorrow' : news ? 'free: rumours of what lies ahead, and the map shows it' : 'nothing new to hear'}</small>
+            </button>
+          </div>
+        )
+      })()}
       {old && <p className="deposit" style={{ margin: '4px 0' }}>⛏ An old {oldMineKind(world, old) === 'quarry' ? 'quarry' : 'mine'}, worked out at the top and left long ago{old.depth > 1 ? `: its shaft still goes ${old.depth} levels down` : ''}. Opening it again costs {fmtCost(REOPEN_COST)} (a medium task): Build… here.</p>}
       {grass !== null && <p className="muted" style={{ margin: '4px 0' }}>🌾 Pasture: {grass >= 0.995 ? 'lush' : grass < 0.05 ? 'grazed bare' : `${Math.round(grass * 100)}% of its grass left`}. It grows back over two weeks.</p>}
       {isHearth && v.trek && (
@@ -88,7 +124,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
         {!campBad && plan && typeof plan !== 'string' && (
           <button className={`btn medium action${canPay(p, 'medium') && pay ? '' : ' cant'}`} disabled={!pay}
             onClick={() => ask('move', fare > 0 ? { goods: pay as Record<string, number> } : {}, 'medium', 'Break camp and roll here?')}>
-            Break camp: roll here<small>{!pay ? `the ferry wants ${Math.ceil(fare)} grain's worth: you haven't enough to pay or barter` : `medium task · ${plan.path.length - 1} hexes${fare > 0 ? ` · ferry ${fmtCost(pay!)}` : ''}`}</small>
+            Break camp: roll here<small>{!pay ? `the ferry wants ${Math.ceil(fare)} grain's worth: you haven't enough to pay or barter` : `medium task · ${plan.path.length - 1} hexes${fare > 0 ? ` · ferry ${fmtCost(pay!)}` : ''}${plan.sails ? ` · sails ${plan.sails} of your ships` : ''}`}</small>
           </button>
         )}
         {known && !v.trek && !isHearth && campBad && campBad !== 'no' && distance(v, { col, row }) > 1 && !here && (
@@ -100,6 +136,20 @@ export function CampCard({ game, p, col, row, ask, notify }: {
             Move the {BUILDINGS[b.type].name.toLowerCase()} here<small>free</small>
           </button>
         ))}
+        {own && own.type === 'workshop_wagon' && own.progress >= 1 && (
+          <>
+            {FITTINGS.filter((f) => f !== own.fitting && (v.goods[f] ?? 0) >= 1).map((f) => (
+              <button key={f} className={`btn small action${canPay(p, 'small') ? '' : ' cant'}`} onClick={() => ask('refit', { fitting: f }, 'small', `Install the ${GOOD_LABEL[f].toLowerCase()}?`)}>
+                Install the {GOOD_LABEL[f].toLowerCase()}<small>small task{own.fitting ? ` · the ${GOOD_LABEL[own.fitting].toLowerCase()} goes back in the stores` : ''}</small>
+              </button>
+            ))}
+            {own.fitting && (
+              <button className={`btn small action${canPay(p, 'small') ? '' : ' cant'}`} onClick={() => ask('refit', {}, 'small', `Take out the ${GOOD_LABEL[own.fitting!].toLowerCase()}?`)}>
+                Take out the {GOOD_LABEL[own.fitting].toLowerCase()}<small>small task · back in the stores</small>
+              </button>
+            )}
+          </>
+        )}
         {own && (
           <button className={`btn small action${canPay(p, 'small') ? '' : ' cant'}`} onClick={() => ask('teardown', {}, 'small', `Pull down the ${BUILDINGS[own.type].name.toLowerCase()}?`)}>
             Pull down<small>small task · {fmtCost(refundOf(v, own, now)) || 'nothing'} back</small>
@@ -128,6 +178,51 @@ export function Journey({ game, p }: { game: Game; p: Player }) {
           <li key={o.id}>{state.players[o.playerId]?.name ?? o.name}: {state.reached?.[o.playerId] ? 'arrived' : `${Math.max(0, distance(o, goal) - GOAL_REACH)} hexes to go${o.trek ? ', on the road' : ''}`}</li>
         ))}
       </ul>
+      {(v.rumours ?? []).length > 0 && (
+        <>
+          <h3 className="sub">What you've heard</h3>
+          <ul className="muted" style={{ margin: '4px 0', paddingLeft: 18 }}>
+            {[...v.rumours!].reverse().slice(0, 8).map((r) => <li key={r.at}><b>{r.place}:</b> {r.text}</li>)}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The ship the trains are building at the slipway: what it has, what it still wants, and goods to give it. */
+function ShipCard({ game, p, k }: { game: Game; p: Player; k: number }) {
+  const { world, state } = game
+  const v = state.villages[p.villageId]
+  const left = shipLeft(state, k)
+  const [give, setGive] = useState<Record<string, number>>({})
+  if (!Object.keys(left).length) return <p style={{ margin: '4px 0' }}>⛵ The ship is built: it carries every train across the last sea, free.</p>
+  const slip = world.nomad!.places[world.nomad!.ferries[k].a]
+  const near = !v.trek && distance(v, slip) <= CAMP_RADIUS
+  const items = Object.keys(SHIP_COST) as import('../game/data').Good[]
+  const send = () => {
+    const goods = Object.fromEntries(Object.entries(give).filter(([, n]) => n > 0))
+    void game.dispatch({ t: 'contribute', id: eventId(), at: game.now().toISOString(), playerId: p.id, ferry: k, goods }).then(() => setGive({}))
+  }
+  return (
+    <div style={{ margin: '4px 0' }}>
+      <p style={{ margin: '2px 0' }}>⛵ <b>The ship</b>: still wants {fmtCost(left)} (of {fmtCost(SHIP_COST)} in all). Every camp can give to it; it carries all the trains across once it's built.</p>
+      {near ? (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {items.filter((g) => (left[g] ?? 0) > 0 && (v.goods[g] ?? 0) > 0).map((g) => {
+            const most = Math.floor(Math.min(left[g] ?? 0, v.goods[g] ?? 0))
+            return (
+              <label key={g} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                {g.replace('_', ' ')}
+                <input type="number" min={0} max={most} value={give[g] ?? 0} style={{ width: 56 }}
+                  onChange={(e) => setGive({ ...give, [g]: Math.max(0, Math.min(most, Math.floor(Number(e.target.value) || 0))) })} />
+                <small className="muted">/{most}</small>
+              </label>
+            )
+          })}
+          <button className="btn small action" disabled={!Object.values(give).some((n) => n > 0)} onClick={send}>Give to the ship<small>free</small></button>
+        </div>
+      ) : <p className="muted" style={{ margin: '2px 0' }}>Make camp within {CAMP_RADIUS} hexes of the slipway to bring goods.</p>}
     </div>
   )
 }

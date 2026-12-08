@@ -74,6 +74,12 @@ The `migrate` CI job also deploys the Edge Functions:
   reload it if one is missed. Rule changes therefore take effect from deploy: no more
   `…_FROM` cutoffs are needed for online worlds. The offline build (LocalStore) still
   replays a local log.
+  **One habit and task tracker per person, everywhere; the worlds are a layer on top** (`src/server/ledger.ts`): a
+  person's tasks, habits, freezes and unspent actions are one list (table `task_ledgers`, kept for people with
+  villages in several worlds) that the server sets on each of their villages (`ledger` events) whenever it changes,
+  so an action spent anywhere is gone everywhere; each world still works out its own nights. Joining a new world
+  needs every whole action spent (half-done ones are given up). Task names are per person too (table `task_names`;
+  `task_labels` keeps parents' names for children's tasks). Its `mine` op feeds the 🌍 world switcher.
 - `quex-mcp`, the MCP endpoint for AI assistants (`verify_jwt = false`; it authenticates with
   its own link tokens through the `mcp_*` SQL functions).
 

@@ -12,7 +12,7 @@ import { hashString, rngFor, type Rng } from './rng'
 import { distance, neighbours } from './hex'
 import { cellLand, isVillageSite } from './land'
 import type { Cell, Lair, Region, Resource, Role, Terrain, VillageSite, World } from './types'
-import { NOMAD_SEAS, NOMAD_SIZE, nomadSpec } from './modes'
+import { ISLANDS, NOMAD_SEAS, NOMAD_SIZE, islandOf, nomadSpec } from './modes'
 import { placeNomad } from './nomad'
 
 export interface GenOptions {
@@ -32,7 +32,7 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
   const RS = opts.regionSize ?? (nomad ? NOMAD_SIZE.regionSize : 32)
   const W = RX * RS
   const H = RY * RS
-  const landTarget = opts.landFraction ?? (nomad ? 0.66 : 0.5)
+  const landTarget = opts.landFraction ?? (nomad ? 0.56 : 0.5)
   const base = hashString(seed)
   const nSea = simplex2(base ^ 0x7777)
   const nElev = simplex2(base ^ 0x1111)
@@ -60,18 +60,29 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
       const detail = fbm(nDetail, x / 12, y / 12, 4)
       // ocean border: fade elevation near the world edge (a nomad world's long strip by a fixed margin)
       const ex = Math.min(c, W - 1 - c) / (nomad ? 14 : W * 0.12)
-      const ey = Math.min(r, H - 1 - r) / (nomad ? 16 : H * 0.12)
+      const ey = Math.min(r, H - 1 - r) / (nomad ? 8 : H * 0.12)
       const edge = Math.min(1, ex, ey)
       const e = (0.62 * cont + 0.38 * detail) * 0.5 + 0.5
       elevs[idx(c, r)] = e * (0.35 + 0.65 * edge)
-      // a nomad world's seas: winding straits from the north coast to the south that part the land
+      // a nomad world's islands: each a rounded, ragged blob of its own size, a little off the middle, so the
+      // coasts bend and bays cut in; between them a winding strait from north to south keeps them apart
       if (nomad) {
+        const bounds = [0, ...NOMAD_SEAS.map((f) => f * W), W]
+        const k = bounds.findIndex((b, j) => c >= b && c < bounds[j + 1])
+        const cx = (bounds[k] + bounds[k + 1]) / 2 + 6 * nSea(k * 7.3, 1.7)
+        const cy = H / 2 + H * 0.12 * nSea(k * 3.1, 4.2)
+        const rx = ((bounds[k + 1] - bounds[k]) / 2) * (0.95 + 0.1 * nSea(k * 5.7, 2.9))
+        const ry = H * (0.4 + 0.06 * nSea(k * 2.3, 8.1))
+        // the coast wanders: big bays and headlands, then smaller ones
+        const wobble = 0.3 * fbm(nSea, c / 26 + k * 11, r / 26, 3) + 0.08 * nSea(c / 6, r / 6)
+        const dn = Math.hypot((c - cx) / rx, (r - cy) / ry) + wobble
+        const mask = clamp01((1.08 - dn) / 0.3)
+        elevs[idx(c, r)] *= 0.3 + 0.7 * mask
         for (const f of NOMAD_SEAS) {
           const mid = f * W + 7 * nSea(r / 22, f * 10)
-          const half = 3.2 + 1.4 * nSea(f * 10 + 5, r / 14)
+          const half = 2.6 + 1.2 * nSea(f * 10 + 5, r / 14)
           const d = Math.abs(c - mid) - half
           if (d < 0) elevs[idx(c, r)] = 0.01 * (1 + d / half)
-          else if (d < 3) elevs[idx(c, r)] *= 0.55 + 0.15 * d
         }
       }
     }
@@ -109,7 +120,7 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
     const x = cell.col * 0.866, y = cell.row
     const m = fbm(nMoist, x / 20, y / 20, 3) * 0.5 + 0.5
     const coast = Math.max(0, 1 - distWater[idx(cell.col, cell.row)] / 8)
-    cell.moist = clamp01(m * 0.8 + coast * 0.3 - (cell.tier - 1) * 0.03)
+    cell.moist = clamp01(m * 0.8 + coast * 0.3 - (cell.tier - 1) * 0.03 + (nomad ? ISLANDS[islandOf(cell.col, W)].moist : 0))
   }
 
   // ---------------------------------------------------------------- rivers
@@ -176,7 +187,10 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
   for (const cell of cells) {
     const lat = cell.row / (H - 1) // 0 = north (cold) .. 1 = south (warm)
     const n = fbm(nTemp, cell.col / 30, cell.row / 30, 2)
-    cell.temp = clamp01(0.12 + 0.75 * lat + 0.18 * n - 0.06 * Math.max(0, cell.tier - 1))
+    // a nomad world's islands each have their own climate; its strip runs mild in the middle rows
+    cell.temp = nomad
+      ? clamp01(0.32 + 0.4 * lat + 0.18 * n - 0.06 * Math.max(0, cell.tier - 1) + ISLANDS[islandOf(cell.col, W)].temp)
+      : clamp01(0.12 + 0.75 * lat + 0.18 * n - 0.06 * Math.max(0, cell.tier - 1))
   }
 
   // ---------------------------------------------------------------- biomes
@@ -321,7 +335,19 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
   const startRegion = nomad ? Math.floor(RY / 2) * RX
     : regions.reduce((best, rg) => (startScore(rg) > startScore(best) ? rg : best), regions[0]).id
   const sr = regions[startRegion]
-  for (const rg of regions) rg.danger = nomad ? Math.min(3, Math.floor(rg.rx / 3)) : Math.max(Math.abs(rg.rx - sr.rx), Math.abs(rg.ry - sr.ry))
+  for (const rg of regions) rg.danger = nomad ? ISLANDS[islandOf((rg.col0 + rg.col1) >> 1, W)].danger : Math.max(Math.abs(rg.rx - sr.rx), Math.abs(rg.ry - sr.ry))
+
+  // a nomad world's islands: food deposits thin out on the hard ones, and the home island has more
+  if (nomad) {
+    const frng = rngFor(seed, 'island-food')
+    for (const cell of cells) {
+      if (cell.tier === 0 && cell.resource !== 'fish') continue
+      const food = ISLANDS[islandOf(cell.col, W)].food
+      const isFood = cell.resource === 'grain' || cell.resource === 'game' || cell.resource === 'fish' || cell.resource === 'berries'
+      if (isFood && food < 1 && frng() > food) cell.resource = null
+      else if (!cell.resource && food > 1 && cell.tier > 0 && (cell.terrain === 'grass' || cell.terrain === 'meadow') && frng() < (food - 1) * 0.3) cell.resource = 'grain'
+    }
+  }
 
   // tin: rare, frontier mountains only (danger >= 2)
   for (const cell of cells) {
@@ -340,10 +366,36 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
   const lairs: Lair[] = []
   const starterSites = nomad ? [] : sr.sites
   // a nomad world's places (posts, ferries, castles, the start and the goal), chosen before the lairs keep away from them
-  const nomadWorld = nomad ? placeNomad(seed, nomad, cells, W, H, nbrs) : undefined
-  const keepClear = nomadWorld ? [nomadWorld.start, ...nomadWorld.places] : []
-  for (const rg of regions) {
-    const want = Math.round((nomad ? 0.5 + rg.danger * 0.5 : 1 + rg.danger) * rg.land * 3)
+  const placed = nomad ? placeNomad(seed, nomad, cells, W, H, nbrs) : undefined
+  const nomadWorld = placed?.world
+  // the regent's three orc camps come first among the lairs (the regent's ferry names them by index)
+  if (placed) lairs.push(...placed.lairs)
+  const keepClear = nomadWorld ? [nomadWorld.start, ...nomadWorld.places.filter((p) => p.kind !== 'regent')] : []
+  // a nomad world: so many camps an island (ISLANDS), spread over its rough country
+  if (nomad) {
+    ISLANDS.forEach((isl, k) => {
+      const spots: number[] = []
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i]
+        if (islandOf(c.col, W) !== k || c.row < 3 || c.row > H - 4) continue
+        if (!['forest', 'hills', 'rock', 'swamp', 'tundra'].includes(c.terrain)) continue
+        if (keepClear.some((p) => distance(p, c) < ('radius' in p ? p.radius + 6 : 8))) continue
+        spots.push(i)
+      }
+      shuffleInPlace(rng, spots)
+      let put = 0
+      for (const i of spots) {
+        if (put >= isl.camps) break
+        if (lairs.some((l) => distance(l, cells[i]) < 10)) continue
+        const d = isl.danger, c = cells[i]
+        const kind: Lair['kind'] = d >= 3 ? (c.terrain === 'rock' && !lairs.some((l) => l.kind === 'dragon') ? 'dragon' : rng() < 0.5 ? 'trolls' : 'orcs') : d === 2 ? 'orcs' : 'goblins'
+        lairs.push({ col: c.col, row: c.row, kind, strength: Math.round(5 * (1 + d * 1.5) * (0.8 + 0.4 * rng())) })
+        put++
+      }
+    })
+  }
+  for (const rg of nomad ? [] : regions) {
+    const want = Math.round((1 + rg.danger) * rg.land * 3)
     const spots: number[] = []
     for (let r = rg.row0 + 2; r < rg.row1 - 2; r++) {
       for (let c = rg.col0 + 2; c < rg.col1 - 2; c++) {

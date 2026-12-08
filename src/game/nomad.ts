@@ -19,15 +19,24 @@ import { distance, neighbours, spiral } from '../world/hex'
 import { hasTrees, MOUNTAIN_TERRAIN, type Land } from '../world/land'
 import type { Ferry, Place, World } from '../world/types'
 import { addDays, isSabbath, playerDate } from './calendar'
+import { NOMAD_SEAS } from '../world/modes'
 import { BUILDINGS, type Good, type Goods } from './data'
-import { VALUE } from './market'
+import { VALUE, weightOf } from './market'
 import type { Building, GameState, Player, Village } from './types'
 
 /** How far a camp's work reaches from its hearth wagon (a village's is 3). */
 export const CAMP_RADIUS = 9
-/** People the hearth wagon itself sleeps, and wagon loads of food it holds. */
-export const HEARTH_CAP = 15
+/** People the hearth wagon itself sleeps, and wagon loads of food it holds (rations' room, for the old rules: a
+ *  camp's stores are weighed now, see carryCap). */
+export const HEARTH_CAP = 4
 export const HEARTH_STORAGE = 10
+/** Pounds the hearth wagon carries. */
+export const HEARTH_CARRY = 500
+/** Tents: each sleeps TENT_SLEEPS; a living wagon has room for TENTS_PER_WAGON round it, the hearth wagon for
+ *  HEARTH_TENTS. (Tents beyond that are carried, not pitched.) */
+export const TENT_SLEEPS = 4
+export const TENTS_PER_WAGON = 3
+export const HEARTH_TENTS = 2
 /** How close to the goal town a camp has to be to have arrived. */
 export const GOAL_REACH = 4
 /** How far a scouting party from a camp sees (a village's sees 3, or 2 on half an action). */
@@ -65,6 +74,10 @@ export interface Trek {
   ferries?: { at: number; ferry: number }[]
   /** what was paid for each ferry ahead, refunded if the train stops short of it */
   fares?: Goods[]
+  /** its own ships, sailing with it: the path position where each is launched, the water hex it moors in at the
+   *  far side (its path position), and where it came from (a mooring, or null: the stores) in case the train stops
+   *  short */
+  sails?: { launch: number; moor: number; from: { col: number; row: number } | null }[]
 }
 
 export type LandFn = (i: number) => Land & { resource?: string | null }
@@ -142,7 +155,32 @@ export function trekMinutes(world: World, _s: GameState, land: LandFn, i: number
 }
 
 /** A ferry's fare for a camp, in grain's worth. */
-export const fareFor = (f: Ferry, wagons: number) => (FARE_BASE + FARE_HEX * f.hexes) * wagons
+export const fareFor = (f: Ferry, wagons: number) => ((f.kind ?? 'ferry') === 'ferry' ? (FARE_BASE + FARE_HEX * f.hexes) * wagons : 0)
+
+/** What the trains have to build to sail from the waste: a seagoing ship, given goods by any camp at the slipway. */
+export const SHIP_COST: Goods = { planks: 30, timber: 10, cloth: 8, pitch: 8, iron: 6 }
+/** What's still wanted for a ship crossing. */
+export function shipLeft(s: GameState, k: number): Goods {
+  const got = s.ships?.[k] ?? {}
+  const out: Goods = {}
+  for (const [g, n] of Object.entries(SHIP_COST) as [Good, number][]) {
+    const left = Math.round((n - (got[g] ?? 0)) * 100) / 100
+    if (left > 0.001) out[g] = left
+  }
+  return out
+}
+/** Why a crossing can't be made yet (null: it sails): the regent's ship waits for his orc camps to be broken, and
+ *  the last crossing for the trains to finish their ship. */
+export function ferryShut(world: World, s: GameState, k: number): string | null {
+  const f = world.nomad?.ferries[k]
+  if (!f) return 'No such crossing'
+  if (f.kind === 'regent') {
+    const left = (f.camps ?? []).filter((j) => s.lairs[j] && !s.lairs[j].cleared).length
+    return left ? `The regent's ship sails for you once his ${left === 1 ? 'last orc camp is' : `${left} orc camps are`} broken` : null
+  }
+  if (f.kind === 'ship') return Object.keys(shipLeft(s, k)).length ? 'Nobody sails from the waste: build a ship at the Old Slipway together' : null
+  return null
+}
 /** What goods are worth to a ferryman: metal at face value, anything else bartered at BARTER_SHARE. */
 export function fareValue(g: Goods): number {
   return Object.entries(g).reduce((a, [x, n]) => a + Math.max(0, n ?? 0) * VALUE[x as Good] * (METALS.includes(x as Good) ? 1 : BARTER_SHARE), 0)
@@ -168,7 +206,34 @@ export function payFare(goods: Goods, fare: number): Goods | null {
   return left <= 1e-6 ? out : null
 }
 
+/** A train's own seagoing ship (from a shipyard) sails it over the first two seas, a ship to each crossing; the ship
+ *  moors offshore where the train lands, and stays the train's, to sail again from there. The regent's navy patrols
+ *  the third sea and turns back private ships, and none lives through the last. Rough water far to the north and
+ *  south keeps ships to the middle of the strip (SAIL_ROWS). Sailing a hex takes SAIL_HEX minutes, and loading the
+ *  wagons aboard LAUNCH. */
+export const OPEN_SEAS = [0, 1]
+export const SAIL_ROWS = [0.2, 0.8]
+export const SAIL_HEX = 90
+export const LAUNCH = 240
+/** Can a train with its own ship sail this hex (water on one of the open seas)? */
+export function sailable(world: World, i: number): boolean {
+  const c = world.cells[i]
+  if (!c || c.tier > 0) return false
+  if (c.row < SAIL_ROWS[0] * world.height || c.row > SAIL_ROWS[1] * world.height) return false
+  const seas = NOMAD_SEAS.map((f) => f * world.width)
+  const k = seas.reduce((best, x, j) => (Math.abs(c.col - x) < Math.abs(c.col - seas[best]) ? j : best), 0)
+  return OPEN_SEAS.includes(k)
+}
+
+/** The ships a train can sail: those moored within its reach (nearest first), then those in its stores (null each). */
+export function shipsFor(v: Village): ({ col: number; row: number } | null)[] {
+  const near = v.trek ? [] : (v.moored ?? []).filter((m) => distance(v, m) <= CAMP_RADIUS).sort((a, b) => distance(a, v) - distance(b, v))
+  return [...near, ...Array.from({ length: Math.floor(v.goods.sea_ship ?? 0) }, () => null)]
+}
+
 export interface TrekPlan {
+  /** crossings in the train's own ships (a ship to each) */
+  sails: number
   path: number[]
   minutes: number[]
   ferries: { at: number; ferry: number }[]
@@ -181,13 +246,18 @@ export interface TrekPlan {
 export function planTrek(world: World, s: GameState, land: LandFn, v: Village, to: { col: number; row: number }): TrekPlan | string {
   const from = idx(world, v.col, v.row)
   const goal = idx(world, to.col, to.row)
-  const seen = new Set(s.revealed)
+  // land seen, or heard of (a train can make for what the gossip told it of)
+  const seen = new Set([...s.revealed, ...(s.rumoured ?? [])])
   if (!seen.has(goal)) return 'Scout there first'
+  const ships = shipsFor(v).length
   const roads = new Set<number>()
   for (const o of Object.values(s.villages)) for (const r of o.roads) roads.add(r)
+  // the NPC roads between the islands' towns and villages roll as well as anyone's
+  for (const r of world.nomad?.roads ?? []) for (const i of r.path) roads.add(i)
   // ferry links: from each landing to the other
   const links = new Map<number, { to: number; ferry: number; minutes: number }[]>()
   for (const [k, f] of (world.nomad?.ferries ?? []).entries()) {
+    if (ferryShut(world, s, k)) continue
     const a = world.nomad!.places[f.a].i, b = world.nomad!.places[f.b].i
     const m = FERRY_BOARD + FERRY_HEX * f.hexes
     links.set(a, [...(links.get(a) ?? []), { to: b, ferry: k, minutes: m }])
@@ -215,10 +285,15 @@ export function planTrek(world: World, s: GameState, land: LandFn, v: Village, t
       if (!seen.has(j)) continue
       const m = trekMinutes(world, s, land, j, roads)
       if (m < Infinity) step(j, m, -1)
+      // with a ship of its own, the train can put to sea on the open seas
+      else if (ships > 0 && sailable(world, j)) step(j, SAIL_HEX + (c.tier > 0 ? LAUNCH : 0), -1)
     }
     for (const l of links.get(i) ?? []) if (seen.has(l.to)) step(l.to, l.minutes, l.ferry)
   }
-  if (dist[goal] === Infinity) return 'No way there that anyone has seen: scout a way (the seas are crossed by ferry)'
+  if (dist[goal] === Infinity) {
+    const shut = (world.nomad?.ferries ?? []).map((_, k) => ferryShut(world, s, k)).find(Boolean)
+    return `No way there that anyone has seen: scout a way (the seas are crossed by ferry)${shut ? `. ${shut}` : ''}`
+  }
   const path: number[] = []
   for (let j = goal; j !== -1; j = prev[j]) path.unshift(j)
   const minutes: number[] = [], ferries: TrekPlan['ferries'] = [], fares: number[] = []
@@ -226,9 +301,11 @@ export function planTrek(world: World, s: GameState, land: LandFn, v: Village, t
   for (let k = 1; k < path.length; k++) {
     minutes.push(dist[path[k]] - dist[path[k - 1]])
     const f = via[path[k]]
-    if (f >= 0) { ferries.push({ at: k - 1, ferry: f }); fares.push(fareFor(world.nomad!.ferries[f], wagons)) }
+    if (f >= 0) { ferries.push({ at: k - 1, ferry: f }); fares.push(fareFor(world.nomad!.ferries[f], wagons)) } // free crossings fare 0
   }
-  return { path, minutes, ferries, fares }
+  let sails = 0
+  for (let k = 1; k < path.length; k++) if (world.cells[path[k]].tier === 0 && world.cells[path[k - 1]].tier > 0 && via[path[k]] < 0) sails++
+  return { path, minutes, ferries, fares, sails }
 }
 
 /** When the train rolls onto each hex, setting off at `departAt`: nothing rolls on the player's winter day
@@ -325,13 +402,17 @@ export const HAY_CUT = 3
  *  and its walls (or its guards) to keep the orcs and goblins off. */
 export const SHELTER_RADIUS = CAMP_RADIUS
 /** The trading place a camp is near (the nearest; castles don't trade), if any. */
+const TRADES: Place['kind'][] = ['town', 'post', 'ferry', 'goal']
+const SHELTERS: Place['kind'][] = ['town', 'post', 'ferry', 'castle', 'regent', 'mine', 'lumber', 'goal']
+export const tradesAt = (p: Place) => TRADES.includes(p.kind)
+export const sheltersAt = (p: Place) => SHELTERS.includes(p.kind)
 export function postNear(world: World, v: { col: number; row: number }): Place | null {
-  const near = (world.nomad?.places ?? []).filter((p) => p.kind !== 'castle' && distance(p, v) <= SHELTER_RADIUS)
+  const near = (world.nomad?.places ?? []).filter((p) => tradesAt(p) && distance(p, v) <= SHELTER_RADIUS)
   return near.sort((a, b) => distance(a, v) - distance(b, v))[0] ?? null
 }
 /** The post, landing, castle or town keeping a camp safe from raiders, if any. */
 export function shelterOf(world: World, v: { col: number; row: number }): Place | null {
-  const near = (world.nomad?.places ?? []).filter((p) => distance(p, v) <= SHELTER_RADIUS)
+  const near = (world.nomad?.places ?? []).filter((p) => sheltersAt(p) && distance(p, v) <= SHELTER_RADIUS)
   return near.sort((a, b) => distance(a, v) - distance(b, v))[0] ?? null
 }
 /** Is a place on the shore (so ships call there)? */
@@ -386,4 +467,57 @@ export function sharersOf(v: Village, b: Building): Village[] {
   if (!s) return []
   const owner = builderOf(v, b)
   return Object.values(s.villages).filter((o) => o.nomad && o !== owner && !o.trek && distance(o, b) <= CAMP_RADIUS).sort((a, c) => (a.id < c.id ? -1 : 1))
+}
+
+/** The nearest place of a kind within reach of a camp (herders, a miners' outpost, a woodsmen's village: each sends its
+ *  own traders), if any. */
+export function nearOf(world: World, v: { col: number; row: number }, kind: Place['kind']): Place | null {
+  const near = (world.nomad?.places ?? []).filter((p) => p.kind === kind && distance(p, v) <= SHELTER_RADIUS)
+  return near.sort((a, b) => distance(a, v) - distance(b, v))[0] ?? null
+}
+/** The herders a camp is near (they come to trade cheese, wool, meat and a few sheep), if any. */
+export const herdersNear = (world: World, v: { col: number; row: number }) => nearOf(world, v, 'herders')
+/** Sheep a band of herders will ever part with: once sold, they're gone. */
+export const HERD_SPARE = 30
+export const herdLeft = (s: GameState, place: number) => Math.max(0, HERD_SPARE - (s.herdsSold?.[place] ?? 0))
+
+/** News travels the paved roads: trade goes up and down them all the time, so once anyone has seen a place at one
+ *  end of a paved road, the road and the place at its other end are known too (and so on down the line). A dirt
+ *  road carries too little trade for that. Returns the hexes newly shown. */
+export const ROAD_NEWS_SIGHT = 3
+export function roadNews(world: World, s: GameState): number[] {
+  const roads = (world.nomad?.roads ?? []).filter((r) => r.paved)
+  if (!roads.length) return []
+  const seen = new Set(s.revealed)
+  const shown: number[] = []
+  const show = (i: number) => { if (!seen.has(i)) { seen.add(i); shown.push(i) } }
+  const places = world.nomad!.places
+  for (let changed = true; changed;) {
+    changed = false
+    for (const r of roads) {
+      const a = places[r.a], b = places[r.b]
+      const ka = seen.has(a.i), kb = seen.has(b.i)
+      if (ka === kb) continue
+      const other = ka ? b : a
+      for (const i of r.path) show(i)
+      for (const o of spiral(other, ROAD_NEWS_SIGHT)) if (o.col >= 0 && o.row >= 0 && o.col < world.width && o.row < world.height) show(o.row * world.width + o.col)
+      changed = true
+    }
+  }
+  if (shown.length) s.revealed = [...seen]
+  return shown
+}
+
+/** Tents pitched in camp: as many as the camp has, as far as there's room round its hearth and living wagons. */
+export function tentsPitched(v: Village): number {
+  const living = v.buildings.filter((b) => b.type === 'living_wagon' && b.progress >= 1).length
+  return Math.min(Math.floor(v.goods.tent ?? 0), HEARTH_TENTS + TENTS_PER_WAGON * living)
+}
+/** Pounds a camp's wagons carry: the hearth wagon and each finished wagon. */
+export function carryCap(v: Village): number {
+  return HEARTH_CARRY + v.buildings.filter((b) => b.progress >= 1 && isMobile(v, b)).reduce((a, b) => a + (BUILDINGS[b.type].carries ?? 0), 0)
+}
+/** Pounds of goods a camp has to carry. */
+export function carried(v: Village): number {
+  return Math.round(weightOf(Object.fromEntries(Object.entries(v.goods).filter(([, n]) => (n ?? 0) > 0))))
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
+import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { buildSize, reopens, RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -27,6 +27,7 @@ import { Icon } from './Icon'
 import { clockTime, span } from './Caravans'
 import { ReportPlayer } from './Report'
 import { CampCard } from './Camp'
+import { WishesLine } from './Wishes'
 import { HAY_LAND } from '../game/nomad'
 
 
@@ -61,6 +62,10 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
   const [warFocus, setWarFocus] = useState<number | undefined>(undefined)
   // the yes/no window shown before anything is spent
   const [confirm, setConfirm] = useState<Omit<ConfirmProps, 'onNo'> | null>(null)
+  /** what to build walls of, in the Build menu (unset: as listed) */
+  const [wall, setWall] = useState<Wall | undefined>(undefined)
+  /** the chosen material, where this can be built of it */
+  const mat = (action: ActionKind, building?: BuildingId) => (wall && wallsFor(wallsOfAct(action, building)).includes(wall) ? wall : undefined)
   const v = state.villages[p.villageId]
   const season = weekSeason(game.today(p.id))
   const here = buildingAt(state, col, row)
@@ -201,7 +206,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     // only what this hex could take: no silver mine without silver, no dock inland. What it's short of
     // (materials, a building it needs first) still shows, greyed, with the reason on the button
     const fits = defs.filter((d) => !buildSiteError(game.world, game.state, v, d, col, row) && !(here && here.building.type === d.id && here.building.progress >= 1))
-    const ok = (d: (typeof defs)[number]) => !!tryAction(game, p, 'build', col, row, { building: d.id }, buildSize(game.world, game.state, v, d, col, row)).ev
+    const ok = (d: (typeof defs)[number]) => !!tryAction(game, p, 'build', col, row, { building: d.id, material: mat('build', d.id) }, buildSize(game.world, game.state, v, d, col, row)).ev
     const sorted = [...fits.filter(ok), ...fits.filter((d) => !ok(d))]
     const hidden = defs.length - fits.length
     const ownHere = !!here && here.village.id === v.id
@@ -210,13 +215,22 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       <Shell strip={<ActionStrip game={game} p={p} />} onClose={onClose} title={`Build on ${TERRAIN_NAME[terr]}`}>
         <button className="btn ghost" onClick={() => setMode('main')}>← back</button>
         <p className="muted" style={{ margin: '4px 0' }}>Pick something to see what it costs and what you get. Nothing is spent until you say yes.</p>
+        <div className="row" style={{ gap: 4, flexWrap: 'wrap', alignItems: 'center', margin: '4px 0' }}>
+          <span className="muted">Build of:</span>
+          {([undefined, 'wood', 'stone', 'brick'] as const).map((m) => (
+            <button key={m ?? 'listed'} className={`btn small ${wall === m ? 'primary' : ''}`} onClick={() => setWall(m)}
+              title={m ? `Walls of ${m} where it can be (furnaces, kilns and forges take stone or brick; piers, mines, fences and wagons only wood)` : 'Each as listed'}>
+              {m ? WALL_NAME[m] : 'As listed'}
+            </button>
+          ))}
+        </div>
         {(inCity || (cobbleOk && !village)) && (
           <>
             <h3 className="sub">City</h3>
             <div className="actions">
-              {!inCity && <WorkButton game={game} p={p} action="cobble" col={col} row={row} onPick={() => ask('cobble')} />}
-              {inCity && <UpgradeButton game={game} p={p} hex={i} col={col} row={row} onPick={(h, index) => ask('upgrade', { home: h, replace: index }, HOMES.townhouse.size)} />}
-              {inCity && (['cottage', 'townhouse', 'barn'] as HomeKind[]).map((k) => <HomeButton key={k} game={game} p={p} kind={k} hex={i} col={col} row={row} tap={tap} onPick={(h) => ask('home', { home: h }, HOMES[k].size)} />)}
+              {!inCity && <WorkButton game={game} p={p} action="cobble" col={col} row={row} material={mat('cobble')} onPick={() => ask('cobble', { material: mat('cobble') })} />}
+              {inCity && <UpgradeButton game={game} p={p} hex={i} col={col} row={row} material={mat('upgrade')} onPick={(h, index) => ask('upgrade', { home: h, replace: index, material: mat('upgrade') }, HOMES.townhouse.size)} />}
+              {inCity && (['cottage', 'townhouse', 'barn'] as HomeKind[]).map((k) => <HomeButton key={k} game={game} p={p} kind={k} hex={i} col={col} row={row} tap={tap} material={mat('home')} onPick={(h) => ask('home', { home: h, material: mat('home') }, HOMES[k].size)} />)}
             </div>
           </>
         )}
@@ -240,7 +254,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           <>
             <h3 className="sub">Roads, wells and trees</h3>
             <div className="actions">
-              {workActs.map((a) => <WorkButton key={a} game={game} p={p} action={a} col={col} row={row} onPick={() => ask(a)} />)}
+              {workActs.map((a) => <WorkButton key={a} game={game} p={p} action={a} col={col} row={row} material={mat(a)} onPick={() => ask(a, { material: mat(a) })} />)}
             </div>
           </>
         )}
@@ -249,7 +263,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
             <h3 className="sub">{ownHere ? `Replace the ${BUILDINGS[here!.building.type].name}` : 'Buildings'}</h3>
             {ownHere && <p className="muted" style={{ margin: '0 0 4px' }}>Building over it pulls it down at no cost in actions, and every material that went into it comes back.</p>}
             <div className="actions">
-              {sorted.map((d) => <BuildButton key={d.id} game={game} p={p} def={d} col={col} row={row} onRun={() => ask('build', { building: d.id }, buildSize(game.world, game.state, v, d, col, row))} />)}
+              {sorted.map((d) => <BuildButton key={d.id} game={game} p={p} def={d} col={col} row={row} material={mat('build', d.id)} onRun={() => ask('build', { building: d.id, material: mat('build', d.id) }, buildSize(game.world, game.state, v, d, col, row))} />)}
             </div>
             {sorted.length === 0 && <p className="muted">Nothing can be built on this hex.</p>}
             <p className="muted">{hidden > 0 ? `${hidden} other buildings need different ground (a deposit, the shore, a river, open land). ` : ''}Any village can build anything it has the ground for. Neighbours who each specialise and trade get further than going it alone.</p>
@@ -327,6 +341,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
         return <p className="muted" style={{ margin: '4px 0' }}>🛠 On {names} road plan.{mineToo ? ' On yours too: your teams dig it together.' : ' Add it to your plan and your teams dig it together.'}</p>
       })()}
       {village && <p style={{ margin: '4px 0' }}>👥 {Math.floor(village.population)}{village.away ? ` (${village.away} away)` : ''} · morale {village.morale}%</p>}
+      {village && <WishesLine them={village} you={v} />}
       {village && village.playerId !== p.id && <ReportPlayer game={game} playerId={village.playerId} notify={notify} />}
       {here && here.building.progress < 1 && <p style={{ margin: '4px 0' }}>Half built — spend another medium/big task to finish.</p>}
       {here && <p className="muted" style={{ margin: '4px 0' }}>{BUILDINGS[here.building.type].blurb}</p>}
@@ -355,7 +370,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       {here && here.village.id === v.id && BUILDINGS[here.building.type].recipes && (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '4px 0' }}>
           <span className="muted">{here.building.order === '' ? 'Making nothing yet: pick what it makes' : 'Making:'}</span>
-          {BUILDINGS[here.building.type].recipes!.map((r) => {
+          {BUILDINGS[here.building.type].recipes!.filter((r) => (!r.nomad || v.nomad) && (!r.fitting || r.fitting === here.building.fitting)).map((r) => {
             const on = here.building.order !== '' && (here.building.order ?? BUILDINGS[here.building.type].recipes![0].id) === r.id
             return <button key={r.id} className={`btn ${on ? 'primary' : ''}`} title={`${fmtCost(r.consumes)} → ${fmtGoods(r.produces)} a night`}
               onClick={() => !on && void game.dispatch({ t: 'order', id: eventId(), at: game.now().toISOString(), playerId: p.id, building: here.building.id, recipe: r.id })}>{r.name}</button>
@@ -554,22 +569,22 @@ function homeSpot(game: Game, v: NonNullable<ReturnType<typeof villageAt>>, kind
 }
 
 /** A cottage or town house for this hex: where it would stand is worked out first, so the card can say if there's no room. */
-function HomeButton({ game, p, kind, hex, col, row, tap, onPick }: { game: Game; p: Player; kind: HomeKind; hex: number; col: number; row: number; tap?: { x: number; y: number }; onPick: (h: Home) => void }) {
+function HomeButton({ game, p, kind, hex, col, row, tap, onPick, material }: { game: Game; p: Player; kind: HomeKind; hex: number; col: number; row: number; tap?: { x: number; y: number }; onPick: (h: Home) => void; material?: Wall }) {
   const v = game.state.villages[p.villageId]
   const def = HOMES[kind]
   const h = homeSpot(game, v, kind, hex, tap)
-  const r = h ? tryAction(game, p, 'home', col, row, { home: h }, def.size) : null
+  const r = h ? tryAction(game, p, 'home', col, row, { home: h, material }, def.size) : null
   return (
     <button className={`btn ${r?.ev ? def.size : ''} action`} disabled={!r?.ev} onClick={() => h && onPick(h)} title={def.blurb}>
       {def.name}
-      <small>{r?.ev ? `${def.storage ? `stores ${def.storage * FOOD_SCALE} rations` : `room for ${def.cap}`} · would cost ${fmtCost(def.cost)}` : h ? r?.error : 'No room on this hex'}</small>
+      <small>{r?.ev ? `${def.storage ? `stores ${def.storage * FOOD_SCALE} rations` : `room for ${def.cap}`} · would cost ${fmtCost(h ? actCost('home', material, h) : def.cost)}` : h ? r?.error : 'No room on this hex'}</small>
     </button>
   )
 }
 
 const upgradeCache = new Map<string, { index: number; home: Home } | null>()
 /** Rebuild a cottage on this hex as a town house, if there is one and there's room (shown only when there's a cottage). */
-function UpgradeButton({ game, p, hex, col, row, onPick }: { game: Game; p: Player; hex: number; col: number; row: number; onPick: (h: Home, index: number) => void }) {
+function UpgradeButton({ game, p, hex, col, row, onPick, material }: { game: Game; p: Player; hex: number; col: number; row: number; onPick: (h: Home, index: number) => void; material?: Wall }) {
   const v = game.state.villages[p.villageId]
   // only on a hex that has a cottage of its own
   if (!(v.homes ?? []).some((h) => h.kind === 'cottage' && hexAt(game.world, v, [h.x, h.y]) === hex)) return null
@@ -579,18 +594,18 @@ function UpgradeButton({ game, p, hex, col, row, onPick }: { game: Game; p: Play
     upgradeCache.set(key, findUpgrade(game.world, v, hex))
   }
   const u = upgradeCache.get(key) ?? null
-  const r = u ? tryAction(game, p, 'upgrade', col, row, { home: u.home, replace: u.index }, HOMES.townhouse.size) : null
+  const r = u ? tryAction(game, p, 'upgrade', col, row, { home: u.home, replace: u.index, material }, HOMES.townhouse.size) : null
   return (
     <button className={`btn ${r?.ev ? 'big' : ''} action`} disabled={!r?.ev} onClick={() => u && onPick(u.home, u.index)} title={ACTIONS.upgrade.blurb}>
       Rebuild a cottage as a town house
-      <small>{r?.ev ? `+${HOMES.townhouse.cap - HOMES.cottage.cap} room · would cost ${fmtCost(HOMES.townhouse.cost)}` : u ? r?.error : 'No room for a town house in place of a cottage here'}</small>
+      <small>{r?.ev ? `+${HOMES.townhouse.cap - HOMES.cottage.cap} room · would cost ${fmtCost(actCost('upgrade', material))}` : u ? r?.error : 'No room for a town house in place of a cottage here'}</small>
     </button>
   )
 }
 
 /** A thing you can lay or dig (road, paving, well, trees): what it does, until you pick it. */
-function WorkButton({ game, p, action, col, row, onPick, label, note }: { game: Game; p: Player; action: ActionKind; col: number; row: number; onPick: () => void; label?: string; note?: string }) {
-  const r = tryAction(game, p, action, col, row)
+function WorkButton({ game, p, action, col, row, onPick, label, note, material }: { game: Game; p: Player; action: ActionKind; col: number; row: number; onPick: () => void; label?: string; note?: string; material?: Wall }) {
+  const r = tryAction(game, p, action, col, row, { material })
   const bridge = (action === 'road' || action === 'pave') && actionSize(game.world, action, col, row, game.now().toISOString(), game.state.villages[p.villageId]) === 'medium'
   const a = ACTIONS[action]
   return (
@@ -623,14 +638,14 @@ function GatherButton({ game, p, action, col, row, onPick }: { game: Game; p: Pl
   )
 }
 
-function BuildButton({ game, p, def, col, row, onRun }: { game: Game; p: Player; def: BuildingDef; col: number; row: number; onRun: () => void }) {
+function BuildButton({ game, p, def, col, row, onRun, material }: { game: Game; p: Player; def: BuildingDef; col: number; row: number; onRun: () => void; material?: Wall }) {
   const v = game.state.villages[p.villageId]
   const size = buildSize(game.world, game.state, v, def, col, row)
-  const r = tryAction(game, p, 'build', col, row, { building: def.id }, size)
+  const r = tryAction(game, p, 'build', col, row, { building: def.id, material }, size)
   return (
     <button className={`btn ${r.ev ? size : ''} action`} disabled={!r.ev} onClick={onRun} title={def.blurb}>
       {reopens(game.world, game.state, v, def, col, row) ? `Open the old ${def.name.toLowerCase()}` : def.name}
-      <small>{r.ev ? `would cost ${fmtCost(buildCost(v, def, game.now().toISOString(), { world: game.world, s: game.state, col, row }), r.tok?.strength ?? 1)}` : r.error}</small>
+      <small>{r.ev ? `would cost ${fmtCost(buildCost(v, def, game.now().toISOString(), { world: game.world, s: game.state, col, row }, material), r.tok?.strength ?? 1)}` : r.error}</small>
     </button>
   )
 }

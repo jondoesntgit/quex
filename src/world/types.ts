@@ -101,7 +101,11 @@ export interface Place {
   col: number
   row: number
   name: string
-  kind: 'post' | 'ferry' | 'castle' | 'goal'
+  /** town: a big trading town (by the start); post: a trading village; ferry: a ferry landing (it trades too);
+   *  landing: a bare landing place, nobody living there; castle: keeps raiders off; regent: a castle whose ship crosses once its orc camps are broken; slipway: where
+   *  the trains build a ship together; herders: herdsmen's tents (cheese, wool, meat and a few sheep); mine: a
+   *  miners' outpost (ore, stone and metal); lumber: a woodsmen's village with a sawmill (timber, planks, charcoal); goal */
+  kind: 'town' | 'post' | 'ferry' | 'landing' | 'castle' | 'regent' | 'slipway' | 'herders' | 'mine' | 'lumber' | 'goal'
 }
 
 /** A ferry across one of the seas: from landing `a` to landing `b` (indices into `places`), both ways. */
@@ -111,6 +115,10 @@ export interface Ferry {
   /** hexes of open water between the landings */
   hexes: number
   name: string
+  /** ferry: anyone pays the fare; regent: free once the orc camps `camps` (indices into the world's lairs) are all
+   *  broken; ship: free once the trains have built the ship (SHIP_COST, given at the slipway `a`) */
+  kind?: 'ferry' | 'regent' | 'ship'
+  camps?: number[]
 }
 
 /** A mine worked out and left long ago: a player can open it again cheaply, at its old depth. */
@@ -129,4 +137,9 @@ export interface NomadWorld {
   places: Place[]
   ferries: Ferry[]
   mines: OldMine[]
+  /** the NPC roads linking each island's places (by index into places): paved between the towns and trading
+   *  villages, dirt out to outposts; the hexes each runs over, in order */
+  roads: NpcRoad[]
 }
+
+export interface NpcRoad { a: number; b: number; paved: boolean; path: number[] }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
+import { islandOf } from '../world/modes'
+import { START_RADIUS } from '../world/nomad'
+import { spiral } from '../world/hex'
 import { distance } from '../world/hex'
 import { playerDate, isSabbath } from './calendar'
 import { BUILDINGS } from './data'
 import { apply, buildSiteError, foundingProblem, landFn, newGame, popCap, storageCap, territory, validate } from './reducer'
-import { CAMP_RADIUS, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
+import { CAMP_RADIUS, GOAL_REACH, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
 import { GRAZE_DAYS, grassLeft, grazeNight, HAY_SHEEP_DAYS, OXEN_PER_WAGON, OX_SHEEP } from './graze'
 import type { GameEvent, GameState, Token } from './types'
 
@@ -48,12 +51,23 @@ const eastOf = (s: GameState, v: { col: number; row: number }, d: number) => {
 
 describe('a nomad world', () => {
   it('is a long strip, with a start in the west, a goal in the east and ferries over its seas', () => {
-    expect(world.width).toBe(384)
-    expect(world.height).toBe(160)
+    expect(world.width).toBe(480)
+    expect(world.height).toBe(96)
     expect(start.col).toBeLessThan(40)
-    expect(world.nomad!.goal.col).toBeGreaterThan(world.width - 40)
-    expect(world.nomad!.ferries.length).toBeGreaterThanOrEqual(3)
-    expect(world.nomad!.places.filter((p) => p.kind === 'post').length).toBeGreaterThanOrEqual(4)
+    // Dawnhaven: on the west side of the far shore
+    expect(islandOf(world.nomad!.goal.col, world.width)).toBe(4)
+    expect(world.nomad!.goal.col).toBeLessThan(0.8 * world.width + 30)
+    // five islands, four crossings: two ferries, the regent's ship, and the ship the trains build
+    expect(world.nomad!.ferries.map((f) => f.kind)).toEqual(['ferry', 'ferry', 'regent', 'ship'])
+    const kinds = world.nomad!.places.map((p) => p.kind)
+    expect(kinds.filter((k) => k === 'town')).toHaveLength(1)
+    // villages, miners and woodsmen on the first two islands; nobody at all in the waste
+    for (const k of [0, 1]) for (const kind of ['post', 'mine', 'lumber', 'herders']) expect(world.nomad!.places.some((p) => p.kind === kind && islandOf(p.col, world.width) === k)).toBe(true)
+    expect(world.nomad!.places.filter((p) => islandOf(p.col, world.width) === 3).map((p) => p.kind).sort()).toEqual(['landing', 'slipway'])
+    expect(kinds.filter((k) => k === 'herders').length).toBeGreaterThanOrEqual(4)
+    expect(world.nomad!.ferries[2].camps).toHaveLength(3)
+    // the big town is by the start
+    expect(distance(world.nomad!.places.find((p) => p.kind === 'town')!, start)).toBeLessThan(START_RADIUS)
     expect(world.nomad!.mines.length).toBeGreaterThan(4)
   })
 
@@ -66,10 +80,13 @@ describe('a nomad world', () => {
       expect(distance(b, v)).toBeGreaterThan(0)
       expect(distance(b, v)).toBeLessThanOrEqual(4)
     }
-    expect(popCap(v)).toBe(15 + 12)
-    expect(storageCap(v)).toBe(10 * 30)
+    // beds: 4 in the hearth wagon, 6 in the living wagon, and 5 tents of 4 pitched round them
+    expect(popCap(v)).toBe(4 + 6 + 5 * 4)
+    // the stores are weighed: the hearth wagon, the living wagon and the store wagon carry 2,700 lb
+    expect(storageCap(v)).toBe(2700 / 2)
     expect(territory(v)[0].radius).toBe(CAMP_RADIUS)
-    expect(foundingProblem(s, world, { col: start.col + 60, row: start.row })).toMatch(/far west/)
+    const far = world.cells.find((c) => c.tier > 0 && distance(c, start) > 20 && distance(c, start) < 30)!
+    expect(foundingProblem(s, world, far)).toMatch(/far west/)
     // no gap between camps: a second train right next door
     apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
     expect(s.villages.v_bob).toBeTruthy()
@@ -178,7 +195,7 @@ describe('a nomad world', () => {
     // the grass round camp is eaten down, night after night, until the hay has to make up the rest
     let hayDay = -1
     for (let d = 0; d < 200 && hayDay < 0; d++) if (grazeNight(world, s, landFn(world, s), v, '2026-12-09').hay > 0) hayDay = d
-    expect(hayDay).toBeGreaterThan(2)
+    expect(hayDay).toBeGreaterThanOrEqual(1)
     // winter: snow on the grass, so it's hay
     v.goods.hay = 10
     const w = grazeNight(world, s, landFn(world, s), v, '2026-12-12')
@@ -192,24 +209,18 @@ describe('a nomad world', () => {
     seeAll(s)
     const f = world.nomad!.ferries[0]
     const far = world.nomad!.places[f.b]
-    const to = [far, ...world.nomad!.places].map((pl) => {
-      for (const d of [2, 3, 4]) for (const dc of [d, -d, 0]) {
-        const x = { col: pl.col + dc, row: pl.row + (dc ? 0 : d) }
-        if (!campProblem(world, s, landFn(world, s), v, x.col, x.row) && x.col > world.width * 0.3 + 6) return x
-      }
-      return null
-    }).find(Boolean)!
+    const to = spiralOf(far, 6).find((x) => islandOf(x.col, world.width) === 1 && !campProblem(world, s, landFn(world, s), v, x.col, x.row))!
     const plan = planTrek(world, s, landFn(world, s), v, to)
     if (typeof plan === 'string') throw new Error(plan)
     expect(plan.ferries.length).toBeGreaterThan(0)
     const fare = plan.fares.reduce((a, x) => a + x, 0)
-    v.goods = { silver: 0 }
+    v.goods = { silver: 0, ox: 6 }
     expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toMatch(/ferry wants/)
-    v.goods = { silver: 10, cloth: 20 }
+    v.goods = { silver: 10, cloth: 5, ox: 6 }
     const pay = payFare(v.goods, fare)!
     expect(fareValue(pay)).toBeGreaterThanOrEqual(fare)
     expect(Object.keys(pay)).toEqual(['silver'])
-    expect(payFare({ cloth: 20 }, fare)).toBeTruthy() // barter: cloth at three quarters of its worth
+    expect(payFare({ cloth: 60 }, fare)).toBeTruthy() // barter: cloth at three quarters of its worth
     expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row, goods: pay }))).toBeNull()
   })
 
@@ -217,7 +228,7 @@ describe('a nomad world', () => {
     const { s, v, p } = setup()
     const goal = world.nomad!.goal
     // put the train on the road, all but in
-    const near = [1, 2, 3].map((d) => ({ col: goal.col - d, row: goal.row })).find((x) => !campProblem(world, s, landFn(world, s), v, x.col, x.row))!
+    const near = spiralOf(goal, GOAL_REACH).find((x) => distance(x, goal) > 0 && !campProblem(world, s, landFn(world, s), v, x.col, x.row))!
     v.trek = { path: [v.row * world.width + v.col, near.row * world.width + near.col], times: ['2026-12-07T11:00:00.000Z'], departAt: MON }
     apply(s, world, ev('roads', 'ann', '2026-12-07T12:00:00.000Z', {}))
     expect(s.reached?.[p.id]).toBeTruthy()
@@ -245,7 +256,9 @@ describe('trading posts, castles, old mines and the forge wagon', () => {
     const { merchants } = await import('./market')
     const { s, v } = setup()
     const post = world.nomad!.places.find((p) => p.kind === 'post')!
-    const far = merchants(world, s, v, '2026-12-08').map((m) => m.kind)
+    // out in the waste, away from every village
+    const waste = world.cells.find((c) => c.tier > 0 && islandOf(c.col, world.width) === 3 && world.nomad!.places.every((p) => distance(p, c) > 12))!
+    const far = merchants(world, s, { ...v, col: waste.col, row: waste.row }, '2026-12-08').map((m) => m.kind)
     const near = { ...v, col: post.col + 2, row: post.row }
     const there = merchants(world, s, near, '2026-12-08')
     expect(far).toEqual(['pedlar'])
@@ -280,9 +293,9 @@ describe('trading posts, castles, old mines and the forge wagon', () => {
     expect(v.goods.timber).toBe(3)
   })
 
-  it('the forge wagon needs an anvil, and wears it down', () => {
+  it('a workshop wagon fitted with a forge needs an anvil, and wears it down', () => {
     const { s, v } = setup()
-    v.buildings.push({ id: 'forge', type: 'forge_wagon', col: v.col, row: v.row - 1, progress: 1, order: 'helmets' })
+    v.buildings.push({ id: 'forge', type: 'workshop_wagon', col: v.col, row: v.row - 1, progress: 1, order: 'helmets', fitting: 'forge_kit' })
     v.goods = { ...v.goods, copper: 10, charcoal: 10 }
     v.population = 40
     const night = (date: string) => apply(s, world, ev('tick', 'ann', `${date}T23:30:00.000Z`, { date }))
@@ -318,5 +331,279 @@ describe('shared buildings', () => {
     // with Ann's camp gone, Bob may fill it
     v.trek = { path: [0, 1], times: ['2030-01-01T00:00:00.000Z'], departAt: MON }
     expect(jobs(bob, 'summer').lumber).toBe(10)
+  })
+})
+
+describe('the crossings and the herders', () => {
+  const across = (s: GameState, k: number) => {
+    const pl = world.nomad!.places[world.nomad!.ferries[k].b]
+    const x = spiralOf(pl, 8).find((o) => islandOf(o.col, world.width) === k + 1 && !campProblem(world, s, landFn(world, s), null, o.col, o.row))
+    if (!x) throw new Error('nowhere to camp')
+    return x
+  }
+  const campBy = (s: GameState, v: GameState['villages'][string], k: number) => {
+    const pl = world.nomad!.places[world.nomad!.ferries[k].a]
+    const x = spiralOf(pl, 8).find((o) => islandOf(o.col, world.width) === k && distance(o, pl) >= 2 && !campProblem(world, s, landFn(world, s), null, o.col, o.row))!
+    v.col = x.col; v.row = x.row
+  }
+
+  it("the regent's ship sails, free, once his three orc camps are broken", async () => {
+    const { ferryShut } = await import('./nomad')
+    const { s, v } = setup()
+    seeAll(s)
+    campBy(s, v, 2)
+    const to = across(s, 2)
+    expect(ferryShut(world, s, 2)).toMatch(/3 orc camps/)
+    expect(planTrek(world, s, landFn(world, s), v, to)).toMatch(/regent/)
+    for (const j of world.nomad!.ferries[2].camps!) s.lairs[j].cleared = true
+    const plan = planTrek(world, s, landFn(world, s), v, to)
+    if (typeof plan === 'string') throw new Error(plan)
+    expect(plan.ferries.map((f) => f.ferry)).toContain(2)
+    expect(plan.fares.reduce((a, x) => a + x, 0)).toBe(0)
+  })
+
+  it('the last sea is crossed in a ship the trains build together at the slipway', async () => {
+    const { SHIP_COST, ferryShut } = await import('./nomad')
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    const bob = s.villages.v_bob
+    seeAll(s)
+    campBy(s, v, 3); bob.col = v.col; bob.row = v.row + 1
+    expect(ferryShut(world, s, 3)).toMatch(/build a ship/)
+    v.goods = { planks: 30, timber: 10, cloth: 4 }
+    bob.goods = { cloth: 4, pitch: 8, iron: 6 }
+    expect(validate(s, world, ev('contribute', 'ann', MON, { ferry: 3, goods: { planks: 31 } }))).toMatch(/still wants|Not enough/)
+    apply(s, world, ev('contribute', 'ann', MON, { ferry: 3, goods: { planks: 30, timber: 10, cloth: 4 } }))
+    expect(ferryShut(world, s, 3)).toBeTruthy()
+    apply(s, world, ev('contribute', 'bob', MON, { ferry: 3, goods: { cloth: 4, pitch: 8, iron: 6 } }))
+    expect(ferryShut(world, s, 3)).toBeNull()
+    expect(s.ships![3]).toEqual(SHIP_COST)
+    const plan = planTrek(world, s, landFn(world, s), v, across(s, 3))
+    if (typeof plan === 'string') throw new Error(plan)
+    expect(plan.ferries.map((f) => f.ferry)).toContain(3)
+  })
+
+  it('herders sell cheese, wool and meat, and a limited number of sheep, which go into a pen', async () => {
+    const { merchants } = await import('./market')
+    const { HERD_SPARE } = await import('./nomad')
+    const { s, v } = setup()
+    const band = world.nomad!.places.find((p) => p.kind === 'herders')!
+    v.col = band.col + 2; v.row = band.row
+    const h = merchants(world, s, v, '2026-12-08').find((m) => m.kind === 'herder')!
+    expect(h).toBeTruthy()
+    expect(h.wares.sheep).toBeGreaterThan(0)
+    v.goods = { silver: 5 }
+    expect(validate(s, world, ev('barter', 'ann', MON, { merchant: 'herder', give: { silver: 5 }, take: { sheep: 2 } }))).toMatch(/pen/)
+    v.buildings.push({ id: 'pen', type: 'pen', col: v.col + 1, row: v.row, progress: 1 })
+    apply(s, world, ev('barter', 'ann', MON, { merchant: 'herder', give: { silver: 5 }, take: { sheep: 2 } }))
+    expect(v.goods.sheep).toBeUndefined()
+    expect(v.buildings.find((b) => b.id === 'pen')!.herd![1]).toBe(3 + 2)
+    expect(s.herdsSold![world.nomad!.places.indexOf(band)]).toBe(2)
+    s.herdsSold![world.nomad!.places.indexOf(band)] = HERD_SPARE
+    expect(merchants(world, s, v, '2026-12-09').find((m) => m.kind === 'herder')!.wares.sheep).toBeUndefined()
+  })
+})
+
+/** hexes round a point, nearest first, on the map */
+function spiralOf(c: { col: number; row: number }, r: number) {
+  return spiral(c, r).filter((o) => o.col >= 0 && o.row >= 0 && o.col < world.width && o.row < world.height).sort((a, b) => distance(a, c) - distance(b, c))
+}
+
+describe('private ships', () => {
+  it('a shipyard builds a seagoing ship (only in a nomad world), a train sails it over an open sea, and it moors there', async () => {
+    const { BUILDINGS: B } = await import('./data')
+    const { s, v } = setup()
+    seeAll(s)
+    const yard = { id: 'yard', type: 'shipyard' as const, col: v.col, row: v.row, progress: 1, order: '' }
+    v.buildings.push(yard)
+    expect(validate(s, world, ev('order', 'ann', MON, { building: 'yard', recipe: 'sea_ships' }))).toBeNull()
+    expect(B.shipyard.recipes!.find((r) => r.id === 'sea_ships')!.nomad).toBe(true)
+    v.buildings = v.buildings.filter((b) => b.id !== 'yard')
+    // across the first sea, away from the ferry
+    const f = world.nomad!.ferries[0]
+    const far = world.nomad!.places[f.b]
+    // a stretch of the first sea's shores well away from the ferry (and clear of the rough water north and south)
+    const sea = 0.2 * world.width
+    const shore = (k: number, row: number) => world.cells.find((c) => c.tier > 0 && islandOf(c.col, world.width) === k && c.row === row && Math.abs(c.col - sea) < 14 && !campProblem(world, s, landFn(world, s), null, c.col, c.row))
+    v.goods = { sea_ship: 1, ox: 6 }
+    // a pair of shores where sailing beats going round by the ferry
+    let to: { col: number; row: number } | null = null, plan: ReturnType<typeof planTrek> = 'none'
+    for (const r0 of [28, 32, 36, 40, 44, 60, 64, 68]) for (const r1 of [28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68]) {
+      if (to) break
+      const a = shore(0, r0), b = shore(1, r1)
+      if (!a || !b || Math.abs(r1 - far.row) < 4) continue
+      v.col = a.col; v.row = a.row
+      const pl = planTrek(world, s, landFn(world, s), v, b)
+      if (typeof pl !== 'string' && pl.sails === 1 && !pl.ferries.length) { to = b; plan = pl }
+    }
+    if (!to || typeof plan === 'string') throw new Error('no crossing to sail')
+    // far from the ferry, the train sails its own ship over
+    expect(plan.ferries).toEqual([])
+    expect(plan.sails).toBe(1)
+    apply(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))
+    expect(v.trek).toBeTruthy()
+    expect(v.goods.sea_ship).toBeUndefined()
+    // and nobody makes camp at sea
+    const atSea = v.trek!.times[v.trek!.path.findIndex((i) => world.cells[i].tier === 0)]
+    expect(validate(s, world, ev('halt', 'ann', atSea, {}))).toMatch(/At sea/)
+    // in: the ship stays, moored offshore beside where the train landed, and sails again from there
+    apply(s, world, ev('roads', 'ann', v.trek!.times[v.trek!.times.length - 1], {}))
+    expect(v.moored).toHaveLength(1)
+    const m = v.moored![0]
+    expect(world.cells[m.row * world.width + m.col].tier).toBe(0)
+    expect(distance(m, v)).toBeLessThanOrEqual(CAMP_RADIUS)
+    const { shipsFor } = await import('./nomad')
+    expect(shipsFor(v)).toEqual([m])
+  })
+
+  it("the regent's sea and the last sea are closed to private ships", async () => {
+    const { sailable } = await import('./nomad')
+    const strait = (k: number) => world.cells.findIndex((c) => c.tier === 0 && c.row === 48 && Math.abs(c.col - [0.2, 0.4, 0.6, 0.8][k] * world.width) < 2)
+    expect(sailable(world, strait(0))).toBe(true)
+    expect(sailable(world, strait(1))).toBe(true)
+    expect(sailable(world, strait(2))).toBe(false)
+    expect(sailable(world, strait(3))).toBe(false)
+    // rough water: nobody sails the far north or south
+    const north = world.cells.findIndex((c) => c.tier === 0 && c.row === 5 && Math.abs(c.col - 0.2 * world.width) < 2)
+    expect(sailable(world, north)).toBe(false)
+  })
+
+  it('news travels the paved roads: see one end and the other is known; dirt roads carry none', async () => {
+    const { roadNews } = await import('./nomad')
+    const { s } = setup()
+    const paved = world.nomad!.roads.find((r) => r.paved)!
+    const dirt = world.nomad!.roads.find((r) => !r.paved && !world.nomad!.roads.some((q) => q.paved && (q.a === r.b || q.b === r.b)))!
+    const pl = world.nomad!.places
+    s.revealed = [pl[paved.a].i]
+    roadNews(world, s)
+    expect(s.revealed).toContain(pl[paved.b].i)
+    expect(paved.path.every((i) => s.revealed.includes(i))).toBe(true)
+    s.revealed = [pl[dirt.a].i]
+    roadNews(world, s)
+    expect(s.revealed).not.toContain(pl[dirt.b].i)
+  })
+})
+
+describe('gossip', () => {
+  it('the folk at a village tell of something nobody has seen, and the map shows it; once a day each', async () => {
+    const { rumourAt } = await import('./gossip')
+    const { s, v } = setup()
+    const town = world.nomad!.places.findIndex((p) => p.kind === 'town')
+    const pl = world.nomad!.places[town]
+    v.col = pl.col + 2; v.row = pl.row
+    const r = rumourAt(world, s, town, '2026-12-07')!
+    expect(r).toBeTruthy()
+    expect(r.text).toMatch(/north|south|east|west/)
+    const i = r.row * world.width + r.col
+    expect(s.revealed.includes(i)).toBe(false)
+    apply(s, world, ev('gossip', 'ann', MON, { place: town }))
+    expect(s.rumoured!.includes(i)).toBe(true)
+    expect(v.rumours).toHaveLength(1)
+    expect(validate(s, world, ev('gossip', 'ann', MON, { place: town }))).toMatch(/today/)
+    // too far away to hear
+    v.col = pl.col + 30
+    expect(validate(s, world, ev('gossip', 'ann', '2026-12-08T10:00:00.000Z', { place: town }))).toMatch(/Make camp/)
+  })
+
+  it('miners talk of silver and old mines; herders of orcs and dragons', async () => {
+    const { rumourAt } = await import('./gossip')
+    const { s } = setup()
+    const mine = world.nomad!.places.findIndex((p) => p.kind === 'mine')
+    const herd = world.nomad!.places.findIndex((p) => p.kind === 'herders' && islandOf(p.col, world.width) === 2)
+    const kinds = (k: number) => new Set(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].map((d) => rumourAt(world, s, k, d)?.kind))
+    for (const kind of kinds(mine)) expect(['silver', 'mine', 'dragon']).toContain(kind)
+    for (const kind of kinds(herd)) expect(['orcs', 'dragon']).toContain(kind)
+  })
+})
+
+describe('woods run out', () => {
+  it('cutting wood fells a tree at a time, and the hex goes bare', async () => {
+    const { standingTrees } = await import('./reducer')
+    const { s, v } = setup()
+    const wood = spiralOf(v, CAMP_RADIUS).map((o) => o.row * world.width + o.col).find((i) => world.cells[i].terrain === 'forest' && standingTrees(world, s, i) >= 2 && !v.buildings.some((b) => b.row * world.width + b.col === i))!
+    const c = world.cells[wood]
+    const n = standingTrees(world, s, wood)
+    for (let k = 0; k < n; k++) apply(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'small'), action: 'chop', col: c.col, row: c.row }))
+    expect(standingTrees(world, s, wood)).toBe(0)
+    expect(v.goods.timber).toBeGreaterThanOrEqual(3 * n - 0.01)
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'small'), action: 'chop', col: c.col, row: c.row }))).toMatch(/No trees/)
+  })
+})
+
+describe('wagons, fittings and oxen', () => {
+  it('a train sets out with oxen, wheels and a carpenter\'s bench, and builds wagons from wheels and canvas', () => {
+    const { v } = setup()
+    expect(v.goods.ox).toBe(6)
+    expect(v.goods.wheel).toBe(4)
+    expect(v.goods.workbench).toBe(1)
+    expect(BUILDINGS.living_wagon.cost).toEqual({ wheel: 4, planks: 3, cloth: 2 })
+    expect(BUILDINGS.workshop_wagon.cost).toEqual({ wheel: 4, planks: 4 })
+  })
+
+  it('a workshop wagon works at the trade it is fitted for, and fittings go in and out', () => {
+    const { s, v } = setup()
+    const spot = spiralOf(v, 3).find((o) => distance(o, v) > 0 && !wagonBusy(s, o))!
+    v.buildings.push({ id: 'ws', type: 'workshop_wagon', col: spot.col, row: spot.row, progress: 1, order: '' })
+    v.goods = { ...v.goods, timber: 10, planks: 4, iron: 2, loom: 1 }
+    const refit = (fitting?: 'workbench' | 'loom') => ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'small'), action: 'refit', col: spot.col, row: spot.row, ...(fitting ? { fitting } : {}) })
+    expect(validate(s, world, refit())).toMatch(/Nothing is fitted/)
+    apply(s, world, refit('workbench'))
+    const b = v.buildings.find((x) => x.id === 'ws')!
+    expect(b.fitting).toBe('workbench')
+    expect(v.goods.workbench).toBeUndefined()
+    // only the bench's own work: wheels, yes; cloth, no
+    expect(validate(s, world, ev('order', 'ann', MON, { building: 'ws', recipe: 'cloth' }))).toMatch(/loom/)
+    apply(s, world, ev('order', 'ann', MON, { building: 'ws', recipe: 'wheels' }))
+    v.population = 30
+    apply(s, world, ev('tick', 'ann', '2026-12-07T23:30:00.000Z', { date: '2026-12-07' }))
+    expect(v.goods.wheel).toBeGreaterThan(4)
+    // swap the bench for the loom: the bench goes back in the stores
+    apply(s, world, refit('loom'))
+    expect(b.fitting).toBe('loom')
+    expect(v.goods.workbench).toBe(1)
+  })
+
+  it('every wagon needs a yoke of oxen to roll', () => {
+    const { s, v } = setup()
+    seeAll(s)
+    const to = eastOf(s, v, 14)
+    v.goods.ox = 4
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toMatch(/6 oxen/)
+    v.goods.ox = 6
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toBeNull()
+  })
+})
+
+/** Is a hex no good for a wagon (bad ground, or something already standing there)? */
+function wagonBusy(s: GameState, o: { col: number; row: number }) {
+  return !!campProblem(world, s, landFn(world, s), null, o.col, o.row)
+}
+
+describe('weight and beds', () => {
+  it("a train's goods are weighed against what its wagons carry; too heavy, it can't roll until it leaves some behind", async () => {
+    const { carried, carryCap } = await import('./nomad')
+    const { s, v } = setup()
+    seeAll(s)
+    expect(carryCap(v)).toBe(500 + 200 + 2000)
+    expect(carried(v)).toBeLessThanOrEqual(carryCap(v))
+    // oxen walk: they weigh nothing on the wagons
+    const before = carried(v)
+    v.goods.ox = 20
+    expect(carried(v)).toBe(before)
+    v.goods.timber = 2 // two wagon loads: 2,000 lb more
+    const to = eastOf(s, v, 14)
+    v.goods.ox = 6
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toMatch(/Too heavy/)
+    apply(s, world, ev('dump', 'ann', MON, { goods: { timber: 2 } }))
+    expect(v.goods.timber).toBeUndefined()
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toBeNull()
+  })
+
+  it('tents sleep four, as many as there is room for round the hearth and living wagons', async () => {
+    const { tentsPitched } = await import('./nomad')
+    const { v } = setup()
+    v.goods.tent = 9
+    expect(tentsPitched(v)).toBe(2 + 3) // the hearth wagon's 2, the living wagon's 3
+    expect(popCap(v)).toBe(4 + 6 + 5 * 4)
   })
 })

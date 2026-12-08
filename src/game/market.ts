@@ -19,7 +19,7 @@ import type { World } from '../world/types'
 import { addDays, isSabbath } from './calendar'
 import { GOODS, type Good, type Goods } from './data'
 import type { GameState, ISODate, Village } from './types'
-import { onShore, postNear } from './nomad'
+import { herdLeft, herdersNear, nearOf, onShore, postNear } from './nomad'
 
 /** What a good is worth to a merchant, in grain. Copper and silver are the
  *  currency (no gold in Quex): every merchant takes them at face value and none
@@ -32,7 +32,7 @@ export const VALUE: Record<Good, number> = {
   relic: 25, dragon_scale: 40,
   tusk_ivory: 45, warg_pelt: 30, war_banner: 35, black_iron: 40, amber: 30, chieftain_torc: 60, war_horn: 35, troll_pearl: 70, goblin_gold: 50,
   saltpetre: 4, sulfur: 4, gunpowder: 12, cannonballs: 6, musket: 25, cannon: 120, ram: 30, siege_tower: 60,
-  scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
+  sheep: 14, sea_ship: 60, tent: 12, wheel: 2, ox: 30, forge_kit: 30, loom: 12, workbench: 14, smoking_rack: 8, field_oven: 20, scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
 }
 
 /** A worth (in grain) as copper. */
@@ -53,12 +53,15 @@ export const WEIGHT: Record<Good, number> = {
   relic: 10, dragon_scale: 50,
   tusk_ivory: 20, warg_pelt: 15, war_banner: 10, black_iron: 50, amber: 2, chieftain_torc: 3, war_horn: 25, troll_pearl: 1, goblin_gold: 12,
   saltpetre: 200, sulfur: 200, gunpowder: 200, cannonballs: 1000, musket: 20, cannon: 1500, ram: 800, siege_tower: 4000,
-  scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 2, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
+  sheep: 120, sea_ship: 20000, tent: 40, wheel: 60, ox: 1500, forge_kit: 400, loom: 200, workbench: 200, smoking_rack: 100, field_oven: 300, scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 2, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
 }
 
-export const weightOf = (g: Goods) => Object.entries(g).reduce((a, [x, n]) => a + (n ?? 0) * WEIGHT[x as Good], 0)
+/** Goods that go on their own feet (or float): never part of a load. */
+export const WALKS: readonly Good[] = ['ox', 'sheep', 'sea_ship']
+/** What goods weigh to carry, in pounds (animals walk and ships float: they weigh nothing on a cart). */
+export const weightOf = (g: Goods) => Object.entries(g).reduce((a, [x, n]) => a + (WALKS.includes(x as Good) ? 0 : (n ?? 0) * WEIGHT[x as Good]), 0)
 
-export type MerchantKind = 'ship' | 'barge' | 'caravan' | 'pedlar'
+export type MerchantKind = 'ship' | 'barge' | 'caravan' | 'pedlar' | 'herder' | 'miner' | 'woodsman'
 
 interface Kind {
   name: string
@@ -86,6 +89,21 @@ export const KINDS: Record<MerchantKind, Kind> = {
     name: 'Overland caravan', blurb: 'Pack mules up the long roads.', size: 1,
     pool: ['tin', 'leather', 'cloth', 'cheese', 'wool', 'copper_ore', 'iron_ore', 'stone', 'bricks'],
     wants: ['grain', 'bread', 'timber', 'planks', 'salt', 'smoked_fish', 'berries', 'war_banner', 'war_horn', 'tusk_ivory', 'chieftain_torc'],
+  },
+  herder: {
+    name: 'Herders', blurb: 'Herdsmen driving their flocks: cheese, wool and meat, and a few sheep they can spare.', size: 0.9,
+    pool: ['cheese', 'wool', 'cured_meat', 'leather'],
+    wants: ['grain', 'bread', 'salt', 'cloth', 'iron', 'pot', 'scythe', 'hunting_bow', 'biscuit'],
+  },
+  miner: {
+    name: 'Miners', blurb: 'Miners up from their outpost, with ore, stone and a little metal, hungry for food and timber.', size: 1,
+    pool: ['stone', 'copper_ore', 'limonite', 'iron_ore', 'coal', 'copper', 'iron', 'tin'],
+    wants: ['grain', 'bread', 'cheese', 'cured_meat', 'smoked_fish', 'timber', 'planks', 'mine_cart', 'pot', 'cloth'],
+  },
+  woodsman: {
+    name: 'Woodsmen', blurb: 'Woodsmen from the sawmill village, with logs, sawn planks, charcoal and pitch.', size: 1,
+    pool: ['timber', 'planks', 'charcoal', 'pitch', 'game', 'leather', 'workbench', 'smoking_rack'],
+    wants: ['grain', 'bread', 'cheese', 'salt', 'iron', 'scythe', 'cloth', 'pot'],
   },
   pedlar: {
     name: 'Pedlar', blurb: 'A lone pedlar with a pack on their back.', size: 0.6,
@@ -178,6 +196,8 @@ function outfit(kind: MerchantKind, r: Reach): { name: string; blurb: string; ca
       ? { name: 'Wagon caravan', blurb: 'Ox wagons, rolling in on your long roads.', cap: 9000, size: 1.3 }
       : { name: 'Mule train', blurb: `A string of pack mules. ${WAGON_ROADS} road hexes would bring the wagons.`, cap: 3000, size: 0.9 }
     case 'pedlar': return { name: k.name, blurb: k.blurb, cap: 1200, size: 0.6 }
+    case 'herder': return { name: k.name, blurb: k.blurb, cap: 6000, size: 0.9 }
+    case 'miner': case 'woodsman': return { name: k.name, blurb: k.blurb, cap: 12000, size: 1 }
   }
 }
 
@@ -197,14 +217,16 @@ export function lacks(world: World, s: GameState, v: Village): Good[] {
 }
 
 /** What merchants carry for nomad camps, besides their usual wares. */
-const CAMP_WARES: Partial<Record<MerchantKind, Good[]>> = { caravan: ['iron', 'planks', 'charcoal', 'grain'], pedlar: ['hay'], ship: ['grain', 'iron'] }
+const CAMP_WARES: Partial<Record<MerchantKind, Good[]>> = { caravan: ['iron', 'planks', 'charcoal', 'grain', 'tent', 'loom', 'field_oven', 'forge_kit', 'smoking_rack', 'workbench'], pedlar: ['hay'], ship: ['grain', 'iron', 'cloth'] }
 
 /** A nomad camp's reach: what calls at the trading post it is camped by (the goal town best), or nothing but a pedlar. */
 export function campReach(world: World, post: import('../world/types').Place | null): Reach {
   const none: Reach = { score: 0, coast: false, river: false, roads: 0, market: false, docks: false, harbour: false, shipyard: false }
   if (!post) return none
   const coast = onShore(world, post)
-  return { ...none, score: post.kind === 'goal' ? 0.8 : 0.55, coast, roads: WAGON_ROADS, market: true, docks: coast, harbour: post.kind === 'goal' && coast }
+  // the big town by the start is the best market on the journey (barges too, up its river); Dawnhaven next
+  const big = post.kind === 'town' || post.kind === 'goal'
+  return { ...none, score: post.kind === 'town' ? 0.9 : post.kind === 'goal' ? 0.8 : 0.55, coast, river: post.kind === 'town', roads: WAGON_ROADS, market: true, docks: coast, harbour: big && coast }
 }
 
 /** The merchants calling at a village on a day (the player's own day), with
@@ -220,6 +242,13 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
   if (r.river) kinds.push('barge')
   if (r.roads >= CARAVAN_ROADS) kinds.push('caravan')
   kinds.push('pedlar')
+  // herders camped nearby come to trade too (a nomad world's), with the sheep they can still spare
+  const herders = v.nomad ? herdersNear(world, v) : null
+  if (herders) kinds.push('herder')
+  // so do miners from an outpost, and woodsmen from a sawmill village
+  const miners = v.nomad ? nearOf(world, v, 'mine') : null, woods = v.nomad ? nearOf(world, v, 'lumber') : null
+  if (miners) kinds.push('miner')
+  if (woods) kinds.push('woodsman')
   const took = v.trade?.date === date ? v.trade.took : {}
   const got = v.trade?.date === date ? v.trade.got ?? {} : {}
   return kinds.map((kind) => {
@@ -232,7 +261,10 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
     // the pedlar always brings what the village is short of (timber, clay), the rest of the pack around it
     const staples: Goods = kind === 'pedlar' ? Object.fromEntries(lacks(world, s, v).map((g) => [g, STAPLES[g]]))
       // the caravans at a trading post always have an anvil or two, and hay
-      : kind === 'caravan' && v.nomad ? { anvil: 1 + Math.floor(rng() * 2), hay: 4 } : {}
+      // the caravans at a trading post always have anvils, hay, oxen and wheels
+      : kind === 'caravan' && v.nomad ? { anvil: 1 + Math.floor(rng() * 2), hay: 4, ox: 2 + Math.floor(rng() * 3), wheel: 4 + Math.floor(rng() * 5) }
+      : kind === 'woodsman' ? { wheel: 2 + Math.floor(rng() * 4) }
+      : kind === 'herder' && herders ? { ox: 1 + Math.floor(rng() * 2), ...(herdLeft(s, world.nomad!.places.indexOf(herders)) > 0 ? { sheep: Math.min(6, herdLeft(s, world.nomad!.places.indexOf(herders))) } : {}) } : {}
     for (let j = 0; j < n; j++) {
       const g = pool.splice(Math.floor(rng() * pool.length), 1)[0]
       if (staples[g]) continue
@@ -252,7 +284,10 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
       const left = (q ?? 0) - (took[kind]?.[g as Good] ?? 0)
       if (left > 0) wares[g as Good] = left
     }
-    return { kind, name: o.name, blurb: o.blurb, wares, wants: k.wants, sell, buy, cap: o.cap, load: weightOf(wares) + weightOf(got[kind] ?? {}) }
+    // herders trade fairly, wherever they are
+    const local = kind === 'herder' ? herders : kind === 'miner' ? miners : kind === 'woodsman' ? woods : null
+    const rt = local ? rates(0.55) : { sell, buy }
+    return { kind, name: local ? `${o.name} of ${local.name.replace(/^the /, '')}` : o.name, blurb: o.blurb, wares, wants: k.wants, sell: rt.sell, buy: rt.buy, cap: o.cap, load: weightOf(wares) + weightOf(got[kind] ?? {}) }
   })
 }
 
@@ -291,6 +326,8 @@ export function barterProblem(world: World, s: GameState, v: Village, date: ISOD
   if (!Object.keys(ev.take).length) return 'Pick something to buy'
   for (const [x, n] of Object.entries(ev.take)) if ((m.wares[x as Good] ?? 0) < (n ?? 0)) return `${m.name} hasn't that much ${x.replace('_', ' ')}`
   for (const [x, n] of Object.entries(ev.give)) if ((v.goods[x as Good] ?? 0) + 1e-9 < (n ?? 0)) return `Not enough ${x.replace('_', ' ')}`
+  if (ev.take.sheep && !v.buildings.some((b) => b.type === 'pen' && b.progress >= 1)) return 'Build a sheep pen first, to keep them in'
+  if (ev.give.sheep) return 'Your sheep are in their pens: herders buy wool, cheese and meat, not the flock'
   const w = weigh(m, ev.give, ev.take)
   if (!w.fits) return `${m.name} can't carry that much`
   if (!w.accept) return `${m.name} won't take that offer`

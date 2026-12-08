@@ -16,9 +16,9 @@ import { distance, spiral } from '../world/hex'
 import { hasTrees } from '../world/land'
 import type { World } from '../world/types'
 import { daysBetween, weekSeason } from './calendar'
-import { FOOD, FOOD_SCALE, type Goods } from './data'
+import { FOOD, type Goods } from './data'
 import { FEED_PER_HEAD, PASTURE, sheepOf } from './herds'
-import { isMobile, wagonsOf, type LandFn } from './nomad'
+import { isMobile, type LandFn } from './nomad'
 import type { GameState, ISODate, Village } from './types'
 
 export const GRAZE_RADIUS = 3
@@ -78,7 +78,9 @@ export function campPasture(world: World, s: GameState, land: LandFn, v: Village
 
 /** What a camp's animals eat a day, in sheep-days: its oxen and its sheep. */
 export function appetite(v: Village): { oxen: number; sheep: number } {
-  return { oxen: wagonsOf(v) * OXEN_PER_WAGON * OX_SHEEP, sheep: sheepOf(v) }
+  // the oxen the camp keeps (two to a wagon pull it)
+  const oxen = v.goods.ox ?? 0
+  return { oxen: oxen * OX_SHEEP, sheep: sheepOf(v) }
 }
 
 export interface GrazeNight {
@@ -137,12 +139,12 @@ export function grazeNight(world: World, s: GameState, land: LandFn, v: Village,
   return out
 }
 
-/** Hay beyond what the wagons have room for (after the food) spoils a little each night. Returns what rotted. */
-export function rotHay(v: Village, roomLoads: number): Goods {
+/** Hay the wagons can't carry (by weight: a load is 1,000 lb) is stacked in the open, and spoils a little each
+ *  night. Returns what rotted. */
+export function rotHay(v: Village, capLb: number, carriedLb: number): Goods {
   const hay = v.goods.hay ?? 0
   if (hay <= 0) return {}
-  const food = Object.entries(FOOD).reduce((a, [g, f]) => a + (v.goods[g as keyof Goods] ?? 0) * (f?.value ?? 0), 0) / FOOD_SCALE
-  const over = Math.min(hay, hay + food - roomLoads)
+  const over = Math.min(hay, (carriedLb - capLb) / 1000)
   if (over <= 0.01) return {}
   const lost = r2(over * HAY_ROT)
   if (lost <= 0) return {}

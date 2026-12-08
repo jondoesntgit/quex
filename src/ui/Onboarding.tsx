@@ -4,6 +4,7 @@ import { foundingProblem, validate } from '../game/reducer'
 import type { GameEvent } from '../game/types'
 import { ROLES } from '../world/types'
 import { eventId, type Game } from '../app/store'
+import { account } from '../app/supabase'
 import { ROLE_INFO, roleFits, type Fit, type Spot } from './helpers'
 
 export type { Spot }
@@ -26,6 +27,13 @@ export function Onboarding({ game, site, linked, onStep, onDone, onCancel, first
   const [name, setName] = useState('')
   const [habit, setHabit] = useState('water')
   const pid = useState(() => 'p_' + Math.random().toString(36).slice(2, 10))[0]
+  // someone who plays in another world already brings their tasks and habits (one tracker per person, everywhere)
+  const [elsewhere, setElsewhere] = useState<{ world: string; village: string; whole: number }[]>([])
+  useEffect(() => {
+    if (!game.served || !account.enabled) return
+    account.myWorlds().then((m) => setElsewhere(m.mine.filter((x) => x.world !== game.meta.worldSeed))).catch(() => {})
+  }, [game])
+  const unspent = elsewhere.reduce((a, x) => a + x.whole, 0)
   const tz = -new Date().getTimezoneOffset()
 
   useEffect(() => { onStep(step) }, [step, onStep])
@@ -44,8 +52,11 @@ export function Onboarding({ game, site, linked, onStep, onDone, onCancel, first
     const err = validate(game.state, game.world, join)
     if (err) return
     await game.dispatch(join)
-    const h = HABIT_PRESETS.find((x) => x.id === habit)!
-    await game.dispatch({ t: 'habitAdd', id: eventId(), at: game.now().toISOString(), playerId: pid, habit: { id: h.id, name: h.name, effect: h.effect } })
+    // a first habit, unless their tracker (and its habits) comes with them from another world
+    if (!elsewhere.length) {
+      const h = HABIT_PRESETS.find((x) => x.id === habit)!
+      await game.dispatch({ t: 'habitAdd', id: eventId(), at: game.now().toISOString(), playerId: pid, habit: { id: h.id, name: h.name, effect: h.effect } })
+    }
     game.meta.localPlayers.push(pid)
     game.meta.activePlayer = pid
     game.meta.joinedOn[pid] = game.today(pid)
@@ -65,15 +76,25 @@ export function Onboarding({ game, site, linked, onStep, onDone, onCancel, first
           </p>
           <label>Name</label>
           <input type="text" value={name} placeholder="Your name" onChange={(e) => setName(e.target.value)} maxLength={20} />
-          <label>First habit (unlock more with perfect weeks)</label>
-          <div className="row">
-            {HABIT_PRESETS.map((h) => (
-              <button key={h.id} className={`btn ${habit === h.id ? 'primary' : ''}`} onClick={() => setHabit(h.id)} title={h.blurb}>{h.name}</button>
-            ))}
-          </div>
+          {elsewhere.length > 0 ? (
+            <p style={{ margin: '4px 0 8px' }}>
+              Your tasks and habits come with you: you have one tracker, and every world you play runs on it. Each action
+              is spent once, in whichever world you spend it.
+              {unspent > 0 && <b className="deal-no"> Spend your {unspent} unspent action{unspent === 1 ? '' : 's'} first: a new world starts with none (half-done ones are given up when you join).</b>}
+            </p>
+          ) : (
+            <>
+              <label>First habit (unlock more with perfect weeks)</label>
+              <div className="row">
+                {HABIT_PRESETS.map((h) => (
+                  <button key={h.id} className={`btn ${habit === h.id ? 'primary' : ''}`} onClick={() => setHabit(h.id)} title={h.blurb}>{h.name}</button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
             {onCancel && <button className="btn" onClick={onCancel}>Cancel</button>}
-            <button className="btn primary" onClick={() => setStep('place')}>Choose where to settle →</button>
+            <button className="btn primary" disabled={unspent > 0} onClick={() => setStep('place')}>Choose where to settle →</button>
           </div>
         </div>
       </div>

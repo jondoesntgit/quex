@@ -32,6 +32,14 @@ export const GOODS = [
   'relic', 'dragon_scale',
   // trophies: only from raiding monster camps (each camp has its own); merchants pay well, none sells them
   'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold',
+  // live sheep, bought from herders: they go straight into a sheep pen's flock
+  'sheep',
+  // a seagoing ship from a shipyard (a nomad world's): it carries a wagon train over one of the first two seas
+  'sea_ship',
+  // a nomad world's wagon parts and draught oxen (two to a wagon), and the fittings a workshop wagon takes
+  'wheel', 'ox', 'forge_kit', 'loom', 'workbench', 'smoking_rack', 'field_oven',
+  // a tent: pitched round a living wagon (or the hearth wagon) when the train makes camp, it sleeps four
+  'tent',
 ] as const
 export type Good = (typeof GOODS)[number]
 export type Goods = Partial<Record<Good, number>>
@@ -53,7 +61,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   chieftain_torc: "Chieftain's torc", war_horn: 'Bronze war horn', troll_pearl: 'Troll pearl', goblin_gold: 'Goblin gold',
   scythe: 'Scythe', fishing_spear: 'Fishing spear', boat: 'Boat', hunting_bow: 'Hunting bow', mine_cart: 'Mine cart', ploughshare: 'Ploughshare', pot: 'Cooking pot', stove: 'Iron stove', anvil: 'Anvil', musket_barrel: 'Musket barrel', lead: 'Lead', shot: 'Musket shot', pitch: 'Pitch', spear: 'Spear', sword: 'Sword', bow: 'Bow', shield: 'Shield', helmet: 'Helmet', jerkin: 'Leather jerkin', mail: 'Mail shirt', ladder: 'Scaling ladder',
   saltpetre: 'Saltpetre', sulfur: 'Sulfur', gunpowder: 'Gunpowder', cannonballs: 'Cannonballs', musket: 'Musket',
-  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower',
+  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
 }
 
 /** Food is counted in rations: one ration feeds one person for a day (EAT = 1). Bulk goods are counted in
@@ -155,7 +163,7 @@ export type BuildingId =
   | 'pen' | 'dairy' | 'weaver'
   | 'outfitter' | 'smithy'
   // a nomad camp's wagons (see nomad.ts): they roll with the train
-  | 'living_wagon' | 'store_wagon' | 'forge_wagon'
+  | 'living_wagon' | 'store_wagon' | 'workshop_wagon'
 
 /** People are counted one by one. Until the conversion at CITY_FROM a "person" was a household of this
  *  many: every per-person number is derived from it, so the economy stays in balance. */
@@ -204,6 +212,12 @@ export interface BuildingDef {
   river?: boolean
   /** a wagon: only a nomad camp builds one, and it rolls with the train when the camp moves (see nomad.ts) */
   wagon?: boolean
+  /** pounds of goods a wagon carries (see carryCap) */
+  carries?: number
+  /** what its walls may be built of instead of the listed timber, planks, stone and bricks (see costIn):
+   *  'any' wood, stone or brick; 'masonry' stone or brick (it holds a fire, or water); unset, just as listed
+   *  (logs, beams and boards that nothing else will do for: a palisade, a pier, a mine's shoring, a wagon) */
+  walls?: Walls
   /** may stand among trees where a river runs through them (no felling first) */
   riverWoods?: boolean
   /** built out over the shallows, from your own shore (not on land) */
@@ -221,9 +235,48 @@ export interface BuildingDef {
 }
 
 /** One thing a workshop can make: what goes in and what comes out in a night's shift. */
-export interface Recipe { id: string; name: string; consumes: Goods; produces: Goods }
+export interface Recipe { id: string; name: string; consumes: Goods; produces: Goods; /** only made in a nomad world */ nomad?: boolean; /** a workshop wagon's: made only with this fitting installed */ fitting?: Fitting }
+/** What a workshop wagon can be fitted with: each a good, installed and taken out with a small action. */
+export const FITTINGS = ['forge_kit', 'loom', 'workbench', 'smoking_rack', 'field_oven'] as const
+export type Fitting = (typeof FITTINGS)[number]
 
-const B = (d: BuildingDef) => d
+const B = (d: BuildingDef) => ({ ...d, ...(WALLS[d.id] ? { walls: WALLS[d.id] } : {}) })
+
+// ------------------------------------------------------------------ building materials
+/** What a building's walls are made of, when the player chooses. */
+export type Wall = 'wood' | 'stone' | 'brick'
+export type Walls = 'any' | 'masonry'
+export const WALL_GOOD: Record<Wall, Good> = { wood: 'timber', stone: 'stone', brick: 'bricks' }
+export const WALL_NAME: Record<Wall, string> = { wood: 'Wood', stone: 'Stone', brick: 'Brick' }
+/** What a load of each is worth in a wall, in loads of logs: a row of cottages is 12 loads of logs, or 6 of planks,
+ *  or 8 of stone (or of bricks). */
+export const WALL_WORTH: Partial<Record<Good, number>> = { timber: 1, planks: 2, stone: 1.5, bricks: 1.5 }
+const SWAPS: Record<Walls, Good[]> = { any: ['timber', 'planks', 'stone', 'bricks'], masonry: ['stone', 'bricks'] }
+/** The materials a kind of wall may be built of. */
+export const wallsFor = (w?: Walls): Wall[] => (w === 'any' ? ['wood', 'stone', 'brick'] : w === 'masonry' ? ['stone', 'brick'] : [])
+/** A cost with its walls built of `m` instead: everything that goes into the walls, counted by what it's worth in a
+ *  wall, in that material (to the half load, rounded up). Everything else (metal, cloth, clay, and wood that a
+ *  masonry building needs as wood) is as listed. Without a material, or one these walls can't take: as listed. */
+export function costIn(cost: Goods, w: Walls | undefined, m: Wall | undefined): Goods {
+  if (!m || !w || !wallsFor(w).includes(m)) return { ...cost }
+  const out: Goods = {}
+  let worth = 0
+  for (const [g, n] of Object.entries(cost) as [Good, number][]) {
+    if (SWAPS[w].includes(g)) worth += n * WALL_WORTH[g]!
+    else out[g] = n
+  }
+  const g = WALL_GOOD[m]
+  if (worth > 0) out[g] = (out[g] ?? 0) + Math.ceil((worth / WALL_WORTH[g]!) * 2 - 1e-9) / 2
+  return out
+}
+/** Each building's walls (see BuildingDef.walls). Furnaces, kilns and forges, and what holds water, are masonry. */
+const WALLS: Partial<Record<BuildingId, Walls>> = {
+  house: 'any', granary: 'any', chapel: 'any', library: 'any', market: 'any', mill: 'any', smokehouse: 'any', stable: 'any',
+  cart_shed: 'any', weaver: 'any', outfitter: 'any', smithy: 'any', dairy: 'any', hunting_lodge: 'any', lumber_camp: 'any', siege_workshop: 'any',
+  kiln: 'masonry', coke_oven: 'masonry', blast_furnace: 'masonry', steelworks: 'masonry', smelter: 'masonry', roasting_heap: 'masonry',
+  bloomery: 'masonry', silver_refinery: 'masonry', bronze_foundry: 'masonry', charcoal_kiln: 'masonry', powder_mill: 'masonry',
+  gunsmith: 'masonry', irrigation: 'masonry', salt_pans: 'masonry',
+}
 
 /** What a building makes in a weekday season: its steady produce plus any seasonal vegetable. */
 export function producesIn(def: BuildingDef, season: WeekSeason): Goods | undefined {
@@ -255,7 +308,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   docks: B({ id: 'docks', name: 'Docks', role: 'port', size: 'big', cost: { planks: 6, stone: 2 }, shallows: true, produces: { fish: 4.5 }, blurb: 'A pier of planks out into the shallows, a big crew on the water. Spears and boats raise its catch like the shore fishery\'s.' }),
   harbour: B({ id: 'harbour', name: 'Harbour', role: 'port', size: 'big', cost: { planks: 10, iron: 3, cloth: 2, pitch: 2 }, shallows: true, blurb: 'A quay out over the shallows for ocean trade: the big merchant ships tie up here, and NPC trade is at its best rates.' }),
   shipyard: B({ id: 'shipyard', name: 'Shipyard', role: 'port', size: 'big', cost: { planks: 8, timber: 6, iron: 2 }, nearTerrain: ['shallow', 'ocean'], blurb: 'On the shore, with a slipway down into the water. Hulls are built on land and launched: boats for your fishers and your coast.',
-    recipes: [{ id: 'boats', name: 'Boats', consumes: { planks: 4, cloth: 1, pitch: 0.5 }, produces: { boat: 0.5 } }] }),
+    recipes: [
+      { id: 'boats', name: 'Boats', consumes: { planks: 4, cloth: 1, pitch: 0.5 }, produces: { boat: 0.5 } },
+      // (a nomad world's) a ship to carry a wagon train over one of the first two seas, and moor offshore where it
+      // lands, to sail again: two nights' work for a full crew
+      { id: 'sea_ships', name: 'Seagoing ship', consumes: { planks: 6, cloth: 1.5, pitch: 1.5, iron: 1 }, produces: { sea_ship: 0.5 }, nomad: true },
+    ] }),
   // mining
   quarry: B({ id: 'quarry', name: 'Quarry', role: 'mining', size: 'medium', cost: { timber: 2 }, nearTerrain: ['rock', 'hills'], mountain: true, mine: true, blurb: 'Building stone from the hillside. Cut it deeper, level by level, to reach more rock.' }),
   mine: B({ id: 'mine', name: 'Mine', role: 'mining', size: 'big', cost: { timber: 6, planks: 2 }, resource: ['copper', 'iron', 'silver', 'coal'], mountain: true, mine: true, blurb: 'Digs whatever ore lies under it: copper (malachite, then chalcopyrite), iron (limonite, hematite, then black magnetite), silver (galena) or coal (with a little sulfur from the pyrite in deep seams). Sink the shaft deeper, level by level, to reach richer ore (a timbered shaft at level 2, a headframe tower at 3). Mine carts from a smithy speed the miners.' }),
@@ -333,18 +391,34 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'mail', name: 'Mail shirts', consumes: { iron: 2, charcoal: 1 }, produces: { mail: 1 } },
     ] }),
   // a nomad camp's wagons: they go where the hearth wagon goes (see nomad.ts)
-  living_wagon: B({ id: 'living_wagon', name: 'Living wagon', role: 'any', size: 'medium', cost: { timber: 3, planks: 3, cloth: 1 }, wagon: true, popCap: 12, blurb: 'A covered wagon with bunks under its canvas: room for 12 more people. It rolls with the train when the camp moves.' }),
-  store_wagon: B({ id: 'store_wagon', name: 'Store wagon', role: 'any', size: 'medium', cost: { timber: 3, planks: 3 }, wagon: true, storage: 20, blurb: 'A big freight wagon with a canvas cover: room for 20 more wagon loads of food and hay. It rolls with the train.' }),
-  forge_wagon: B({ id: 'forge_wagon', name: 'Forge wagon', role: 'any', size: 'medium', cost: { planks: 4, stone: 2, iron: 2 }, wagon: true, blurb: 'A travelling smithy: a forge on a wagon bed, with bellows and tools. It forges what a smithy forges, except anvils: it needs an anvil of its own to work on, and the hammering wears it out. Anvils come from merchant caravans. Burns charcoal. Put in an order for which.',
+  living_wagon: B({ id: 'living_wagon', name: 'Living wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 3, cloth: 2 }, wagon: true, popCap: 6, carries: 200, blurb: 'A covered wagon with bunks under its canvas: it sleeps 6, and up to 3 tents are pitched round it when the train makes camp (4 to a tent). It carries 200 lb besides, and rolls with the train.' }),
+  store_wagon: B({ id: 'store_wagon', name: 'Store wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 4, cloth: 1 }, wagon: true, carries: 2000, blurb: 'A big freight wagon under canvas: it carries 2,000 lb (about 1,000 rations of grain, or 2 loads of hay). It rolls with the train.' }),
+  workshop_wagon: B({ id: 'workshop_wagon', name: 'Workshop wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 4 }, wagon: true, carries: 200, blurb: 'A flatbed wagon fitted out as a workshop: install a fitting (a forge, a loom, a carpenter\'s bench, a butcher\'s smoking rack or a field oven) and it works at that trade; take it out again (a small action each) to switch. Fittings are goods: made at the carpenter\'s bench or the forge, or bought at a trading post. Put in an order for what it makes.',
     recipes: [
-      { id: 'scythes', name: 'Scythes', consumes: { iron: 1, timber: 1, charcoal: 0.25 }, produces: { scythe: 2 } },
-      { id: 'ploughshares', name: 'Ploughshares', consumes: { iron: 1, timber: 0.5, charcoal: 0.25 }, produces: { ploughshare: 1 } },
-      { id: 'pots', name: 'Cooking pots', consumes: { pig_iron: 1, charcoal: 0.25 }, produces: { pot: 2 } },
-      { id: 'mine_carts', name: 'Mine carts', consumes: { iron: 1, planks: 1, charcoal: 0.25 }, produces: { mine_cart: 1 } },
-      { id: 'fishing_spears', name: 'Fishing spears', consumes: { timber: 1, copper: 0.5, charcoal: 0.25 }, produces: { fishing_spear: 2 } },
-      { id: 'spears', name: 'Spears', consumes: { timber: 1, copper: 0.5, charcoal: 0.25 }, produces: { spear: 2 } },
-      { id: 'helmets', name: 'Helmets', consumes: { copper: 1, charcoal: 0.25 }, produces: { helmet: 2 } },
-      { id: 'swords', name: 'Swords', consumes: { bronze: 1, charcoal: 0.5 }, produces: { sword: 1 } },
+      // the forge (it needs an anvil to work on: see ANVIL_WEAR)
+      { id: 'scythes', name: 'Scythes', consumes: { iron: 1, timber: 1, charcoal: 0.25 }, produces: { scythe: 2 }, fitting: 'forge_kit' },
+      { id: 'ploughshares', name: 'Ploughshares', consumes: { iron: 1, timber: 0.5, charcoal: 0.25 }, produces: { ploughshare: 1 }, fitting: 'forge_kit' },
+      { id: 'pots', name: 'Cooking pots', consumes: { pig_iron: 1, charcoal: 0.25 }, produces: { pot: 2 }, fitting: 'forge_kit' },
+      { id: 'mine_carts', name: 'Mine carts', consumes: { iron: 1, planks: 1, charcoal: 0.25 }, produces: { mine_cart: 1 }, fitting: 'forge_kit' },
+      { id: 'spears', name: 'Spears', consumes: { timber: 1, copper: 0.5, charcoal: 0.25 }, produces: { spear: 2 }, fitting: 'forge_kit' },
+      { id: 'helmets', name: 'Helmets', consumes: { copper: 1, charcoal: 0.25 }, produces: { helmet: 2 }, fitting: 'forge_kit' },
+      { id: 'swords', name: 'Swords', consumes: { bronze: 1, charcoal: 0.5 }, produces: { sword: 1 }, fitting: 'forge_kit' },
+      { id: 'field_ovens', name: 'Field ovens', consumes: { iron: 2, charcoal: 0.5 }, produces: { field_oven: 0.5 }, fitting: 'forge_kit' },
+      // the loom: half a weaver's cloth
+      { id: 'cloth', name: 'Cloth', consumes: { wool: 2 }, produces: { cloth: 0.5 }, fitting: 'loom' },
+      { id: 'tents', name: 'Tents', consumes: { cloth: 2, timber: 1 }, produces: { tent: 1 }, fitting: 'loom' },
+      // the carpenter's bench: planks by hand saw (half a sawmill's), wheels, and the other fittings
+      { id: 'planks', name: 'Planks (hand sawn)', consumes: { timber: 2 }, produces: { planks: 1 }, fitting: 'workbench' },
+      { id: 'wheels', name: 'Wheels', consumes: { planks: 1, iron: 0.25 }, produces: { wheel: 2 }, fitting: 'workbench' },
+      { id: 'looms', name: 'Looms', consumes: { planks: 3, timber: 1 }, produces: { loom: 0.5 }, fitting: 'workbench' },
+      { id: 'racks', name: 'Smoking racks', consumes: { timber: 2, planks: 1 }, produces: { smoking_rack: 0.5 }, fitting: 'workbench' },
+      { id: 'benches', name: "Carpenter's benches", consumes: { planks: 3, iron: 0.5 }, produces: { workbench: 0.5 }, fitting: 'workbench' },
+      // the butcher's smoking rack: cures meat with salt, smokes fish
+      { id: 'cure', name: 'Cured meat', consumes: { game: 2, salt: 18, timber: 0.5 }, produces: { cured_meat: 18 }, fitting: 'smoking_rack' },
+      { id: 'smoke', name: 'Smoked fish', consumes: { fish: 2, timber: 0.5 }, produces: { smoked_fish: 1.6 }, fitting: 'smoking_rack' },
+      // the field oven: bread for now, biscuit for the road (it keeps, and weighs little)
+      { id: 'bread', name: 'Bread', consumes: { grain: 3, timber: 0.25 }, produces: { bread: 2 }, fitting: 'field_oven' },
+      { id: 'biscuit', name: 'Biscuit', consumes: { grain: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
     ] }),
 }
 
@@ -395,8 +469,8 @@ export const toolFamiliesOf = (type: BuildingId): ToolFamily[] =>
 // ------------------------------------------------------------------ actions
 
 export type ActionKind = 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' | 'clear' | 'plant' | 'road' | 'build' | 'work' | 'siege' | 'deepen' | 'pave' | 'dig_clay' | 'well' | 'caravan' | 'troops' | 'outpost' | 'expedition' | 'cobble' | 'home' | 'upgrade' | 'recon' | 'raid'
-  // a nomad camp's (see nomad.ts): break camp and roll on, pull a building down, cut hay
-  | 'move' | 'teardown' | 'hay'
+  // a nomad camp's (see nomad.ts): break camp and roll on, pull a building down, cut hay, fit out a workshop wagon
+  | 'move' | 'teardown' | 'hay' | 'refit'
 
 export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: string }> = {
   scout: { size: 'small', name: 'Scout', blurb: 'Reveal the land around a hex.' },
@@ -426,6 +500,7 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   siege: { size: 'big', name: 'Lay siege', blurb: 'Storm a stronghold. Its walls triple its strength: bring rams, siege towers or cannon to break them, and muskets for the assault.' },
   move: { size: 'medium', name: 'Break camp', blurb: 'Hitch the oxen and roll the wagon train to a new camp: the wagons fall in behind the hearth wagon and spread out round it when they get there. Not in winter.' },
   teardown: { size: 'small', name: 'Pull down', blurb: 'Take a building apart for half of what went into it.' },
+  refit: { size: 'small', name: 'Refit the workshop', blurb: 'Install a fitting in a workshop wagon (a forge, a loom, a carpenter\'s bench, a smoking rack or a field oven), or take it out: it goes back in the stores.' },
   hay: { size: 'small', name: 'Make hay', blurb: 'Scythe a meadow and dry the grass: winter feed for the oxen and sheep. Only in summer and autumn, and the hex grazes bare for a while after.' },
 }
 
