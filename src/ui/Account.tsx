@@ -81,7 +81,7 @@ export function SignIn() {
         {help && <Help onClose={() => setHelp(false)} />}
         {sent ? (
           <form onSubmit={(e) => { e.preventDefault(); if (code.trim().length >= 6) verify() }}>
-            <p>Check <b>{email}</b>. Type the 6-digit code here, or tap the link in the email.</p>
+            <p>Check <b>{email}</b>. Type the 8-digit code here, or tap the link in the email.</p>
             <label>Code</label>
             <input type="text" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} />
             <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
@@ -122,7 +122,7 @@ export function SignIn() {
               <input type="text" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
               {mode === 'code' ? (
                 <>
-                  <p className="muted">We'll email you a 6-digit code. New here? The same step creates your account.</p>
+                  <p className="muted">We'll email you an 8-digit code. New here? The same step creates your account.</p>
                   <div className="row" style={{ justifyContent: 'flex-end' }}>
                     <button type="submit" className="btn primary" disabled={busy || !emailOk}>Email me a code</button>
                   </div>

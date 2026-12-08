@@ -37,12 +37,12 @@ again. The [[Chapel]] and [[Market]] stand in the city too.
 
 ## Growing
 
-Newcomers come once a week, on **Sunday night**, the first night of spring. A fifth of the village again arrives,
+Newcomers come once a week, on **Saturday night**, the winter night. A fifth of the village again arrives,
 with a few days' food for the road, if three things hold:
 
 1. there's room in the homes,
 2. morale is at least {{GROW_MORALE}}, and
-3. nobody went hungry on Saturday's winter night.
+3. nobody goes hungry that night.
 
 Morale is a percentage of a full day's work: at 100% the buildings make what they should, above it more,
 below it less. It settles at 100%, and a good day, a varied table, a [[Chapel]] or devotions lift it; hunger and

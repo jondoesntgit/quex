@@ -22,6 +22,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `WEEKLY_TOKENS_FROM` | reducer.ts | 2026-11-18 | half-done tokens spendable alone; tokens expired after a day |
 | `KEEP_TOKENS_FROM` | reducer.ts | 2026-11-21 | unspent tokens cleared each Saturday night |
 | `SABBATH_FROM` | reducer.ts | 2026-11-21 | Saturday had tasks and counted like any day |
+| `SETTLE_SATURDAY_FROM` | reducer.ts (`tick`) | 2026-12-08 | newcomers came the night after winter (Sunday), if the Saturday winter night hadn't gone hungry (`hungryWinter`) |
 | `LATE_TICKS_FROM` | reducer.ts | 2026-11-19 | yesterday's tasks couldn't be ticked after its night |
 | `BRIDGES_FROM` | reducer.ts | 2026-11-19 | a road over a river took a small task |
 | `TREES_FROM` | reducer.ts | 2026-11-19 | felling cleared the whole hex; saplings became forest in 3 days |

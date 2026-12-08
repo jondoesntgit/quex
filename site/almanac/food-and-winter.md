@@ -41,4 +41,4 @@ Winter is one night a week, and nothing grows: the village eats from its stores.
 week, counting the grain still in your fields, what everything makes, what the village eats and what spoils. Its
 **Winter prep** checklist says what's missing and which tasks fix it.
 
-Get through the winter night with nobody hungry and newcomers arrive on Sunday. See [[Your village]].
+Get through the winter night with nobody hungry and newcomers arrive that night. See [[Your village]].

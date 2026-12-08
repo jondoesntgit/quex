@@ -388,7 +388,7 @@ export interface AccountInfo { email: string | null; guest: boolean }
 const here = () => (isNativeApp() ? shareBase() : location.origin + location.pathname + location.search)
 
 /** Sign-in: emailed code/link, password, or Google (when enabled in Supabase
- *  and VITE_AUTH_GOOGLE=1). Emails carry a link and a 6-digit {{ .Token }}. */
+ *  and VITE_AUTH_GOOGLE=1). Emails carry a link and an 8-digit {{ .Token }}. */
 const GUEST_KEY = 'quex:guest'
 
 export const account = {
@@ -409,7 +409,7 @@ export const account = {
     return { email, guest: !!data.user.is_anonymous || !email }
   },
 
-  /** Email a sign-in link + 6-digit code (creates the account if new). */
+  /** Email a sign-in link + 8-digit code (creates the account if new). */
   async sendCode(email: string): Promise<'email'> {
     const sb = await getClient()
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: here(), shouldCreateUser: true } })

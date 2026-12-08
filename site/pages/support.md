@@ -13,7 +13,7 @@ problem with another player. It's a small game run by one person, so replies can
 **…learn how the game works?** The [Almanac](/almanac/) explains everything, and the **?** button in the game has
 a quick guide.
 
-**…sign in on a new phone?** Use the same email: Quex sends a 6-digit code (or sign in with your password if you
+**…sign in on a new phone?** Use the same email: Quex sends an 8-digit code (or sign in with your password if you
 set one). Your village is kept on the server, so it's all there.
 
 **…report a player?** Tap their village, then **⚑ Report**. The world's admins are told and can rename them or

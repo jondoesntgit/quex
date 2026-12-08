@@ -135,7 +135,7 @@ export interface Village {
   foundedAt?: string
   /** new villages this one has sent a welcoming caravan to (one each) */
   greeted?: string[]
-  /** the last winter night the village went hungry (no newcomers the Sunday after) */
+  /** the last winter night the village went hungry (no newcomers that night) */
   hungryWinter?: ISODate
   /** last night's work, step by step, shown to the player in the morning (see tick) */
   lastNight?: NightReport

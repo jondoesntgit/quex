@@ -946,43 +946,40 @@ function Tools({ game, p }: { game: Game; p: Player }) {
   )
 }
 
-/** How a village gains people: once a year, the Sunday after winter, if three things hold. The food check is the
+/** How a village gains people: on the Saturday winter night, if three things hold. The food check is the
  *  winter outlook: the days to Saturday as the nights will run them, and whether the stores see the village through. */
 function Growth({ game, p, o }: { game: Game; p: Player; o: Outlook }) {
   const v = game.state.villages[p.villageId]
   const today = game.today(p.id)
   const room = popCap(v) - v.population
-  // Sunday is the night they come: tonight's check is whether Saturday went hungry, not next winter's forecast
-  const sunday = weekday(today) === 0
+  // the winter night is when they come, if the stores see the village through it
+  const saturday = weekday(today) === 6
   const welcomedToday = v.welcomed === today
-  const hungry = sunday && v.hungryWinter === addDays(today, -1)
   const winterDay = o.days[o.days.length - 1]
   const into = o.days.length > 1 ? o.days[o.days.length - 2] : null
   const store = Math.round(into ? into.store : foodStock(v))
-  const fedText = sunday
-    ? hungry ? 'Food: the village went hungry last night, in winter, so no one comes this spring' : 'Food: nobody went hungry in winter'
-    : o.fed
+  const fedText = o.fed
       ? `Food for winter: about ${store} rations in store going into Saturday, and the winter night needs ${o.need}`
       : `Food for winter: about ${store} rations in store going into Saturday, short of the ${o.need} the winter night needs${winterDay.short ? ` (${Math.round(winterDay.short)} short)` : ''}: more fields, fishing, herds, or food that keeps`
   const checks = [
     { ok: room >= 1, text: room >= 1 ? `Room in the homes: ${Math.floor(v.population)} of ${popCap(v)} places` : `The homes are full (${popCap(v)} places): lay cobblestone, then build a cottage (12 more) or town house (24 more) in the city` },
     { ok: v.morale >= GROW_MORALE, text: `Morale at least ${GROW_MORALE}%: it's ${v.morale}%${v.morale < GROW_MORALE ? ' (a varied larder, a good day, a chapel or devotions lift it)' : ''}` },
-    { ok: sunday ? !hungry : o.fed, text: fedText },
+    { ok: o.fed, text: fedText },
   ]
   const all = checks.every((c) => c.ok)
   const come = influx(v.population, room, v.morale, GROW_MORALE)
-  const when = sunday ? 'tonight' : 'Sunday night'
-  const rows = sunday ? [] : o.days
+  const when = saturday ? 'tonight' : 'Saturday night'
+  const rows = o.days
   return (
     <div className="growth">
       <h4 style={{ margin: '8px 0 2px' }}>
-        More people <span className="muted">· once a year, the Sunday after winter</span>
+        More people <span className="muted">· once a week, on the winter night</span>
         {welcomedToday ? null : all ? <span className="deal-yes"> · about {come} will settle {when}</span> : <span className="muted"> · none {when} as things stand</span>}
       </h4>
       {checks.map((c, k) => <p key={k} className={c.ok ? 'muted' : 'deal-no'} style={{ margin: '1px 0' }}>{c.ok ? '✓' : '✗'} {c.text}</p>)}
       <p className="muted" style={{ margin: '2px 0 0' }}>
-        On Sunday night, the first night of spring, newcomers arrive with three days of food: a fifth of the village again, as many as the homes have room for.
-        They come only if the village got through the Saturday winter without going hungry. More people means more hands for buildings, caravans and troops.
+        On Saturday night, the winter night, newcomers arrive with three days of food: a fifth of the village again, as many as the homes have room for.
+        They come only if nobody goes hungry that night. More people means more hands for buildings, caravans and troops.
       </p>
       {rows.length > 0 && (
         <details className="outlook" style={{ marginTop: 4 }}>

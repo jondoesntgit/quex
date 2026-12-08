@@ -6,7 +6,7 @@
  *  People not working are spare: they can go with a caravan (each carries
  *  CARRY_EACH) or as troops to a neighbour's palisade.
  *
- *  More people come once a year, the Sunday after the Saturday winter, when there's room
+ *  More people come once a week, on the Saturday winter night, when there's room
  *  in the homes, morale is reasonable, and nobody went hungry on the winter night (see tick). */
 import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
 import type { WeekSeason } from './calendar'

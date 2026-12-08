@@ -118,6 +118,9 @@ export const KEEP_TOKENS_FROM = '2026-11-21T12:00:00.000Z'
 export const SABBATH_FROM = '2026-11-21T12:00:00.000Z'
 /** A Sabbath's score for the night's tick: the same floor a freeze gives. */
 const REST_SCORE = 60
+/** From this moment newcomers settle on the winter night itself (Saturday night), if nobody went hungry on it;
+ *  before, they came the night after (Sunday), if Saturday hadn't gone hungry. */
+export const SETTLE_SATURDAY_FROM = '2026-12-08T14:00:00.000Z'
 /** Morale is a percentage: the buildings make morale/100 of what they would. It settles at MORALE_BASE (100%),
  *  and stays between MORALE_MIN and MORALE_MAX. */
 export const MORALE_BASE = 100
@@ -3001,11 +3004,13 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
   // 3. spoilage + storage cap
   if (traced('Spoiled', () => spoil(v), (rotted) => [{ label: 'Fresh food', value: 'loses 30% overnight' }, ...(rotted ? [{ label: 'Past what the stores hold', value: 'rots' }] : [])])) notes.push('food rotted for want of a barn')
 
-  // 4. newcomers come once a year, the Sunday after winter: as many as the village has room and morale for,
-  // with food for three days, if it got through the winter night without going hungry
-  if (!winter && weekSeason(addDays(ev.date, -1)) === 'winter' && v.welcomed !== ev.date) {
+  // 4. newcomers come once a week, on the winter night (Saturday): as many as the village has room and morale for,
+  // with food for three days, if nobody went hungry that night (before SETTLE_SATURDAY_FROM: the night after)
+  const onSaturday = ev.at >= SETTLE_SATURDAY_FROM
+  const settleNight = onSaturday ? winter : !winter && weekSeason(addDays(ev.date, -1)) === 'winter'
+  if (settleNight && v.welcomed !== ev.date) {
     v.welcomed = ev.date
-    const hungry = v.hungryWinter === addDays(ev.date, -1)
+    const hungry = onSaturday ? short : v.hungryWinter === addDays(ev.date, -1)
     const n = hungry ? 0 : influx(v.population, popCap(v) - v.population, v.morale, GROW_MORALE)
     if (n > 0) {
       traced('Newcomers', () => welcome(s, v, ev.at, 'winter', n), () => [{ label: `${n} people`, value: `${TRAVEL_DAYS} days of food each` }])

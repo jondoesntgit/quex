@@ -35,7 +35,7 @@ export function VillageInfo({ game, p, onClose }: { game: Game; p: Player; onClo
   const parts = moraleParts(v, p, d, score, variety)
   const target = Math.max(MORALE_MIN, Math.min(MORALE_MAX, parts.reduce((a, x) => a + x.value, 0)))
 
-  // people: newcomers the Sunday after winter
+  // people: newcomers on the winter night
   const room = popCap(v) - v.population
   const coming = influx(v.population, room, v.morale, GROW_MORALE)
 
@@ -76,8 +76,8 @@ export function VillageInfo({ game, p, onClose }: { game: Game; p: Player; onClo
         <h3>People: {Math.floor(v.population)} ({people(v)} at home)</h3>
         <ul className="info-list">
           <li><b>Room: {Math.floor(popCap(v))}</b><br /><span className="muted">Homes in the city: lay cobblestone and build cottages and town houses on it.</span></li>
-          <li><b>Newcomers: {coming > 0 ? `about ${coming} the Sunday after winter` : 'none yet'}</b><br />
-            <span className="muted">They come once a week, on Sunday after the winter night, if nobody went hungry on it, there's room for them, and morale is at least {GROW_MORALE}%{v.morale < GROW_MORALE ? ` (it's ${v.morale}% now)` : ''}{room < 1 ? ' (the homes are full now)' : ''}. About a fifth of the village comes at a time.</span></li>
+          <li><b>Newcomers: {coming > 0 ? `about ${coming} on Saturday night` : 'none yet'}</b><br />
+            <span className="muted">They come once a week, on the Saturday winter night, if nobody goes hungry that night, there's room for them, and morale is at least {GROW_MORALE}%{v.morale < GROW_MORALE ? ` (it's ${v.morale}% now)` : ''}{room < 1 ? ' (the homes are full now)' : ''}. About a fifth of the village comes at a time.</span></li>
         </ul>
       </div>
     </div>

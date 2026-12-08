@@ -127,6 +127,33 @@ describe('the one-time update', () => {
   })
 })
 
+describe('from SETTLE_SATURDAY_FROM: on the winter night itself', () => {
+  const saturday = '2026-12-12'
+  it('newcomers settle on Saturday night if nobody goes hungry, and not again on Sunday', () => {
+    expect(weekday(saturday)).toBe(6)
+    expect(weekSeason(saturday)).toBe('winter')
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods = { grain: 60 }
+    v.morale = 120
+    const pop = v.population
+    tick(s, saturday)
+    expect(v.arrivals).toHaveLength(1)
+    expect(v.population).toBeGreaterThan(pop)
+    tick(s, addDays(saturday, 1))
+    expect(v.arrivals).toHaveLength(1)
+  })
+
+  it('none come if the winter night goes hungry', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods = {}
+    v.morale = 120
+    tick(s, saturday)
+    expect(v.arrivals ?? []).toHaveLength(0)
+  })
+})
+
 describe('morale in percent', () => {
   it('converts old morale (0-100) once, keeping the same output, and starts new villages at 100%', () => {
     const s = setup()

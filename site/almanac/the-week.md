@@ -21,7 +21,7 @@ people.
 **Fields keep the seasons too.** A [[Wheat field]] is sown in spring, left alone in summer and reaped in autumn, so
 all of its grain comes in on Thursday and Friday. See [[Food and winter]].
 
-**Sunday night** is when newcomers arrive, if the village got through the winter night without anyone going hungry.
+**Saturday night**, the winter night, is when newcomers arrive, if nobody goes hungry on it.
 See [[Your village]].
 
 ## The season

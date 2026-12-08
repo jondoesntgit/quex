@@ -7,7 +7,7 @@
  *  they can't show), and only once the new release is out in both stores. */
 import { SITE, isNativeApp } from './site'
 
-export const APP_BUILD = 1
+export const APP_BUILD = 2
 export const APP_VERSION = '1.0.0'
 
 export const STORE_URL = {

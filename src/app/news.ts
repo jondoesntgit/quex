@@ -18,7 +18,7 @@ export const NEWS: NewsEntry[] = [
     title: 'Morale in percent, reports and privacy',
     items: [
       'Morale is a percentage of a full day\'s work: at 100% your buildings make what they should, at 120% a fifth more, at 80% a fifth less. It settles at 100%, and your village\'s morale was converted so it makes just what it did.',
-      'Newcomers settle on Sunday as long as morale is at least 75%.',
+      'Newcomers now settle on Saturday night, the winter night itself (not Sunday), if nobody goes hungry and morale is at least 75%.',
       'Report a player: tap their village, then ⚑ Report. The world\'s admins are told, and can rename them.',
       'Delete your account any time from Account → Delete my account. Your villages leave every world and your name is wiped from it.',
       'New Privacy and Support pages, linked from the bottom of the ? guide.',
