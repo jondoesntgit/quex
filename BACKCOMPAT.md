@@ -94,6 +94,10 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
   shared links, invites and sign-in emails sent before the move still work. It also forwards home-screen apps
   installed before the move (their start address is `/`). Keep the iOS app (`capacitor:`) branch: that one stays.
 - `public/sw.js` serves the cached game for `/` when offline, for those same old home-screen apps.
+- quex.jamwheeler.com (the Pages project `quex`, `moved/`) 301s every path, query and #hash to playquex.com
+  (2026-12-08), so links, invites, sign-in emails and home-screen apps from the old address land on the new one.
+  Keep it while anyone might still have such a link; retiring it means deleting the Pages project and the Route 53
+  record.
 
 ## Client storage keys
 

@@ -1,29 +1,28 @@
 # Quex — notes for Claude
 
 ## Getting changes live (important)
-The live site is **playquex.com** (domain and DNS on Cloudflare; `www.playquex.com` too), a **Cloudflare
-Pages** project named `quex`. The old address **quex.jamwheeler.com** (DNS on AWS Route 53) still serves the same
-project: sign-ins and offline villages are stored per address, so don't force-redirect it without a plan for them.
+The live site is **playquex.com** (domain and DNS on Cloudflare), served by the **Worker `quex`**: static files from
+`dist`, no script (`wrangler.jsonc`; unknown paths get `404.html`; `_redirects` works). `www.playquex.com` is sent
+to playquex.com by a Redirect Rule in the zone. The old address **quex.jamwheeler.com** (DNS on AWS Route 53, so it
+can't be a Worker domain) is the **Pages project `quex`**, which now only holds `moved/`: a 301 from every path to
+the same path on playquex.com. Players moving over just sign in again; their villages are on the server.
 
 **Pushing to `main` deploys.** GitHub Actions CI (`.github/workflows/ci.yml`) runs `test`, then `migrate` (applies
-new `supabase/migrations/*.sql` and deploys the Edge Functions), then `deploy` (`npm run build` and
-`wrangler pages deploy dist --project-name quex --branch main`, using the `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` repo secrets). The order means the new client never goes live before its server.
+new `supabase/migrations/*.sql` and deploys the Edge Functions), then `deploy` (`npm run build`, `wrangler deploy`
+for the Worker and `wrangler pages deploy moved` for the old address, using the `CLOUDFLARE_API_TOKEN` (Workers
+Scripts: Edit, Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` repo secrets). The order means the new client never goes
+live before its server. The Worker's own Git build (Workers Builds) is off for the same reason; don't turn it on.
 1. Commit and `git push origin main`.
 2. `gh run watch` until all three jobs pass.
-3. Check: `curl -s https://playquex.com/ | grep -o '<title>[^<]*'`, or
-   `npx wrangler pages deployment list --project-name quex`.
+3. Check: `curl -s https://playquex.com/ | grep -o '<title>[^<]*'`, or `npx wrangler deployments list`.
 
-`npm run deploy` (`scripts/deploy.sh`) is the manual fallback: it builds and deploys from your machine, and refuses
-to run with uncommitted changes or if HEAD isn't `origin/main`.
+`npm run deploy` (`scripts/deploy.sh`) is the manual fallback: it builds and deploys both from your machine, and
+refuses to run with uncommitted changes or if HEAD isn't `origin/main`.
 
 Build settings for production are in `.env.production`: the site URL, the Supabase URL and
 the publishable key. They're public by design. `.env.local` (gitignored) holds the same
 Supabase values for `npm run dev`. To develop or run e2e tests **offline**, without writing
 to the live database, start Vite with `VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= npx vite`.
-
-A Worker also named `quex` is connected to the repo and builds on every push. It has no
-custom domain and is not the live site. Ignore its "Workers Builds" check.
 
 ## The site
 `/` is the landing page (`index.html`, `src/landing/`); the game is at **`/game/`** (`game/index.html`). `/news/`
