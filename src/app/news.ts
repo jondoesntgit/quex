@@ -17,6 +17,11 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-08',
+    title: 'Room to start in the nomad world',
+    items: ['The nomad world\'s start area is mostly open meadow now, with a little woodland left for timber, instead of forest and bog: far more places to set up your camp.'],
+  },
+  {
+    date: '2026-12-08',
     title: 'A nomad world; building materials, trade wishes and prices; morale in percent',
     items: [
       'A new nomad world for a small party: each of you leads a wagon train from the far west to Dawnhaven, across five islands, and every train has to get there within the season. The home island has a big trading town by the start; the settled island, villages; in the marches a regent ships you on once his three orc camps are broken; the waste is cold and bare, with nobody to trade with; Dawnhaven is on the far shore.',

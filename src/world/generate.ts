@@ -368,6 +368,18 @@ export function generateWorld(seed: string, opts: GenOptions = {}): World {
   // a nomad world's places (posts, ferries, castles, the start and the goal), chosen before the lairs keep away from them
   const placed = nomad ? placeNomad(seed, nomad, cells, W, H, nbrs) : undefined
   const nomadWorld = placed?.world
+  // the start area is cleared of most of its woods and bogs, so trains have open ground to begin on (its own random stream)
+  if (nomadWorld) {
+    const crng = rngFor(seed, 'nomad-start-clearing')
+    const st = nomadWorld.start
+    for (const c of cells) {
+      if (c.tier === 0 || distance(c, st) > st.radius + 2) continue
+      if (c.terrain !== 'forest' && c.terrain !== 'swamp') continue
+      if (c.terrain === 'forest' && crng() < 0.3) continue // some woods stay, for timber
+      c.terrain = c.moist > 0.47 ? 'meadow' : 'grass'
+      c.feature = crng() < 0.08 ? 'oak1' : null
+    }
+  }
   // the regent's three orc camps come first among the lairs (the regent's ferry names them by index)
   if (placed) lairs.push(...placed.lairs)
   const keepClear = nomadWorld ? [nomadWorld.start, ...nomadWorld.places.filter((p) => p.kind !== 'regent')] : []
