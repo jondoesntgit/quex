@@ -17,6 +17,11 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-09',
+    title: 'A smoother map on iPhone',
+    items: ['On iPhone and iPad the map is drawn by the graphics chip again, so it scrolls and animates more smoothly. The map\'s pictures load while the world is being set up, and the map shows once it\'s drawn, not as a dark screen first.'],
+  },
+  {
+    date: '2026-12-09',
     title: 'Back where you left off',
     items: ['The game remembers the world you last played: sign in on a new phone or computer, or in the app, and it opens there, not in the default world.'],
   },

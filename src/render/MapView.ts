@@ -251,12 +251,13 @@ export class MapView {
     this.bindInput()
   }
 
-  /** Renderer to try first (see startRenderer). iPhones and iPads use the
-   *  canvas renderer: WebGL texturing has drawn blank or solid tiles there. */
+  /** Renderer to try first (see startRenderer): WebGL everywhere, iPhones and iPads too (they used the canvas
+   *  renderer for a while after WebGL drew blank tiles there; the atlas is now decoded the way iOS handles, and the
+   *  texture check still falls back to the canvas renderer if tiles come out blank). */
   preference: 'webgl' | 'webgpu' | 'canvas' = (() => {
     const r = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('renderer') : null
     if (r === 'canvas' || r === 'webgpu' || r === 'webgl') return r
-    return isIOS() ? 'canvas' : 'webgl'
+    return 'webgl'
   })()
 
   /** Draw one grass tile off-screen and read it back: some phone GPUs leave
@@ -1536,11 +1537,6 @@ function dashed(g: Graphics, x0: number, y0: number, x1: number, y1: number, col
 
 // Skip drawing anything off-screen (matters most for the canvas renderer).
 extensions.add(CullerPlugin)
-
-function isIOS(): boolean {
-  if (typeof navigator === 'undefined') return false
-  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-}
 
 /** Zoom levels: below 1 shrinks the scene to see the whole continent. */
 export const ZOOMS = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6]

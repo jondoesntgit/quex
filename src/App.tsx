@@ -10,8 +10,8 @@ import { hasPartyLog } from './world/modes'
 import { Season } from './ui/Season'
 import { VillageInfo } from './ui/VillageInfo'
 import { rememberAccount, setAway } from './app/accounts'
-import { loadAtlas } from './render/atlas'
-import { loadHouseArt } from './render/houseart'
+import { loadAtlas, type Atlas } from './render/atlas'
+import { loadHouseArt, type HouseArt } from './render/houseart'
 import { Confirm } from './ui/Confirm'
 import { Arrivals } from './ui/Arrivals'
 import { MorningReport } from './ui/NightReport'
@@ -30,6 +30,16 @@ import { useReports } from './ui/Report'
 
 type Tab = 'today' | 'village' | 'party' | 'log'
 
+/** The map's art (tile atlas and house sheet, fetched side by side). Started as the app opens, so it loads while the
+ *  game does; the map then finds it ready. The houses are a nicety: without them the map still draws, the older way. */
+let artLoad: Promise<[Atlas, HouseArt | null]> | null = null
+function loadArt() {
+  artLoad ??= Promise.all([loadAtlas(), loadHouseArt().catch((e) => { console.warn('house art unavailable', e); return null })])
+  // a failed atlas can be tried again next time
+  artLoad.catch(() => { artLoad = null })
+  return artLoad
+}
+
 export default function App() {
   const [game, setGame] = useState<Game | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +50,7 @@ export default function App() {
     // React may run this twice (StrictMode in development): the first run's
     // game is thrown away as soon as it's built, so only one stays subscribed
     let gone = false
+    void loadArt().catch(() => {}) // (the map reports a failure)
     ;(async () => {
       try {
         // which world: the link's ?seed=, else this device's world, else the
@@ -194,16 +205,13 @@ function Main({ game }: { game: Game }) {
     let view: MapView | null = null
     let alive = true
     ;(async () => {
-      let atlas
+      let atlas, houses
       try {
-        atlas = await loadAtlas()
+        [atlas, houses] = await loadArt()
       } catch (e) {
         setMapError(e instanceof Error ? e.message : String(e))
         return
       }
-      if (!alive || !host.current) return
-      // the Blender houses are a nicety: without them the map still draws, the older way
-      const houses = await loadHouseArt().catch((e) => { console.warn('house art unavailable', e); return null })
       if (!alive || !host.current) return
       view = new MapView(atlas, houses)
       await view.mount(host.current)
@@ -235,6 +243,14 @@ function Main({ game }: { game: Game }) {
     if (!view || !ready) return
     view.render({ world: game.world, state: game.state, viewer: p?.id ?? null, selected: placing ? null : sel, highlight, blocked, focus, showAll: placing, guest: game.guest, today, prospect })
   })
+
+  // the map is covered until its first picture is drawn and centred (never a bare, dark map)
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => {
+    if (!ready || drawn) return
+    const f = requestAnimationFrame(() => setDrawn(true))
+    return () => cancelAnimationFrame(f)
+  }, [ready, drawn])
 
   // centre the camera on the village (or the starter region) once
   const centred = useRef<string | null>(null)
@@ -289,6 +305,7 @@ function Main({ game }: { game: Game }) {
   return (
     <div className="app">
       <div className="map" ref={host} />
+      {!drawn && !mapError && <div className="modal fixed" style={{ background: 'var(--sky)', zIndex: 50 }}><div className="card"><h1>QUEX</h1><p className="muted">Drawing the map…</p></div></div>}
 
       <div className="topbar">
         <span className="chip title">QUEX</span>
