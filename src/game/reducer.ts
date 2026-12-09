@@ -30,8 +30,9 @@ import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
 import { workArea } from '../world/sight'
 import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
+import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
-import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
+import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, Player, Source, Token, Village } from './types'
 export type { Factor, Source } from './types'
 
 export function newGame(world: World, seasonStart: ISODate): GameState {
@@ -782,6 +783,9 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       const here = world.cells[v.trek.path[trekStep(v.trek, ev.at)]]
       return here && here.tier === 0 ? 'At sea: the train makes camp once it lands' : null
     }
+    case 'journal': return journalProblem(s, world, p, ev)
+    case 'unjournal':
+      return (s.journal ?? []).some((e) => e.id === ev.entry && e.playerId === p.id) ? null : 'Only your own pages can be torn out'
     case 'wagon': {
       const b = v.buildings.find((x) => x.id === ev.building)
       if (!b || !isMobile(v, b)) return 'Only one of your wagons (or flocks)'
@@ -1452,6 +1456,19 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       makeCamp(s, world, v, t.path[k], ev.at, true)
       return s
     }
+    case 'journal': {
+      const e: JournalEntry = { id: ev.id, at: ev.at, playerId: p.id, name: p.name, text: ev.text.trim() }
+      const title = ev.title?.trim()
+      if (title) e.title = title
+      const where = ev.where?.trim() || whereNow(world, s.villages[p.villageId], ev.at)
+      if (where) e.where = where
+      s.journal = [...(s.journal ?? []), e].slice(-JOURNAL_KEEP)
+      log(s, ev.at, p.id, `${P(p)} wrote in the party log${title ? `: "${title}"` : ''}.`, 'info')
+      return s
+    }
+    case 'unjournal':
+      s.journal = (s.journal ?? []).filter((e) => e.id !== ev.entry)
+      return s
     case 'wagon': {
       const v = s.villages[p.villageId]
       const b = v.buildings.find((x) => x.id === ev.building)!
@@ -1573,6 +1590,7 @@ export function forgetPlayer(s: GameState, p: Player, v: Village) {
   const placeRe = word(places).length ? new RegExp(`(?<![\\w'])(${word(places).join('|')})(?![\\w'])`, 'g') : null
   const nameRe = word(names).length ? new RegExp(`(?<![\\w'])(${word(names).join('|')})(?![\\w])`, 'g') : null
   s.log = s.log.filter((l) => l.playerId !== p.id)
+  if (s.journal) s.journal = s.journal.filter((e) => e.playerId !== p.id)
   for (const l of s.log) {
     let t = l.text
       .replace(/\{p:([^|}]*)\|[^}]*\}/g, (all, id) => (id === p.id ? PLAYER : all))
@@ -1586,6 +1604,35 @@ export function forgetPlayer(s: GameState, p: Player, v: Village) {
     if (c.from === v.id) c.fromName = VILLAGE
     if (c.to === v.id) c.toName = VILLAGE
   }
+}
+
+// ------------------------------------------------------------------ the party log (nomad worlds with one)
+
+/** How long a page, its title and its location may be; how many pages a player may write a day; how many the log keeps. */
+export const JOURNAL = { text: 2000, title: 60, where: 60, perDay: 10 }
+const JOURNAL_KEEP = 500
+
+function journalProblem(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'journal' }>): string | null {
+  if (!hasPartyLog(world.seed)) return 'This world keeps no party log'
+  if (typeof ev.text !== 'string' || !ev.text.trim()) return 'Write something first'
+  if (ev.text.trim().length > JOURNAL.text) return `A page holds at most ${JOURNAL.text} letters`
+  if (ev.title != null && (typeof ev.title !== 'string' || ev.title.trim().length > JOURNAL.title)) return `A title is at most ${JOURNAL.title} letters`
+  if (ev.where != null && (typeof ev.where !== 'string' || ev.where.trim().length > JOURNAL.where)) return `A location is at most ${JOURNAL.where} letters`
+  const date = playerDate(ev.at, p.resetHour, p.tz)
+  const today = (s.journal ?? []).filter((e) => e.playerId === p.id && playerDate(e.at, p.resetHour, p.tz) === date).length
+  return today >= JOURNAL.perDay ? `That's ${JOURNAL.perDay} pages today: the ink can wait till tomorrow` : null
+}
+
+/** Where a train is, for the heading of a page: "camped on the marches", "on the road across the waste". */
+export function whereNow(world: World, v: Village | undefined, at: string): string | null {
+  if (!v || !world.nomad) return null
+  const i = v.trek ? v.trek.path[trekStep(v.trek, at)] : v.row * world.width + v.col
+  const cell = world.cells[i]
+  if (i == null || !cell) return null
+  const island = ISLANDS[islandOf(i % world.width, world.width)]?.name
+  if (!island) return null
+  if (cell.tier === 0) return 'at sea'
+  return v.trek ? `on the road across ${island}` : `camped on ${island}`
 }
 
 /** A habit with a goal is done exactly when the day's total reaches it. */

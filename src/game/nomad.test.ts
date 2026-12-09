@@ -674,3 +674,49 @@ describe('starting places', () => {
     expect(foundingProblem(s, w, { col: 8, row: 15 })).toMatch(/island/)
   })
 })
+
+describe('the party log', () => {
+  const TUE = '2026-12-08T10:00:00.000Z'
+  it('takes pages from any player, with the place they give, or else where the train was', () => {
+    const { s } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    apply(s, world, ev('journal', 'ann', TUE, { title: 'Day one', where: '  the ford below the old mine ', text: '  The oxen smell orc.  ' }))
+    apply(s, world, ev('journal', 'bob', TUE, { text: 'Ann says that every day.' }))
+    expect(s.journal).toHaveLength(2)
+    expect(s.journal![0]).toMatchObject({ playerId: 'ann', name: 'Ann', title: 'Day one', text: 'The oxen smell orc.', where: 'the ford below the old mine' })
+    expect(s.journal![1].where).toBe('camped on the home island')
+    expect(s.log.at(-1)!.text).toContain('wrote in the party log')
+  })
+
+  it('refuses empty or overlong pages, and more than ten a day', () => {
+    const { s } = setup()
+    expect(validate(s, world, ev('journal', 'ann', TUE, { text: '   ' }))).toBe('Write something first')
+    expect(validate(s, world, ev('journal', 'ann', TUE, { text: 'x'.repeat(2001) }))).toMatch(/at most 2000/)
+    expect(validate(s, world, ev('journal', 'ann', TUE, { text: 'hi', where: 'x'.repeat(61) }))).toMatch(/location/)
+    for (let k = 0; k < 10; k++) apply(s, world, ev('journal', 'ann', TUE, { text: `page ${k}` }))
+    expect(validate(s, world, ev('journal', 'ann', TUE, { text: 'one more' }))).toMatch(/tomorrow/)
+    expect(validate(s, world, ev('journal', 'ann', '2026-12-09T10:00:00.000Z', { text: 'a new day' }))).toBeNull()
+  })
+
+  it('lets only the writer tear a page out, and forgets a deleted account\'s pages', () => {
+    const { s } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    apply(s, world, ev('journal', 'ann', TUE, { text: 'mine' }))
+    apply(s, world, ev('journal', 'bob', TUE, { text: 'his' }))
+    const page = s.journal![0].id
+    expect(validate(s, world, ev('unjournal', 'bob', TUE, { entry: page }))).toMatch(/own pages/)
+    apply(s, world, ev('unjournal', 'ann', TUE, { entry: page }))
+    expect(s.journal!.map((e) => e.text)).toEqual(['his'])
+    apply(s, world, ev('abandon', 'bob', TUE, { forget: true }))
+    expect(s.journal).toEqual([])
+  })
+
+  it('is a world setting: worlds without it refuse pages', () => {
+    const plain = generateWorld('plain-test', { regionsX: 2, regionsY: 2 })
+    const s = newGame(plain, '2026-12-06')
+    let site: { col: number; row: number } | null = null
+    for (let i = 0; i < plain.cells.length && !site; i++) { const c = { col: i % plain.width, row: Math.floor(i / plain.width) }; if (!foundingProblem(s, plain, c)) site = c }
+    apply(s, plain, ev('join', 'cat', MON, { name: 'Cat', site: site!, resetHour: 0, tz: 0 }))
+    expect(validate(s, plain, ev('journal', 'cat', TUE, { text: 'hello' }))).toBe('This world keeps no party log')
+  })
+})

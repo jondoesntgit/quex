@@ -4,14 +4,19 @@
 export interface NomadSpec {
   /** the town in the far east the trains are making for */
   goal: string
+  /** the party log: each train's leader can write journal entries every other player in the world reads */
+  partyLog?: boolean
 }
 
 export const NOMAD_WORLDS: Record<string, NomadSpec> = {
-  'quex-nomad-1': { goal: 'Dawnhaven' },
+  'quex-nomad-1': { goal: 'Dawnhaven', partyLog: true },
 }
 
 export const nomadSpec = (seed: string): NomadSpec | null =>
-  NOMAD_WORLDS[seed] ?? (seed.startsWith('nomad-') ? { goal: 'Dawnhaven' } : null)
+  NOMAD_WORLDS[seed] ?? (seed.startsWith('nomad-') ? { goal: 'Dawnhaven', partyLog: true } : null)
+
+/** Whether this world keeps a party log (a world setting, see NomadSpec). */
+export const hasPartyLog = (seed: string) => !!nomadSpec(seed)?.partyLog
 
 /** A nomad world's map: a long, low strip (480 x 96), so the journey runs east and not much north or south. */
 export const NOMAD_SIZE = { regionsX: 15, regionsY: 3, regionSize: 32 }

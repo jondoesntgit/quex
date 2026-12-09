@@ -262,6 +262,20 @@ export interface LogEntry {
   kind: 'info' | 'good' | 'bad' | 'monster'
 }
 
+/** A page of a nomad world's party log (see hasPartyLog): written by one player, read by all. */
+export interface JournalEntry {
+  id: string
+  at: string
+  playerId: string
+  /** who wrote it, as they were called then (the log shows their name now, if they are still about) */
+  name: string
+  title?: string
+  text: string
+  /** where the writer says they were ("the ford below the old mine"); if they left it blank, where the train was:
+   *  camped or on the road, and on which island */
+  where?: string
+}
+
 export interface GameState {
   /** people are counted one by one (a world made before CITY_FROM counted households of five, and is converted once) */
   headsScaled?: boolean
@@ -300,6 +314,8 @@ export interface GameState {
   /** hexes known only from gossip (a nomad world's): on the map under a haze until someone sees them */
   rumoured?: number[]
   log: LogEntry[]
+  /** the party log's pages, oldest first (worlds with a party log only) */
+  journal?: JournalEntry[]
   /** count of applied events (for sync) */
   version: number
   /** the merchants' purse has been handed out (see PURSE_FROM) */
@@ -427,3 +443,7 @@ export type GameEvent =
   | (Base & { t: 'halt' })
   /** a nomad camp: move one of its wagons (or flocks) to another hex of the camp (free) */
   | (Base & { t: 'wagon'; building: string; col: number; row: number })
+  /** write a page in the party log (free; worlds with one only) */
+  | (Base & { t: 'journal'; title?: string; where?: string; text: string })
+  /** tear one of your own pages out of the party log */
+  | (Base & { t: 'unjournal'; entry: string })

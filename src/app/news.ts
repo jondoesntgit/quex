@@ -17,6 +17,11 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-08',
+    title: 'The party log',
+    items: ['The nomad world keeps a party log (📜 at the top): write up the journey, with a title, where you are and what happened, and every train in the world reads it. Leave the location blank and it says where your train is. You can tear out your own pages. Writing is free and needs no action.'],
+  },
+  {
+    date: '2026-12-08',
     title: 'A 6-hour walk, and a quieter fog',
     items: [
       'In the nomad world your camp works the land within a 6-hour walk of its hearth wagon, shown by the dashed line. Roads take your people much further (paved ones furthest), while forest, swamp and climbing slow them; it never reaches past 20 hexes. Clearing woods and laying roads widens it.',

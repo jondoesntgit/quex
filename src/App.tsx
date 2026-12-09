@@ -5,6 +5,8 @@ import { FAMILY_WORLD, familyPreviewUrl, SANDBOX_WORLD, worldUrl } from './app/w
 import { Account, ManageWard, SignIn } from './ui/Account'
 import { Help } from './ui/Help'
 import { Caravans } from './ui/Caravans'
+import { PartyLog, unreadPages } from './ui/PartyLog'
+import { hasPartyLog } from './world/modes'
 import { Season } from './ui/Season'
 import { VillageInfo } from './ui/VillageInfo'
 import { rememberAccount, setAway } from './app/accounts'
@@ -157,6 +159,7 @@ function Main({ game }: { game: Game }) {
   const [showHelp, setShowHelp] = useState(false)
   const [showNews, setShowNews] = useState(false)
   const [showCaravans, setShowCaravans] = useState(false)
+  const [showLog, setShowLog] = useState(false)
   const [showSeason, setShowSeason] = useState(false)
   const [showVillage, setShowVillage] = useState(false)
   const [splitting, setSplitting] = useState<string | null>(null)
@@ -297,6 +300,11 @@ function Main({ game }: { game: Game }) {
         <button className="chip" onClick={() => setShowCaravans(true)} title="Caravans on the road and lately arrived">
           Caravans{game.state.caravans.length > 0 && ` · ${game.state.caravans.length}`}
         </button>
+        {hasPartyLog(game.meta.worldSeed) && (
+          <button className="chip" onClick={() => setShowLog(true)} title="The party log: pages the party writes about the journey" aria-label="Party log">
+            📜{unreadPages(game) > 0 && ` ${unreadPages(game)}`}
+          </button>
+        )}
         <button className="chip" onClick={() => setShowHelp(true)} title="How to play" aria-label="How to play">?</button>
         {game.guest && <span className="chip" title="You're looking around: you can't change anything here">👀 Visiting</span>}
         {game.guest && game.meta.worldSeed !== SANDBOX_WORLD && (
@@ -397,6 +405,7 @@ function Main({ game }: { game: Game }) {
       {showHelp && <Help onClose={() => setShowHelp(false)} onNews={() => { setShowHelp(false); setShowNews(true) }} />}
       {showNews && <WhatsNewCard onClose={() => setShowNews(false)} />}
       {showCaravans && <Caravans game={game} onClose={() => setShowCaravans(false)} />}
+      {showLog && <PartyLog game={game} onClose={() => setShowLog(false)} />}
       {showSeason && <Season game={game} onClose={() => setShowSeason(false)} />}
       {showVillage && p && <VillageInfo game={game} p={p} onClose={() => setShowVillage(false)} />}
       {mapError && (

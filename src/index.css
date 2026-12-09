@@ -404,3 +404,16 @@ button.good:hover { background: rgba(0, 0, 0, 0.06); }
 .whatsnew h4 { margin: 8px 0 2px; font-size: 1em; }
 .whatsnew li { margin: 3px 0; }
 .help a.btn { text-decoration: none; color: inherit; }
+
+/* the party log (nomad worlds): pages written by the party */
+.card.partylog { max-width: 560px; }
+.journal-write { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.journal-write input, .journal-write textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 2px solid var(--ink); border-radius: 6px; background: #fffaf0; color: var(--ink); font-family: inherit; }
+.journal-write textarea { -webkit-user-select: text; user-select: text; resize: vertical; font-family: Georgia, 'Iowan Old Style', serif; font-size: 16px; word-spacing: normal; letter-spacing: normal; line-height: 1.45; }
+.journal-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.9em; }
+.journal-page { margin: 12px 0; padding: 10px 12px; background: var(--paper-2); border-left: 4px solid var(--ink-soft); border-radius: 4px; }
+.journal-page h3 { margin: 0 0 2px; }
+.journal-when { font-size: 0.85em; }
+.journal-text { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: Georgia, 'Iowan Old Style', serif; font-size: 16px; word-spacing: normal; letter-spacing: normal; line-height: 1.45; -webkit-user-select: text; user-select: text; }
+.journal-sign .tear { background: none; border: none; box-shadow: none; color: var(--ink-soft); text-decoration: underline; font-style: normal; padding: 0 2px; cursor: pointer; }
+.journal-sign { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; font-style: italic; }
