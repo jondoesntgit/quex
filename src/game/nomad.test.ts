@@ -6,7 +6,7 @@ import { spiral } from '../world/hex'
 import { distance } from '../world/hex'
 import { playerDate, isSabbath } from './calendar'
 import { BUILDINGS } from './data'
-import { apply, buildSiteError, foundingProblem, landFn, newGame, popCap, storageCap, territory, validate } from './reducer'
+import { apply, buildSiteError, foundingProblem, landFn, newGame, popCap, setWork, storageCap, territory, validate } from './reducer'
 import { CAMP_RADIUS, GOAL_REACH, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
 import { GRAZE_DAYS, grassLeft, grazeNight, HAY_SHEEP_DAYS, OXEN_PER_WAGON, OX_SHEEP } from './graze'
 import type { GameEvent, GameState, Token } from './types'
@@ -311,6 +311,7 @@ describe('trading posts, castles, old mines and the forge wagon', () => {
     v.col = c.col; v.row = c.row + 2
     if (campProblem(world, s, landFn(world, s), null, v.col, v.row)) v.row = c.row - 2
     v.buildings = []
+    setWork(world, s) // (moved by hand: its work area follows)
     v.goods = { timber: 5, planks: 2 }
     const kind = world.cells[m.dig].resource === 'stone' ? 'quarry' : 'mine'
     p.tokens = []
@@ -635,5 +636,27 @@ describe('weight and beds', () => {
     v.goods.tent = 9
     expect(tentsPitched(v)).toBe(2 + 3) // the hearth wagon's 2, the living wagon's 3
     expect(popCap(v)).toBe(4 + 6 + 5 * 4)
+  })
+})
+
+describe('work area (a 6-hour walk from the hearth wagon)', () => {
+  it('is worked out for each camp, stops at the radius cap, and grows along a road', async () => {
+    const { generateWorld } = await import('../world/generate')
+    const { distance } = await import('../world/hex')
+    const { WORK } = await import('../world/sight')
+    const w = generateWorld('nomad-work')
+    const s = newGame(w, '2026-12-07')
+    const st = w.nomad!.start
+    apply(s, w, { t: 'join', id: 'j', at: '2026-12-08T12:00:00.000Z', playerId: 'p1', name: 'Ann', tz: 0, resetHour: 3, site: { col: st.col, row: st.row } } as never)
+    const v = Object.values(s.villages)[0]
+    if (!v) return // (the start hex can't be camped on in this world: nothing to check)
+    expect(v.work?.length).toBeGreaterThan(20)
+    for (const i of v.work!) expect(distance(v, w.cells[i])).toBeLessThanOrEqual(WORK.maxRadius)
+    const before = v.work!.length
+    // a paved road running east from the hearth
+    v.paved = []
+    for (let c = v.col + 1; c < v.col + 25; c++) v.paved.push(v.row * w.width + c)
+    setWork(w, s)
+    expect(v.work!.length).toBeGreaterThanOrEqual(before)
   })
 })

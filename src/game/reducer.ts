@@ -27,7 +27,8 @@ import { CAMP_GROWTH, MAX_INTEL, MAX_PRESSURE, QUIET_DAYS, RAID_PRESSURE, RAID_R
 import { STRATEGIES, type Fate } from './battle'
 import { type Odds, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
 import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
-import { carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
+import { workArea } from '../world/sight'
+import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
 import { OXEN_PER_WAGON, WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, LogEntry, Player, Source, Token, Village } from './types'
@@ -95,10 +96,12 @@ export function territory(v: Village): { col: number; row: number; radius: numbe
 }
 
 export function inTerritory(v: Village, col: number, row: number): boolean {
+  if (v.nomad) return inWork(v, col, row)
   return territory(v).some((t) => distance(t, { col, row }) <= t.radius)
 }
 
 export function territoryCells(world: World, v: Village): number[] {
+  if (v.nomad && v.work && !v.trek) return [...v.work]
   const out = new Set<number>()
   for (const t of territory(v)) {
     for (const o of spiral(t, t.radius)) {
@@ -1238,6 +1241,32 @@ export const fmtCost = (g: Goods, k = 1) => fmtGoods(g, k, true)
 export const TREES_FROM = '2026-11-19T13:00:00.000Z'
 
 export function apply(s: GameState, world: World, ev0: GameEvent): GameState {
+  applyEvent(s, world, ev0)
+  if (world.nomad) setWork(world, s)
+  return s
+}
+
+/** A nomad world: each camp's work area, a 6-hour walk from its hearth wagon (world/sight.ts workArea), over the ground
+ *  as it is now (cleared forest is open going) and along everyone's roads and the NPC roads. Worked out after every
+ *  event, so a road laid or a wood cleared widens it at once; nothing while a camp rolls. */
+export function setWork(world: World, s: GameState) {
+  const road = new Set<number>(), paved = new Set<number>()
+  for (const r of world.nomad?.roads ?? []) for (const i of r.path) (r.paved ? paved : road).add(i)
+  for (const p of world.nomad?.places ?? []) for (const h of p.hexes ?? [p.i]) paved.add(h)
+  for (const v of Object.values(s.villages)) {
+    for (const i of v.roads) road.add(i)
+    for (const i of [...(v.paved ?? []), ...(v.city ?? [])]) paved.add(i)
+  }
+  for (const i of paved) road.delete(i)
+  const ground = (i: number) => { const l = landAt(world, s, i); return { terrain: l.terrain, feature: l.feature } }
+  for (const v of Object.values(s.villages)) {
+    if (!v.nomad) continue
+    if (v.trek) { delete v.work; continue }
+    v.work = [...workArea(world, v.row * world.width + v.col, { road, paved }, WORK_SPEED, ground)].sort((a, b) => a - b)
+  }
+}
+
+function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
   const ev = currentNames(ev0)
   linkCamps(s)
   levelWorld(world, s.levelled, s.coal)

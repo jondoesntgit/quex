@@ -19,7 +19,7 @@ import { distance, neighbours, spiral } from '../world/hex'
 import { hasTrees, MOUNTAIN_TERRAIN, type Land } from '../world/land'
 import type { Ferry, Place, World } from '../world/types'
 import { addDays, isSabbath, playerDate } from './calendar'
-import { NOMAD_SEAS } from '../world/modes'
+import { NOMAD_SEAS, NOMAD_SIZE } from '../world/modes'
 import { BUILDINGS, type Good, type Goods } from './data'
 import { VALUE, weightOf } from './market'
 import type { Building, GameState, Player, Village } from './types'
@@ -86,7 +86,23 @@ export const isNomad = (v: Village) => !!v.nomad
 /** Does this building roll with the train? Its wagons, and its flocks. */
 export const isMobile = (v: Village, b: { type: Building['type'] }) => !!BUILDINGS[b.type].wagon || (!!v.nomad && b.type === 'pen')
 /** Is this building part of the camp: everything that rolls with it, and what it has built within reach of where it stands now. */
-export const reaches = (v: Village, b: Building) => !v.nomad || isMobile(v, b) || (!v.trek && distance(v, b) <= CAMP_RADIUS)
+export const reaches = (v: Village, b: Building) => !v.nomad || isMobile(v, b) || inWork(v, b.col, b.row)
+
+/** A nomad world's width in hexes (every one is NOMAD_SIZE): a hex's index is row * NOMAD_W + col. */
+const NOMAD_W = NOMAD_SIZE.regionsX * NOMAD_SIZE.regionSize
+/** How much further than the standard pace a camp's people get in an hour, in a nomad world's smaller hexes (see
+ *  world/sight.ts workArea: forest and swamp slow them, climbing too, roads speed them, never past 20 hexes). */
+export const WORK_SPEED = 1.5
+const workSets = new WeakMap<number[], Set<number>>()
+/** Can a camp work this hex: inside its work area, a 6-hour walk from its hearth wagon (the dashed line on the map);
+ *  nothing while it rolls. A state saved before work areas were kept: within CAMP_RADIUS. */
+export function inWork(v: Village, col: number, row: number): boolean {
+  if (v.trek) return false
+  if (!v.work) return distance(v, { col, row }) <= CAMP_RADIUS
+  let set = workSets.get(v.work)
+  if (!set) { set = new Set(v.work); workSets.set(v.work, set) }
+  return set.has(row * NOMAD_W + col)
+}
 /** Is the camp on the road? */
 export const onTheRoad = (v: Village) => !!v.nomad && !!v.trek
 
@@ -455,7 +471,7 @@ export function sharedFor(v: Village): Building[] {
   const out: Building[] = []
   for (const o of Object.values(s.villages)) {
     if (o.id === v.id || !o.nomad) continue
-    for (const b of o.buildings) if (b.progress >= 1 && !isMobile(o, b) && distance(v, b) <= CAMP_RADIUS) out.push(b)
+    for (const b of o.buildings) if (b.progress >= 1 && !isMobile(o, b) && inWork(v, b.col, b.row)) out.push(b)
   }
   return out
 }
@@ -469,7 +485,7 @@ export function sharersOf(v: Village, b: Building): Village[] {
   const s = states.get(v)
   if (!s) return []
   const owner = builderOf(v, b)
-  return Object.values(s.villages).filter((o) => o.nomad && o !== owner && !o.trek && distance(o, b) <= CAMP_RADIUS).sort((a, c) => (a.id < c.id ? -1 : 1))
+  return Object.values(s.villages).filter((o) => o.nomad && o !== owner && !o.trek && inWork(o, b.col, b.row)).sort((a, c) => (a.id < c.id ? -1 : 1))
 }
 
 /** The nearest place of a kind within reach of a camp (herders, a miners' outpost, a woodsmen's village: each sends its

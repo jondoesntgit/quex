@@ -17,6 +17,14 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-08',
+    title: 'A 6-hour walk, and a quieter fog',
+    items: [
+      'In the nomad world your camp works the land within a 6-hour walk of its hearth wagon, shown by the dashed line. Roads take your people much further (paved ones furthest), while forest, swamp and climbing slow them; it never reaches past 20 hexes. Clearing woods and laying roads widens it.',
+      'Land you have seen but can\'t see now keeps its roads and towns, dimmed and still: no waves or flowing rivers out there, and no people or game. Only the land round your camp is alive.',
+    ],
+  },
+  {
+    date: '2026-12-08',
     title: 'Fog of war in the nomad world',
     items: ['In the nomad world, land you have seen but cannot see right now is dimmed: only what your camps look over is bright. Hills, roads and your people there let you see further.'],
     fixes: ['"What\'s new" and "How to play" could not be closed on an iPhone, where the close button slid under the status bar: they stay clear of it now, and the button stays in view while you scroll.', 'The "Reload for the update" chip no longer shows after every update until you next act.'],

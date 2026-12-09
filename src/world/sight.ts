@@ -250,32 +250,49 @@ export const FLOOD = {
 }
 export const SEEN3 = { fog: 0, hearth: 1, manned: 2, cone: 3, haze: 4 } as const
 
-export const blocked = (world: World, i: number) => {
+/** The ground on a hex as it is now (cleared forest is open ground): the world's own, unless the game says otherwise. */
+export type GroundFn = (i: number) => { terrain: string; feature: string | null }
+
+export const blocked = (world: World, i: number, ground?: GroundFn) => {
   const c = world.cells[i]
-  return c.tier === 0 || c.feature === 'mountain' || c.feature === 'mountain_snow'
+  const f = ground ? ground(i).feature : c.feature
+  return c.tier === 0 || f === 'mountain' || f === 'mountain_snow'
 }
 
 /** Movement points left after flooding from `origin` with `budget`: reached hexes only (impassable ones are not). */
-export function floodFrom(world: World, origin: number, budget: number, roads?: Roads, maxRadius = Infinity): Map<number, number> {
+export function floodFrom(world: World, origin: number, budget: number, roads?: Roads, maxRadius = Infinity, ground?: GroundFn): Map<number, number> {
   const W = world.width, H = world.height, cells = world.cells
   const left = new Map<number, number>([[origin, budget]])
+  // a max-heap of [points left, hex]
   const heap: [number, number][] = [[budget, origin]]
+  const up = (k: number) => { while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] >= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p } }
+  const down = (k: number) => {
+    for (;;) {
+      let m = k; const l = 2 * k + 1, r = l + 1
+      if (l < heap.length && heap[l][0] > heap[m][0]) m = l
+      if (r < heap.length && heap[r][0] > heap[m][0]) m = r
+      if (m === k) return
+      ;[heap[m], heap[k]] = [heap[k], heap[m]]; k = m
+    }
+  }
   while (heap.length) {
-    heap.sort((a, b) => b[0] - a[0])
-    const [b, i] = heap.shift()!
+    const [b, i] = heap[0]
+    const last = heap.pop()!
+    if (heap.length) { heap[0] = last; down(0) }
     if (b < left.get(i)!) continue
     for (const [nc, nr] of neighbours(cells[i].col, cells[i].row)) {
       if (nc < 0 || nr < 0 || nc >= W || nr >= H) continue
       const j = nr * W + nc
-      if (blocked(world, j) || distance(cells[origin], cells[j]) > maxRadius) continue
-      let step = (FLOOD.cost[cells[j].terrain] ?? 1) + Math.max(0, cells[j].tier - cells[i].tier) * FLOOD.climb
+      if (blocked(world, j, ground) || distance(cells[origin], cells[j]) > maxRadius) continue
+      const terrain = ground ? ground(j).terrain : cells[j].terrain
+      let step = (FLOOD.cost[terrain] ?? 1) + Math.max(0, cells[j].tier - cells[i].tier) * FLOOD.climb
       // a road hex ignores the ground under it: no forest or swamp, no climbing, and 2x (dirt) or 3x (paved) speed
       if (roads) {
         const pace = roads.paved?.has(j) ? FLOOD.roadPace.paved : roads.road?.has(j) ? FLOOD.roadPace.road : 0
         if (pace) step = pace
       }
       const nb = b - step
-      if (nb >= -1e-9 && nb > (left.get(j) ?? -1)) { left.set(j, nb); heap.push([nb, j]) }
+      if (nb >= -1e-9 && nb > (left.get(j) ?? -1)) { left.set(j, nb); heap.push([nb, j]); up(heap.length - 1) }
     }
   }
   return left
@@ -354,5 +371,5 @@ export function visibleByFlood(world: World, hearth: number, manned: number[], r
  *  half an hour on open ground. Clearing forest and laying roads widens it. */
 /** `maxRadius`: a hard cap in hexes from the hearth, so a long run of road can't stretch the work area into a corridor. */
 export const WORK = { hours: 6, perHour: 2, maxRadius: 20 }
-/** `speed` scales how far an hour takes you (a nomad world, drawn at a third of the scale, would use 3). */
-export const workArea = (world: World, hearth: number, roads?: Roads, speed = 1) => new Set(floodFrom(world, hearth, WORK.hours * WORK.perHour * speed, roads, WORK.maxRadius).keys())
+/** `speed` scales how far an hour takes you (a nomad world uses WORK_SPEED, see game/nomad.ts). */
+export const workArea = (world: World, hearth: number, roads?: Roads, speed = 1, ground?: GroundFn) => new Set(floodFrom(world, hearth, WORK.hours * WORK.perHour * speed, roads, WORK.maxRadius, ground).keys())

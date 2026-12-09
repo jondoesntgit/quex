@@ -168,6 +168,9 @@ export interface Village {
   surplus?: Good[]
   /** a wagon train in a nomad world (see nomad.ts): its centre (col, row) is the hearth wagon */
   nomad?: true
+  /** a nomad camp: the hexes it can work, a 6-hour walk from its hearth wagon (see setWork in reducer.ts); unset while it
+   *  rolls, and in states saved before work areas were kept (then it works within CAMP_RADIUS) */
+  work?: number[]
   /** the train on the road to a new camp */
   trek?: import('./nomad').Trek
   /** a nomad camp: the places it has listened to the gossip at today, and the rumours it has heard (newest last) */

@@ -72,6 +72,8 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
 - `Building.dig` (2026-12-01): unset means the mine or quarry works its own hex. From then on nothing new is built on a mountain (mines and quarries go at its foot and dig the hex next door); mines and quarries already on mountains stay and keep working.
 - `Caravan.cap` (2026-12-02): what a caravan can carry home for its hosts; caravans sent before it have none, so `returnCap` works it out from their crew.
 - `DayRecord.slots`: `dayScore` treats it as empty if missing (some test fixtures, very old days).
+- `Village.work` (2026-12-08, nomad camps): unset in states saved before work areas; `inWork` in `src/game/nomad.ts`
+  falls back to the old circle (within `CAMP_RADIUS` of the hearth wagon) until the next event sets it.
 
 ## Kept ids and buildings
 

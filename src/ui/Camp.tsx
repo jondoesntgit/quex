@@ -119,7 +119,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
           </div>
         </>
       )}
-      {isHearth && !v.trek && <p className="muted" style={{ margin: '4px 0' }}>🔥 The hearth wagon: your camp works the land within {CAMP_RADIUS} hexes of it. Tap a hex further on to break camp and roll there.</p>}
+      {isHearth && !v.trek && <p className="muted" style={{ margin: '4px 0' }}>🔥 The hearth wagon: your camp works the land within a 6-hour walk of it, inside the dashed line (further along roads, less far through forest, swamp and uphill, never past 20 hexes). Tap a hex further on to break camp and roll there.</p>}
       <div className="actions">
         {!campBad && plan && typeof plan !== 'string' && (
           <button className={`btn medium action${canPay(p, 'medium') && pay ? '' : ' cant'}`} disabled={!pay}
