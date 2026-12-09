@@ -17,6 +17,11 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-09',
+    title: 'Back where you left off',
+    items: ['The game remembers the world you last played: sign in on a new phone or computer, or in the app, and it opens there, not in the default world.'],
+  },
+  {
+    date: '2026-12-09',
     title: 'The nomad world opens faster',
     items: ['The nomad world\'s map shows as soon as it opens: towns are laid out quicker, nearest first, and each appears as it\'s ready.'],
     fixes: ['Opening the nomad world could show a black map for several seconds (longer on phones) while its towns were laid out.'],

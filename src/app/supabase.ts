@@ -532,20 +532,37 @@ export const account = {
     if (error) throw new Error(error.message)
   },
 
-  /** Where a signed-in person plays by default: the family world if they have a
-   *  village there or look after a child there, otherwise the sandbox. */
+  /** Where a signed-in person plays when this device has no world of its own yet: the world they last played (see
+   *  rememberWorld) if they still have a village there or look after one there; else the family world if they have
+   *  a village there or look after a child there; else any world they have a village in; else the sandbox. */
   async homeWorld(): Promise<string> {
     if (!supabaseEnabled) return SANDBOX_WORLD
     const sb = await getClient()
     const { data: s } = await sb.auth.getSession()
     const uid = s.session?.user.id
     if (!uid) return SANDBOX_WORLD
-    const [o, g] = await Promise.all([
-      sb.from('player_owners').select('player_id').eq('world', FAMILY_WORLD).eq('user_id', uid).limit(1),
-      sb.from('player_guardians').select('player_id').eq('world', FAMILY_WORLD).eq('guardian_id', uid).limit(1),
+    const [last, o, g] = await Promise.all([
+      sb.from('last_worlds').select('world').eq('user_id', uid).maybeSingle(),
+      sb.from('player_owners').select('world').eq('user_id', uid),
+      sb.from('player_guardians').select('world').eq('guardian_id', uid),
     ])
     if (o.error && g.error) return offlineError(o.error.message) ? FAMILY_WORLD : SANDBOX_WORLD
-    return (o.data?.length || g.data?.length) ? FAMILY_WORLD : SANDBOX_WORLD
+    const owned = new Set((o.data ?? []).map((r) => r.world as string))
+    const played = new Set([...owned, ...(g.data ?? []).map((r) => r.world as string)])
+    const lastWorld = last.data?.world as string | undefined
+    if (lastWorld && played.has(lastWorld)) return lastWorld
+    if (played.has(FAMILY_WORLD)) return FAMILY_WORLD
+    return [...owned][0] ?? SANDBOX_WORLD
+  },
+
+  /** This is the world the person is playing now: the one to open next time on a device that has none yet. */
+  async rememberWorld(world: string) {
+    if (!supabaseEnabled) return
+    const sb = await getClient()
+    const { data: s } = await sb.auth.getSession()
+    if (!s.session) return
+    const { error } = await sb.from('last_worlds').upsert({ user_id: s.session.user.id, world, updated_at: new Date().toISOString() })
+    if (error) console.warn('last_worlds', error.message)
   },
 
   /** Sign out for good: this account's session ends everywhere it was kept on this device. */

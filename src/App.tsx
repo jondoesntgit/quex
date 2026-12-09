@@ -176,6 +176,12 @@ function Main({ game }: { game: Game }) {
   const pid = game.meta.activePlayer
   const p = pid ? game.state.players[pid] : null
 
+  // playing here (a village of your own, or a child's you look after): the world a new device opens next time
+  const playsHere = !game.guest && game.served && (!!p || game.wards().length > 0)
+  useEffect(() => {
+    if (playsHere) void account.rememberWorld(game.meta.worldSeed).catch((e) => console.warn('rememberWorld', e))
+  }, [playsHere, game])
+
   // switching player (hot-seat) clears the other player's selection
   const lastPid = useRef(pid)
   useEffect(() => {
