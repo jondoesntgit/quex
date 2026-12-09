@@ -660,3 +660,17 @@ describe('work area (a 6-hour walk from the hearth wagon)', () => {
     expect(v.work!.length).toBeGreaterThanOrEqual(before)
   })
 })
+
+describe('starting places', () => {
+  it('no train starts on an island off the mainland', async () => {
+    const { generateWorld } = await import('../world/generate')
+    const { mainland } = await import('./reducer')
+    const w = generateWorld('quex-nomad-1')
+    const s = newGame(w, '2026-12-07')
+    const main = mainland(w)
+    expect(main.has(w.nomad!.places.find((p) => p.kind === 'town')!.i)).toBe(true)
+    // the little island a player started on in the live world
+    expect(main.has(15 * w.width + 8)).toBe(false)
+    expect(foundingProblem(s, w, { col: 8, row: 15 })).toMatch(/island/)
+  })
+})

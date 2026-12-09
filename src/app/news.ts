@@ -22,6 +22,7 @@ export const NEWS: NewsEntry[] = [
       'In the nomad world your camp works the land within a 6-hour walk of its hearth wagon, shown by the dashed line. Roads take your people much further (paved ones furthest), while forest, swamp and climbing slow them; it never reaches past 20 hexes. Clearing woods and laying roads widens it.',
       'Land you have seen but can\'t see now keeps its roads and towns, dimmed and still: no waves or flowing rivers out there, and no people or game. Only the land round your camp is alive.',
     ],
+    fixes: ['A wagon train could be started on a little island off the start, with nowhere to roll: trains now start on the mainland only.'],
   },
   {
     date: '2026-12-08',

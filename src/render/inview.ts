@@ -30,6 +30,11 @@ export function inView(world: World, state: GameState): Set<number> {
     for (let i = 0; i < seen.length; i++) if (seen[i] && seen[i] !== SEEN3.haze) out.add(i)
   }
   const smooth = tidy(world, out, new Set(vs.flatMap((v) => [v.row * W + v.col, ...v.buildings.map((b) => b.row * W + b.col)])))
+  // a town or village is seen whole or not at all: one of its hexes in view lights it all (walls, streets and folk)
+  for (const pl of world.nomad?.places ?? []) {
+    const hexes = pl.hexes ?? [pl.i]
+    if (hexes.some((h) => smooth.has(h))) for (const h of hexes) smooth.add(h)
+  }
   last = { key, world, out: smooth }
   return smooth
 }

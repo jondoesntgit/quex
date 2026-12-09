@@ -181,6 +181,7 @@ export function foundingProblem(s: GameState, world: World, site: { col: number;
   if (world.nomad) {
     // every wagon train sets out from the far west, side by side if they like
     if (distance(site, world.nomad.start) > START_RADIUS) return 'Wagon trains set out from the far west: pick a spot near the start'
+    if (!mainland(world).has(cellIndex(world, site.col, site.row))) return 'An island: wagons can\'t roll off it. Pick a spot on the mainland'
     return campProblem(world, s, landFn(world, s), null, site.col, site.row)
   }
   const land = landAt(world, s, cellIndex(world, site.col, site.row))
@@ -196,14 +197,46 @@ export function foundingProblem(s: GameState, world: World, site: { col: number;
   return null
 }
 
+/** A nomad world's mainland: the land joined to the start (where the trains set out) without crossing water. Islands
+ *  off it are no place to start: a train can't roll off one. */
+const mainlands = new WeakMap<World, Set<number>>()
+export function mainland(world: World): Set<number> {
+  const hit = mainlands.get(world)
+  if (hit) return hit
+  const out = new Set<number>()
+  const st = world.nomad?.start
+  // the big trading town by the start stands on the mainland (else, the land nearest the start)
+  const town = world.nomad?.places.find((p) => p.kind === 'town')
+  const first = town ? town.i : st ? spiral(st, 6).map((o) => cellIndex(world, o.col, o.row)).find((i) => i >= 0 && i < world.cells.length && world.cells[i].tier > 0) : undefined
+  if (first !== undefined) {
+    out.add(first)
+    const q = [first]
+    while (q.length) {
+      const i = q.pop()!
+      const c = world.cells[i]
+      for (const [nc, nr] of neighbours(c.col, c.row)) {
+        if (nc < 0 || nr < 0 || nc >= world.width || nr >= world.height) continue
+        const j = cellIndex(world, nc, nr)
+        if (!out.has(j) && world.cells[j].tier > 0) { out.add(j); q.push(j) }
+      }
+    }
+  }
+  mainlands.set(world, out)
+  return out
+}
+
 /** Every hex where founding is blocked by a neighbour (for map tinting). */
 export function foundingBlockedCells(world: World, s: GameState): number[] {
   const out = new Set<number>()
   if (world.nomad) {
     // camps share the land, but every train starts in the far west: shade the land just beyond the start
     const st = world.nomad.start
+    const main = mainland(world)
     for (const o of spiral(st, st.radius + 8)) {
-      if (distance(o, st) > st.radius && o.col >= 0 && o.row >= 0 && o.col < world.width && o.row < world.height) out.add(cellIndex(world, o.col, o.row))
+      if (o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) continue
+      const i = cellIndex(world, o.col, o.row)
+      // beyond the start, and the islands off it (no wagon can roll off one)
+      if (distance(o, st) > st.radius || (world.cells[i].tier > 0 && !main.has(i))) out.add(i)
     }
     return [...out]
   }
