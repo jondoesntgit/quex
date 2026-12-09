@@ -17,6 +17,12 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-09',
+    title: 'The nomad world opens faster',
+    items: ['The nomad world\'s map shows as soon as it opens: towns are laid out quicker, nearest first, and each appears as it\'s ready.'],
+    fixes: ['Opening the nomad world could show a black map for several seconds (longer on phones) while its towns were laid out.'],
+  },
+  {
+    date: '2026-12-09',
     title: 'Rumours are yours',
     items: [
       "Gossip is your own now: what your camp hears shows under the haze on your map only, and the world log just says you stopped to listen. Nobody else's listening spoils the news, and the folk will tell you a tale even if someone else heard it first. Share it in the party log if you like.",

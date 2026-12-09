@@ -38,6 +38,11 @@ export interface NpcTown extends Village {
 
 const cache = new WeakMap<World, Map<number, NpcTown | null>>()
 
+/** Has the town at this place been laid out already (npcTown is then quick)? */
+export function npcTownReady(world: World, p: Place): boolean {
+  return !!cache.get(world)?.has(p.i)
+}
+
 /** The town or village at a place, laid out (null: the place has no streets). */
 export function npcTown(world: World, p: Place, population: number): NpcTown | null {
   let byPlace = cache.get(world)
@@ -186,7 +191,29 @@ export function wallFor(world: World, t: NpcTown): TownWall {
   }
   // a gate: in the opening, a little inside the town
   const gates = edges.filter((e) => e.gate).map((e) => { const m = along(e, 0.5); return [m[0] + e.n[0] * 5, m[1] + e.n[1] * 5] as Pt })
-  return { solid: (g) => segs.some((s) => near(g, s) < WALL_THICK / 2 + 1.5), gates }
+  // laying a town out asks this hundreds of thousands of times: each stretch of wall is filed under the squares of
+  // ground it comes near, so a question only looks at the stretches near it (the same answer as asking them all)
+  const reach = WALL_THICK / 2 + 1.5, B = 16
+  const buckets = new Map<number, [Pt, Pt][]>()
+  const key = (bx: number, by: number) => bx * 65536 + by
+  for (const s of segs) {
+    const [p, q] = s
+    for (let bx = Math.floor((Math.min(p[0], q[0]) - reach) / B); bx <= Math.floor((Math.max(p[0], q[0]) + reach) / B); bx++) {
+      for (let by = Math.floor((Math.min(p[1], q[1]) - reach) / B); by <= Math.floor((Math.max(p[1], q[1]) + reach) / B); by++) {
+        const k = key(bx, by)
+        const list = buckets.get(k)
+        if (list) list.push(s)
+        else buckets.set(k, [s])
+      }
+    }
+  }
+  const solid = (g: Pt) => {
+    const list = buckets.get(key(Math.floor(g[0] / B), Math.floor(g[1] / B)))
+    if (!list) return false
+    for (const s of list) if (near(g, s) < reach) return true
+    return false
+  }
+  return { solid, gates }
 }
 
 /** The wall to draw (screen px, each hex's top lifted to its level): the stretches of wall, each sorted by `z` (how

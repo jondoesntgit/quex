@@ -40,7 +40,7 @@ import { dims as homeDims, hexAt } from '../game/city'
 import { People } from './people'
 import { Traders } from './traders'
 import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '../game/nomad'
-import { npcTowns, withNpcs } from './npcs'
+import { layOutNext, npcTowns, withNpcs } from './npcs'
 import { wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
 import { Fog } from './fog'
 import { hearsayOf } from '../game/gossip'
@@ -392,6 +392,7 @@ export class MapView {
     document.removeEventListener('visibilitychange', this.onVisible)
     clearTimeout(this.lostTimer)
     clearInterval(this.trainTimer)
+    clearTimeout(this.townTimer)
     this.app.destroy(true, { children: true })
   }
 
@@ -454,6 +455,22 @@ export class MapView {
     const tier = this.revealedNow.has(i) ? cell.tier : 0
     const cs = hexCorners(p.x, p.y - tier * this.atlas.meta.tier, this.W)
     g.poly(cs.flat(), true).stroke({ width: 2, color: 0xffffff })
+  }
+
+  /** a town is being laid out (see moreTowns) */
+  private townTimer?: ReturnType<typeof setTimeout>
+  /** Lay out the seen towns not yet laid out, one at a time between frames, the one nearest the middle of the screen
+   *  first, redrawing as each is ready (laying out a big walled town takes a moment). */
+  private moreTowns(world: World, revealed: Set<number>) {
+    if (this.townTimer) return
+    this.townTimer = setTimeout(() => {
+      this.townTimer = undefined
+      if (!this.host || !this.last || this.last.world !== world) return
+      const mid = pixelToHex(this.camX + this.host.clientWidth / this.zoom / 2, this.camY + this.host.clientHeight / this.zoom / 2, this.W)
+      if (!layOutNext(world, revealed, mid.col, mid.row)) return
+      this.sceneKey = null
+      this.render(this.last)
+    }, 0)
   }
 
   render(input: SceneInput) {
@@ -580,7 +597,9 @@ export class MapView {
     /** villages whose square is laid out across the city: no fixed picture on the village hex */
     const squareLaidOut = new Set<number>()
     // a nomad world's towns and villages, laid out on their streets like a player's city (scenery: see npctowns.ts)
-    const npcCities = world.nomad ? npcTowns(world, revealed) : []
+    // (only those laid out already: the rest follow one by one, so the map shows at once, see moreTowns)
+    const npcCities = world.nomad ? npcTowns(world, revealed, true) : []
+    if (world.nomad) this.moreTowns(world, revealed)
     /** their cobbled hexes */
     const npcCobbles = new Set(npcCities.flatMap((t) => t.city ?? []))
     for (const v of [...Object.values(state.villages), ...npcCities]) {
@@ -1202,7 +1221,7 @@ export class MapView {
     this.traders.siteAt = (j) => sites.get(j) ?? null
     // a nomad world's towns, villages, outposts and herders have folk of their own (scenery: see npcs.ts)
     // (only on land someone has seen: hearsay is still)
-    const peopled = withNpcs(world, state, alive)
+    const peopled = withNpcs(world, state, alive, true)
     this.people.sync(world, peopled, alive)
     this.people.attach(this.cells, rank, this.townLayers)
     this.traders.sync(world, peopled, alive)
