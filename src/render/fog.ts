@@ -92,34 +92,6 @@ export class Fog {
   }
 }
 
-/** Fog of war over land that has been seen but isn't in view now: a dark, see-through wash (the map shows through, dim).
- *  Painted per patch on one canvas, like the haze, so it doesn't double up where hexes overlap. */
-export class Dimmer {
-  layer = new Container()
-  build(hexes: { shape: number[][]; x: number; y: number }[]) {
-    for (const c of this.layer.removeChildren()) c.destroy()
-    if (!hexes.length) return
-    for (const patch of patches(hexes)) {
-      const xs = patch.flatMap((h) => h.shape.flatMap((p) => p.filter((_, k) => k % 2 === 0)))
-      const ys = patch.flatMap((h) => h.shape.flatMap((p) => p.filter((_, k) => k % 2 === 1)))
-      const x0 = Math.floor(Math.min(...xs)) - 2, y0 = Math.floor(Math.min(...ys)) - 2
-      const c = document.createElement('canvas')
-      c.width = Math.ceil(Math.max(...xs)) + 2 - x0; c.height = Math.ceil(Math.max(...ys)) + 2 - y0
-      const g = c.getContext('2d')!
-      g.fillStyle = '#12122a'
-      for (const h of patch) for (const poly of h.shape) {
-        g.beginPath()
-        for (let k = 0; k < poly.length; k += 2) (k ? g.lineTo : g.moveTo).call(g, poly[k] - x0, poly[k + 1] - y0)
-        g.closePath()
-        g.fill()
-      }
-      const sheet = new Sprite(Texture.from(c))
-      sheet.x = x0; sheet.y = y0; sheet.alpha = 0.5
-      this.layer.addChild(sheet)
-    }
-  }
-}
-
 /** Hexes in patches: those within two hexes' width of each other together. */
 function patches<T extends { x: number; y: number }>(hexes: T[]): T[][] {
   const out: T[][] = []

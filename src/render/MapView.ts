@@ -42,7 +42,7 @@ import { Traders } from './traders'
 import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '../game/nomad'
 import { npcTowns, withNpcs } from './npcs'
 import { wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
-import { Dimmer, Fog } from './fog'
+import { Fog } from './fog'
 import { inView } from './inview'
 import type { Atlas } from './atlas'
 
@@ -192,7 +192,7 @@ export class MapView {
     this.host = host
     // villagers live inside `cells` so they sort into the painter's order with trees and houses
     this.cells.sortableChildren = true
-    this.root.addChild(this.cells, this.fog.layer, this.dimmer.layer, this.overlay, this.selection)
+    this.root.addChild(this.cells, this.fog.layer, this.overlay, this.selection)
     await this.startRenderer()
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
@@ -284,11 +284,38 @@ export class MapView {
   /** smoke from chimneys, furnaces and fires */
   private smoke = new Smoke()
   private stillSails = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  /** People, carts and animals in fog of war fade away as they walk into it (and back in as they walk out): where they
+   *  are is checked a couple of times a second, and their opacity eases towards it every frame. */
+  private walkerGoal = new WeakMap<object, number>()
+  private fadeWalkers(now: number, dt: number) {
+    const fog = this.fogNow, world = this.last?.world
+    const nodes = [...this.people.nodes(), ...this.traders.nodes(), ...this.flock.nodes(), ...this.herd.nodes()]
+    const check = now - this.fogTintAt >= 0.4
+    if (check) this.fogTintAt = now
+    const tier = this.atlas.meta.tier
+    for (const n of nodes) {
+      if (check) {
+        let goal = 1
+        if (fog && world) {
+          const h = pixelToHex(n.x, n.y, this.W)
+          const t = world.cells[h.row * world.width + h.col]?.tier ?? 0
+          const g = pixelToHex(n.x, n.y + t * tier, this.W)
+          const i = g.row * world.width + g.col
+          if (this.revealedNow.has(i) && !fog.has(i)) goal = 0
+        }
+        this.walkerGoal.set(n, goal)
+      }
+      const goal = this.walkerGoal.get(n) ?? 1
+      if (n.alpha !== goal) n.alpha = goal > n.alpha ? Math.min(goal, n.alpha + dt * 2.5) : Math.max(goal, n.alpha - dt * 2.5)
+    }
+  }
+
   private spin() {
     const now = performance.now() / 1000
     for (const d of this.doors) if (d.until && now > d.until) { d.s.texture = d.shut; d.until = 0 }
     const dt = Math.min(0.1, this.spunAt ? now - this.spunAt : 0)
     this.spunAt = now
+    this.fadeWalkers(now, dt)
     if (this.stillSails) return
     for (const w of this.spinners) {
       // a quarter turn every 2-5 s, with the gusts
@@ -323,8 +350,9 @@ export class MapView {
   private lostTimer?: ReturnType<typeof setTimeout>
   /** the fog of war's haze, over land known only from hearsay */
   private fog = new Fog()
-  /** a nomad world: what has been seen but isn't in view now, dimmed */
-  private dimmer = new Dimmer()
+  /** a nomad world: the hexes in view now (the rest of what has been seen is dimmed); null elsewhere */
+  private fogNow: Set<number> | null = null
+  private fogTintAt = 0
   /** hexes known only from hearsay: drawn still */
   private hearsay = new Set<number>()
   /** re-draws the map each minute while a wagon train is on the road */
@@ -456,6 +484,9 @@ export class MapView {
 
     const revealed = visibleSet(input)
     this.revealedNow = revealed
+    // a nomad world: land seen before but out of view now is dimmed (not while choosing a site, or as a guest)
+    const fogNow = world.nomad && !input.showAll && !input.guest && input.viewer ? inView(world, input.state) : null
+    this.fogNow = fogNow && fogNow.size ? fogNow : null
     // land known only from hearsay (gossip) is drawn still: nothing moves there, no people, no water, no smoke
     const seenSet = new Set(input.state.revealed)
     this.hearsay = new Set((input.state.rumoured ?? []).filter((i) => !seenSet.has(i)))
@@ -641,20 +672,6 @@ export class MapView {
       hazy.push({ shape: [outline.flat()], x: p.x, y, i })
     }
     this.fog.build(hazy)
-    // a nomad world: land seen before but out of view now is dimmed (not while choosing a site, or looking around as a guest)
-    const dimmed: { shape: number[][]; x: number; y: number }[] = []
-    if (world.nomad && !input.showAll && !input.guest && input.viewer) {
-      const now = inView(world, state)
-      if (now.size) for (const i of seenOnly) {
-        if (now.has(i) || !revealed.has(i)) continue
-        const cell = world.cells[i]
-        const p = hexToPixel(cell.col, cell.row, W)
-        const y = p.y - cell.tier * TP
-        const top = hexCorners(p.x, y, W), foot = hexCorners(p.x, p.y, W)
-        dimmed.push({ shape: [[top[0], foot[0], foot[1], foot[2], foot[3], top[3], top[4], top[5]].flat()], x: p.x, y })
-      }
-    }
-    this.dimmer.build(dimmed)
     const forts = new Map(strongholdsOf(world).map((f) => [f.i, f]))
     for (const i of order) {
       const cell = world.cells[i]
@@ -664,7 +681,10 @@ export class MapView {
       const cx = p.x, cy = p.y - tier * TP
       const land = known ? landAt(world, state, i, input.today) : null
       const deposit = !!land && isDeposit(land.resource, land.feature)
-      const dim = !!input.prospect && known && !deposit
+      const fogged = !!this.fogNow && known && !this.fogNow.has(i)
+      const dim = (!!input.prospect && known && !deposit) || fogged
+      /** animated bits (water, fields) are dimmed with the ground under them */
+      const shade = (build: () => [Container, number][]) => (fogged ? () => build().map(([c, zz]) => { c.tint = DIM; return [c, zz] as [Container, number] }) : build)
       const terrainName = land ? `t_${land.terrain}_${(cell.col * 7 + cell.row * 13) % 3}` : `t_deep_${(cell.col + cell.row) % 3}`
       const t = this.atlas.tex(terrainName)
       if (t) {
@@ -718,13 +738,13 @@ export class MapView {
           edges.push([corners[a][0], corners[a][1], corners[b][0], corners[b][1]])
         })
         const deep = land!.terrain !== 'shallow', zw = z(i, 0.4), zs = z(i, 0.5)
-        if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [
+        if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, shade(() => [
           ...this.ambient.water(cx, cy, i, deep, edges.length > 0).map((n) => [n, zw] as [Container, number]),
           ...(edges.length ? this.ambient.shore(cx, cy, edges, i).map((n) => [n, zs] as [Container, number]) : []),
-        ])
+        ]))
       } else if ((land!.terrain === 'meadow' || land!.terrain === 'savannah') && !land!.feature && !things.has(i) && !cobbled.has(i) && ((i * 2654435761) >>> 0) % 3 === 0) {
         const zf = z(i, 0.5)
-        if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i, 2), zf]])
+        if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, shade(() => [[this.ambient.field(cx, cy, i, 2), zf]]))
       }
       if (roadSet.has(i) || (hubs.has(i) && neighbours(cell.col, cell.row).some(([nc, nr]) => roadSet.has(idx(nc, nr)))))
       {
@@ -914,6 +934,7 @@ export class MapView {
             for (const f of R.flows) for (const q of f) if (score(q) < score(best)) best = q
             const wx = best[0] - 16, wy = best[1]
             const still = put(river[0], z(i, 3.02), wx, wy)
+            if (fogged) still.tint = DIM
             if (!hearsay.has(i)) this.spinners.push({ s: still, frames: river, at: (i * 0.37) % 1, x: wx, y: wy, water: true })
           } else {
             const frames = art.anim(`${l.name}_s`)
@@ -924,7 +945,7 @@ export class MapView {
           }
           // smoke from a finished building's chimney, furnace or fire: above the building and the hexes behind it
           // (it rises into them), below whatever stands in front of this hex
-          if (!dim && l.alpha === 1 && !ledge && !hearsay.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
+          if ((!dim || fogged) && l.alpha === 1 && !ledge && !hearsay.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
           continue
         }
         const f = this.atlas.tex(l.name)
@@ -941,7 +962,7 @@ export class MapView {
         this.cells.addChild(s)
         if (l.name === 'f_farm' && l.alpha === 1) {
           const zf = z(i, 3.2)
-          if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, () => [[this.ambient.field(cx, cy, i + 0.5), zf]])
+          if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, shade(() => [[this.ambient.field(cx, cy, i + 0.5), zf]]))
         }
       }
     }

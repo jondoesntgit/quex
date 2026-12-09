@@ -2,6 +2,7 @@
  *  rest of what has been seen stays on the map, dimmed (fog of war). Scenery only: never in the game state. */
 import { BUILDINGS, type BuildingId } from '../game/data'
 import type { GameState } from '../game/types'
+import { neighbours } from '../world/hex'
 import { SEEN3, visibleByFlood } from '../world/sight'
 import type { World } from '../world/types'
 
@@ -28,6 +29,22 @@ export function inView(world: World, state: GameState): Set<number> {
     const seen = visibleByFlood(world, v.row * W + v.col, manned, { road, paved })
     for (let i = 0; i < seen.length; i++) if (seen[i] && seen[i] !== SEEN3.haze) out.add(i)
   }
-  last = { key, world, out }
+  const smooth = tidy(world, out, new Set(vs.flatMap((v) => [v.row * W + v.col, ...v.buildings.map((b) => b.row * W + b.col)])))
+  last = { key, world, out: smooth }
+  return smooth
+}
+
+/** Tidy the edge of what is in view so the dimming doesn't look speckled: a lone hex of view (a cone that reached one
+ *  low hex through a gap) goes dim unless a camp stands on it, and a gap with view on most sides is filled. */
+function tidy(world: World, view: Set<number>, keep: Set<number>): Set<number> {
+  const W = world.width, H = world.height
+  const ns = (i: number) => neighbours(i % W, Math.floor(i / W)).filter(([c, r]) => c >= 0 && r >= 0 && c < W && r < H).map(([c, r]) => r * W + c)
+  const out = new Set<number>()
+  const near = new Set<number>(view)
+  for (const i of view) for (const j of ns(i)) near.add(j)
+  for (const i of near) {
+    const n = ns(i).filter((j) => view.has(j)).length
+    if (view.has(i) ? n >= 2 || keep.has(i) : n >= 4) out.add(i)
+  }
   return out
 }
