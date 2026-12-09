@@ -26,7 +26,7 @@ export function WhatsNewCard({ since, onClose }: { since?: string | null; onClos
   return createPortal(
     <div className="modal fixed" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card help whatsnew" role="dialog" aria-modal="true" aria-label="What's new">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="row sticky-head" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>What's new</h2>
           <button className="btn ghost" onClick={onClose} aria-label="close">✕</button>
         </div>

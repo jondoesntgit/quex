@@ -42,7 +42,8 @@ import { Traders } from './traders'
 import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '../game/nomad'
 import { npcTowns, withNpcs } from './npcs'
 import { wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
-import { Fog } from './fog'
+import { Dimmer, Fog } from './fog'
+import { inView } from './inview'
 import type { Atlas } from './atlas'
 
 export interface SceneInput {
@@ -191,7 +192,7 @@ export class MapView {
     this.host = host
     // villagers live inside `cells` so they sort into the painter's order with trees and houses
     this.cells.sortableChildren = true
-    this.root.addChild(this.cells, this.fog.layer, this.overlay, this.selection)
+    this.root.addChild(this.cells, this.fog.layer, this.dimmer.layer, this.overlay, this.selection)
     await this.startRenderer()
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
@@ -322,6 +323,8 @@ export class MapView {
   private lostTimer?: ReturnType<typeof setTimeout>
   /** the fog of war's haze, over land known only from hearsay */
   private fog = new Fog()
+  /** a nomad world: what has been seen but isn't in view now, dimmed */
+  private dimmer = new Dimmer()
   /** hexes known only from hearsay: drawn still */
   private hearsay = new Set<number>()
   /** re-draws the map each minute while a wagon train is on the road */
@@ -638,6 +641,20 @@ export class MapView {
       hazy.push({ shape: [outline.flat()], x: p.x, y, i })
     }
     this.fog.build(hazy)
+    // a nomad world: land seen before but out of view now is dimmed (not while choosing a site, or looking around as a guest)
+    const dimmed: { shape: number[][]; x: number; y: number }[] = []
+    if (world.nomad && !input.showAll && !input.guest && input.viewer) {
+      const now = inView(world, state)
+      if (now.size) for (const i of seenOnly) {
+        if (now.has(i) || !revealed.has(i)) continue
+        const cell = world.cells[i]
+        const p = hexToPixel(cell.col, cell.row, W)
+        const y = p.y - cell.tier * TP
+        const top = hexCorners(p.x, y, W), foot = hexCorners(p.x, p.y, W)
+        dimmed.push({ shape: [[top[0], foot[0], foot[1], foot[2], foot[3], top[3], top[4], top[5]].flat()], x: p.x, y })
+      }
+    }
+    this.dimmer.build(dimmed)
     const forts = new Map(strongholdsOf(world).map((f) => [f.i, f]))
     for (const i of order) {
       const cell = world.cells[i]

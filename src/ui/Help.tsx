@@ -15,7 +15,7 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
   return (
     <div className="modal account" onClick={onClose}>
       <div className="card help" onClick={(e) => e.stopPropagation()}>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="row sticky-head" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>How to play</h2>
           <button className="btn ghost" onClick={onClose} aria-label="close">✕</button>
         </div>

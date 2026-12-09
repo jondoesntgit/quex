@@ -14,7 +14,7 @@
 // `npm run build:functions` (CI does this before deploying). Every write goes
 // through the commit_event SQL function, which checks who may act and saves the
 // event with the new state in one transaction.
-import { act, changesLedger, dueTicks, joinProblem, ledgerEvent, ledgerOf, merge, onLedger, sameLedger, seed, standing, withoutHalves, worldFor } from './game.js'
+import { RULES, act, changesLedger, dueTicks, joinProblem, ledgerEvent, ledgerOf, merge, onLedger, sameLedger, seed, standing, withoutHalves, worldFor } from './game.js'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -184,6 +184,9 @@ async function tickAll() {
   for (const { world } of rows) {
     const cur = await load(world)
     if (!cur) continue
+    // a deploy changes the rules' fingerprint, but a state only carries the one it was last saved under, so every
+    // player would see "Reload for the update" until the next action: put the current one on it (no event, same n)
+    if (cur.state.rules !== RULES) await rpc('restamp_rules', { p_world: world, p_rules: RULES })
     let k = 0
     for (const ev of dueTicks(cur.state, new Date(), () => `tick-${crypto.randomUUID()}`)) {
       const r = await commit(world, null, ev)

@@ -84,5 +84,8 @@ export function seed(world: World, seasonStart: string, events: GameEvent[]): Ga
   return s
 }
 
+// the rules' fingerprint, for the server to restamp worlds with after a deploy (see quex-act's tick)
+export { RULES } from '../game/rules'
+
 // one task list per person, across their worlds (see ledger.ts), for the server
 export { changesLedger, joinProblem, ledgerEvent, ledgerOf, merge, onLedger, sameLedger, standing, withoutHalves } from './ledger'

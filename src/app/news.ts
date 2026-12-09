@@ -17,6 +17,12 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-08',
+    title: 'Fog of war in the nomad world',
+    items: ['In the nomad world, land you have seen but cannot see right now is dimmed: only what your camps look over is bright. Hills, roads and your people there let you see further.'],
+    fixes: ['"What\'s new" and "How to play" could not be closed on an iPhone, where the close button slid under the status bar: they stay clear of it now, and the button stays in view while you scroll.', 'The "Reload for the update" chip no longer shows after every update until you next act.'],
+  },
+  {
+    date: '2026-12-08',
     title: 'Cleaner map in the nomad world',
     items: ['In the nomad world the dashed border now fences only your own land, and empty ground no longer says "Unclaimed land".'],
   },
