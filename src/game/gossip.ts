@@ -6,8 +6,10 @@
  *    - herders: orc, goblin and troll camps (where they were seen moving lately), the dragon;
  *    - everyone else: the villages, outposts and crossings further on, the orc camps, legends of silver.
  *  A rumour is always true: it names the thing, says which way it lies and roughly how far, and the map shows the
- *  land round it (fog of war is shared by everyone in the world). Only things nobody has seen yet are worth
- *  telling; the folk pick one, the same for everyone who listens on the same day.
+ *  land round it to the camp that heard it. Rumours are each player's own: what one camp hears stays under its own
+ *  haze (Village.rumoured), so nobody else's listening spoils the news for you. Land anyone has actually seen is on
+ *  everyone's map (the fog of war is shared), so only things nobody has seen and this camp hasn't heard of yet are
+ *  worth telling; the folk pick one, the same for any two camps that know the same on the same day.
  *
  *  Pure, like the rest of the rules. */
 import { distance, spiral, toCube } from '../world/hex'
@@ -51,11 +53,23 @@ export function gossipsNear(world: World, v: Village): Place[] {
 /** Has this camp listened at this place today? */
 export const heardToday = (v: Village, place: number, date: ISODate) => !!v.heard && v.heard.date === date && v.heard.places.includes(place)
 
-/** What the folk at a place say today (null: nothing new to tell). */
-export function rumourAt(world: World, s: GameState, place: number, date: ISODate): Rumour | null {
+/** The hexes a camp knows of: what anyone has seen, and what it alone has heard of. */
+export const knownTo = (s: GameState, v: Village | undefined) => new Set([...s.revealed, ...(v?.rumoured ?? [])])
+
+/** The hexes a player knows only from their own camp's gossip (under a haze on their map until someone sees them). */
+export function hearsayOf(s: GameState, playerId: string | null): number[] {
+  if (!playerId) return []
+  const v = Object.values(s.villages).find((o) => o.playerId === playerId)
+  if (!v?.rumoured?.length) return []
+  const seen = new Set(s.revealed)
+  return v.rumoured.filter((i) => !seen.has(i))
+}
+
+/** What the folk at a place tell this camp today (null: nothing new to tell it). */
+export function rumourAt(world: World, s: GameState, v: Village, place: number, date: ISODate): Rumour | null {
   const p = world.nomad?.places[place]
   if (!p) return null
-  const seen = new Set([...s.revealed, ...(s.rumoured ?? [])])
+  const seen = knownTo(s, v)
   const unseen = (col: number, row: number) => !seen.has(row * world.width + col)
   const near = (c: { col: number; row: number }) => distance(c, p) <= GOSSIP_REACH
   const where = (c: { col: number; row: number }) => `${far(distance(p, c))} to the ${direction(p, c)}`

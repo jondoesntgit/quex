@@ -43,6 +43,7 @@ import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '
 import { npcTowns, withNpcs } from './npcs'
 import { wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
 import { Fog } from './fog'
+import { hearsayOf } from '../game/gossip'
 import { inView } from './inview'
 import type { Atlas } from './atlas'
 
@@ -490,8 +491,8 @@ export class MapView {
     /** where things live and move (people, game, carts): only what is in view; everything else seen stays, dimmed and still */
     const shown = this.fogNow ? new Set([...revealed].filter((i) => this.fogNow!.has(i))) : revealed
     // land known only from hearsay (gossip) is drawn still: nothing moves there, no people, no water, no smoke
-    const seenSet = new Set(input.state.revealed)
-    this.hearsay = new Set((input.state.rumoured ?? []).filter((i) => !seenSet.has(i)))
+    // (each player's own: the land their camp heard of; a guest, or anyone choosing a site, sees none)
+    this.hearsay = new Set(input.showAll || input.guest ? [] : hearsayOf(input.state, input.viewer))
     const hearsay = this.hearsay
     /** hexes where things live and move: everything drawn, less the hearsay */
     const alive = hearsay.size || this.fogNow ? new Set([...shown].filter((i) => !hearsay.has(i))) : revealed
@@ -660,10 +661,9 @@ export class MapView {
     }
 
     // the fog of war: land known only from hearsay shows through a haze (land nobody knows of stays black)
-    const seenOnly = new Set(state.revealed)
     const hazy: { shape: number[][]; x: number; y: number; i: number }[] = []
-    if (!input.showAll) for (const i of state.rumoured ?? []) {
-      if (seenOnly.has(i) || !revealed.has(i)) continue
+    for (const i of hearsay) {
+      if (!revealed.has(i)) continue
       const cell = world.cells[i]
       const p = hexToPixel(cell.col, cell.row, W)
       const y = p.y - cell.tier * TP
@@ -1484,18 +1484,18 @@ function visibleSet(s: SceneInput): Set<number> {
   const nw = s.world.nomad
   // development review (?seeall): a nomad world's places and the land round them, to look over the towns
   if (nw && import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('seeall')) {
-    const out = new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
+    const out = new Set([...s.state.revealed, ...hearsayOf(s.state, s.viewer)])
     for (const p of nw.places) for (const o of spiral(p, 6)) if (o.col >= 0 && o.row >= 0 && o.col < s.world.width && o.row < s.world.height) out.add(o.row * s.world.width + o.col)
     return out
   }
   if (nw && (s.showAll || !s.viewer)) {
-    const out = new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
+    const out = new Set(s.state.revealed)
     for (const o of spiral(nw.start, nw.start.radius + 8)) if (o.col >= 0 && o.row >= 0 && o.col < s.world.width && o.row < s.world.height) out.add(o.row * s.world.width + o.col)
     return out
   }
   if (s.showAll || (!s.viewer && (!s.guest || !s.state.revealed.length))) return new Set(s.world.cells.map((_, i) => i))
-  // land heard of (gossip) is drawn too, under a haze (see Fog)
-  return new Set([...s.state.revealed, ...(s.state.rumoured ?? [])])
+  // land this player's camp heard of (gossip) is drawn too, under a haze (see Fog); a guest sees only what's been seen
+  return new Set([...s.state.revealed, ...(s.guest ? [] : hearsayOf(s.state, s.viewer))])
 }
 
 /** A chunky 2 px dashed line (3 on, 2 off), pixel-snapped, with a dark

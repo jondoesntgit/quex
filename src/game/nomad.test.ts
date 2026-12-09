@@ -522,14 +522,16 @@ describe('gossip', () => {
     const town = world.nomad!.places.findIndex((p) => p.kind === 'town')
     const pl = world.nomad!.places[town]
     v.col = pl.col + 2; v.row = pl.row
-    const r = rumourAt(world, s, town, '2026-12-07')!
+    const r = rumourAt(world, s, v, town, '2026-12-07')!
     expect(r).toBeTruthy()
     expect(r.text).toMatch(/north|south|east|west/)
     const i = r.row * world.width + r.col
     expect(s.revealed.includes(i)).toBe(false)
     apply(s, world, ev('gossip', 'ann', MON, { place: town }))
-    expect(s.rumoured!.includes(i)).toBe(true)
+    expect(v.rumoured!.includes(i)).toBe(true)
     expect(v.rumours).toHaveLength(1)
+    // the world log says she listened, not what she heard
+    expect(s.log.at(-1)!.text).not.toContain(r.text)
     expect(validate(s, world, ev('gossip', 'ann', MON, { place: town }))).toMatch(/today/)
     // too far away to hear
     v.col = pl.col + 30
@@ -541,9 +543,46 @@ describe('gossip', () => {
     const { s } = setup()
     const mine = world.nomad!.places.findIndex((p) => p.kind === 'mine')
     const herd = world.nomad!.places.findIndex((p) => p.kind === 'herders' && islandOf(p.col, world.width) === 2)
-    const kinds = (k: number) => new Set(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].map((d) => rumourAt(world, s, k, d)?.kind))
+    const v = Object.values(s.villages)[0]
+    const kinds = (k: number) => new Set(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].map((d) => rumourAt(world, s, v, k, d)?.kind))
     for (const kind of kinds(mine)) expect(['silver', 'mine', 'dragon']).toContain(kind)
     for (const kind of kinds(herd)) expect(['orcs', 'dragon']).toContain(kind)
+  })
+
+  it("a rumour is the hearer's own: it isn't on anyone else's map, and they can still hear it themselves", async () => {
+    const { rumourAt, hearsayOf } = await import('./gossip')
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    const b = s.villages.v_bob
+    const town = world.nomad!.places.findIndex((p) => p.kind === 'town')
+    const pl = world.nomad!.places[town]
+    v.col = pl.col + 2; v.row = pl.row
+    b.col = pl.col - 2; b.row = pl.row
+    const r = rumourAt(world, s, v, town, '2026-12-07')!
+    apply(s, world, ev('gossip', 'ann', MON, { place: town }))
+    expect(hearsayOf(s, 'ann').length).toBeGreaterThan(0)
+    expect(hearsayOf(s, 'bob')).toEqual([])
+    expect(b.rumoured ?? []).toEqual([])
+    // Bob hears the same news fresh when he listens
+    expect(rumourAt(world, s, b, town, '2026-12-07')).toEqual(r)
+    // and only Ann's train can make for the hex she heard of
+    const i = r.row * world.width + r.col
+    expect(v.rumoured).toContain(i)
+    expect(b.rumoured?.includes(i)).toBeFalsy()
+  })
+
+  it('old shared rumours go back to the camps that heard them', async () => {
+    const { upgradeState } = await import('./reducer')
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    const c = world.cells.find((o) => o.tier > 0 && o.col > 100 && !s.revealed.includes(o.row * world.width + o.col))!
+    const i = c.row * world.width + c.col
+    s.rumoured = [i]
+    v.rumours = [{ at: MON, text: 'news', col: c.col, row: c.row, place: 'Somewhere' }]
+    upgradeState(s, world, MON)
+    expect(s.rumoured).toBeUndefined()
+    expect(v.rumoured).toEqual([i])
+    expect(s.villages.v_bob.rumoured).toBeUndefined()
   })
 })
 

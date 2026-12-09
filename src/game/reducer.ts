@@ -753,7 +753,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (v.trek || distance(v, pl) > CAMP_RADIUS) return `Make camp within ${CAMP_RADIUS} hexes of ${pl.name} to hear their news`
       const date = playerDate(ev.at, p.resetHour, p.tz)
       if (heardToday(v, ev.place, date)) return 'You have heard their news today: come back tomorrow'
-      if (!rumourAt(world, s, ev.place, date)) return 'Nothing new to hear here: everything they talk of has been seen'
+      if (!rumourAt(world, s, v, ev.place, date)) return 'Nothing new to hear here: everything they talk of has been seen'
       return null
     }
     case 'contribute': {
@@ -886,7 +886,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
     case 'move': {
       if (v.trek) return 'The train is already on the road'
       if (isSabbath(playerDate(ev.at, p.resetHour, p.tz))) return 'Nothing rolls in winter: break camp tomorrow'
-      if (!revealed && !s.rumoured?.includes(i)) return 'Scout there first'
+      if (!revealed && !v.rumoured?.includes(i)) return 'Scout there first'
       const bad = campProblem(world, s, landFn(world, s), v, ev.col, ev.row)
       if (bad) return bad
       // everything goes in the wagons
@@ -1401,16 +1401,17 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
     case 'gossip': {
       const v = s.villages[p.villageId]
       const date = playerDate(ev.at, p.resetHour, p.tz)
-      const r = rumourAt(world, s, ev.place, date)!
+      const r = rumourAt(world, s, v, ev.place, date)!
       const pl = world.nomad!.places[ev.place]
-      // heard of, not seen: under a haze on the map until someone gets there
+      // heard of, not seen: under a haze on this player's map only, until someone gets there (land seen since drops out)
       const seen = new Set(s.revealed)
-      const heard = new Set(s.rumoured ?? [])
+      const heard = new Set((v.rumoured ?? []).filter((i) => !seen.has(i)))
       for (const i of rumourHexes(world, r)) if (!seen.has(i)) heard.add(i)
-      s.rumoured = [...heard]
+      v.rumoured = [...heard]
       v.heard = v.heard?.date === date ? { date, places: [...v.heard.places, ev.place] } : { date, places: [ev.place] }
       v.rumours = [...(v.rumours ?? []), { at: ev.at, text: r.text, col: r.col, row: r.row, place: pl.name }].slice(-20)
-      log(s, ev.at, p.id, `At ${pl.name}, ${P(p)} heard: ${r.text}`, r.kind === 'orcs' || r.kind === 'dragon' ? 'monster' : 'info')
+      // the world log says only that they listened: what they heard is theirs to find (or to tell in the party log)
+      log(s, ev.at, p.id, `At ${pl.name}, ${P(p)} stopped to hear the gossip.`, 'info')
       return s
     }
     case 'contribute': {
@@ -2788,6 +2789,27 @@ export function upgradeState(s: GameState, world: World, at: string) {
   mergeMines(s, at)
   seamCoal(s, world)
   moralePercent(s, at)
+  shareRumours(s, world)
+}
+
+/** Rumours became each player's own (2026-12-09): before, every hex anyone had heard of was on everyone's map
+ *  (GameState.rumoured). Each camp gets back the hexes round the rumours it heard itself (Village.rumours, within
+ *  the widest rumour's radius), and the shared list goes. */
+function shareRumours(s: GameState, world: World) {
+  if (!s.rumoured) return
+  const old = new Set(s.rumoured)
+  delete s.rumoured
+  const seen = new Set(s.revealed)
+  for (const v of Object.values(s.villages)) {
+    if (!v.rumours?.length) continue
+    const mine = new Set(v.rumoured ?? [])
+    for (const r of v.rumours) for (const o of spiral(r, 3)) {
+      if (o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) continue
+      const i = o.row * world.width + o.col
+      if (old.has(i) && !seen.has(i)) mine.add(i)
+    }
+    if (mine.size) v.rumoured = [...mine]
+  }
 }
 
 /** Morale became a percentage of a full day's work (2026-12-08): the old 0-100 scale made ×0.75 to ×1.25, so each

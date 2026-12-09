@@ -263,8 +263,8 @@ export interface TrekPlan {
 export function planTrek(world: World, s: GameState, land: LandFn, v: Village, to: { col: number; row: number }): TrekPlan | string {
   const from = idx(world, v.col, v.row)
   const goal = idx(world, to.col, to.row)
-  // land seen, or heard of (a train can make for what the gossip told it of)
-  const seen = new Set([...s.revealed, ...(s.rumoured ?? [])])
+  // land seen, or heard of by this camp (a train can make for what the gossip told it of)
+  const seen = new Set([...s.revealed, ...(v.rumoured ?? [])])
   if (!seen.has(goal)) return 'Scout there first'
   const ships = shipsFor(v).length
   const roads = new Set<number>()

@@ -176,6 +176,9 @@ export interface Village {
   /** a nomad camp: the places it has listened to the gossip at today, and the rumours it has heard (newest last) */
   heard?: { date: ISODate; places: number[] }
   rumours?: { at: string; text: string; col: number; row: number; place: string }[]
+  /** a nomad camp: hexes it knows of only from the gossip it heard (its own: other players don't see them), drawn
+   *  under a haze on its map until someone sees them */
+  rumoured?: number[]
   /** a nomad camp's own seagoing ships moored offshore (where it last landed with each) */
   moored?: { col: number; row: number }[]
   /** when it got into the camp it's in */
@@ -311,7 +314,8 @@ export interface GameState {
   lairs: LairState[]
   /** hexes any player has seen: fog of war is shared by the whole world */
   revealed: number[]
-  /** hexes known only from gossip (a nomad world's): on the map under a haze until someone sees them */
+  /** old states only: hexes known from gossip, shared by everyone (before 2026-12-09). Now each camp keeps its own
+   *  (Village.rumoured); upgradeState hands these out and deletes them (see shareRumours in reducer.ts) */
   rumoured?: number[]
   log: LogEntry[]
   /** the party log's pages, oldest first (worlds with a party log only) */

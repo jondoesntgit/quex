@@ -54,6 +54,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `stockTools` | `toolsStocked` | tools stopped being `Village.tools` flags and became goods (2026-12-01): each village that had tools is given the goods for its crews, the flags are cleared. Old `equip` events are refused |
 | `removeScoutCamps` | `scoutsGone` | the Scout camp was taken out of the game (2026-12-01): every one standing is pulled down, its timber refunded and a medium token given back (slot 99). `scout_camp` is no longer a `BuildingId`, so the conversion reads it as a string |
 | `moveWells` | `wellsMoved` | moves each 3+ hex square's well to the corner (levelling the odd hex, `levelled`), lays its homes out again, turns finished granaries into barns and neighbouring Houses into cobbles and cottages |
+| `shareRumours` | none (`GameState.rumoured` itself, deleted once done) | rumours became each player's own (2026-12-09): the old shared `GameState.rumoured` is handed out to the camps whose own `Village.rumours` lie within 3 hexes of each hex, then deleted. Runs in `upgradeState`. Old log lines still read "At X, Ann heard: …" |
 | `moralePercent` | `moralePercent` | morale became a percentage of output (2026-12-08; it was 0-100 for ×0.75 to ×1.25, growth needed 45): each village's morale m becomes 75 + m/2. Runs in `upgradeState` |
 
 All of them are called at the top of `apply()`. Arrivals.tsx has the matching one-off notes (`update`, `food`).

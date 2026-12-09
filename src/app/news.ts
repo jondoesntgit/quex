@@ -16,6 +16,13 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-09',
+    title: 'Rumours are yours',
+    items: [
+      "Gossip is your own now: what your camp hears shows under the haze on your map only, and the world log just says you stopped to listen. Nobody else's listening spoils the news, and the folk will tell you a tale even if someone else heard it first. Share it in the party log if you like.",
+    ],
+  },
+  {
     date: '2026-12-08',
     title: 'The party log',
     items: ['The nomad world keeps a party log (📜 at the top): write up the journey, with a title, where you are and what happened, and every train in the world reads it. Leave the location blank and it says where your train is. You can tear out your own pages. Writing is free and needs no action.'],

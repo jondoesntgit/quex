@@ -99,7 +99,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
         const today = game.today(p.id)
         const near = !v.trek && distance(v, place) <= CAMP_RADIUS
         const done = heardToday(v, k, today)
-        const news = near && !done ? rumourAt(world, state, k, today) : null
+        const news = near && !done ? rumourAt(world, state, v, k, today) : null
         if (!near) return <p className="muted" style={{ margin: '4px 0' }}>💬 Make camp within {CAMP_RADIUS} hexes to hear the news here.</p>
         return (
           <div className="actions">
