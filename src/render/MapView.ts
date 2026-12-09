@@ -487,12 +487,14 @@ export class MapView {
     // a nomad world: land seen before but out of view now is dimmed (not while choosing a site, or as a guest)
     const fogNow = world.nomad && !input.showAll && !input.guest && input.viewer ? inView(world, input.state) : null
     this.fogNow = fogNow && fogNow.size ? fogNow : null
+    /** what is drawn that people made or that moves (roads, streams, towns, game, people): only what is in view; the ground and trees stay, dimmed */
+    const shown = this.fogNow ? new Set([...revealed].filter((i) => this.fogNow!.has(i))) : revealed
     // land known only from hearsay (gossip) is drawn still: nothing moves there, no people, no water, no smoke
     const seenSet = new Set(input.state.revealed)
     this.hearsay = new Set((input.state.rumoured ?? []).filter((i) => !seenSet.has(i)))
     const hearsay = this.hearsay
     /** hexes where things live and move: everything drawn, less the hearsay */
-    const alive = hearsay.size ? new Set([...revealed].filter((i) => !hearsay.has(i))) : revealed
+    const alive = hearsay.size || this.fogNow ? new Set([...shown].filter((i) => !hearsay.has(i))) : revealed
     // draw box: revealed bounds + margin of fog
     let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity
     for (const i of revealed) {
@@ -558,14 +560,14 @@ export class MapView {
       const SPRITE: Partial<Record<string, string>> = { town: 'k_goal', regent: 'k_castle', landing: 'k_ferry', mine: 'k_mine_2', lumber: 'k_sawmill' }
       for (const pl of world.nomad.places) {
         // an outpost's cottages round its mine or mill
-        if (pl.centre === undefined) for (const h of pl.hexes ?? []) if (h !== pl.i && revealed.has(h) && !things.has(h)) things.set(h, { name: 'f_cottages' })
-        if (!revealed.has(pl.i) || things.has(pl.i)) continue
+        if (pl.centre === undefined) for (const h of pl.hexes ?? []) if (h !== pl.i && shown.has(h) && !things.has(h)) things.set(h, { name: 'f_cottages' })
+        if (!shown.has(pl.i) || things.has(pl.i)) continue
         // a town or village is its streets (laid out below); a ferry village keeps its pier
         if (pl.centre !== undefined && pl.kind !== 'ferry') continue
         const key = pl.kind === 'slipway' ? `k_shipyard_r${waterEdge(world, pl.i, W)}` : SPRITE[pl.kind] ?? `k_${pl.kind}`
         things.set(pl.i, { name: own(key, 'f_village') })
       }
-      for (const m of world.nomad.mines) if (revealed.has(m.i) && !things.has(m.i)) things.set(m.i, { name: own('k_mine_old', 'f_mine') })
+      for (const m of world.nomad.mines) if (shown.has(m.i) && !things.has(m.i)) things.set(m.i, { name: own('k_mine_old', 'f_mine') })
     }
 
     // cobbled hexes: every village's city (its square, and every hex laid with cobblestone since), and
@@ -577,7 +579,7 @@ export class MapView {
     /** villages whose square is laid out across the city: no fixed picture on the village hex */
     const squareLaidOut = new Set<number>()
     // a nomad world's towns and villages, laid out on their streets like a player's city (scenery: see npctowns.ts)
-    const npcCities = world.nomad ? npcTowns(world, revealed) : []
+    const npcCities = world.nomad ? npcTowns(world, shown) : []
     /** their cobbled hexes */
     const npcCobbles = new Set(npcCities.flatMap((t) => t.city ?? []))
     for (const v of [...Object.values(state.villages), ...npcCities]) {
@@ -627,7 +629,7 @@ export class MapView {
     const pavedSet = new Set<number>()
     const hubs = new Set<number>()
     for (const v of Object.values(state.villages)) {
-      for (const r of v.roads) if (revealed.has(r)) roadSet.add(r)
+      for (const r of v.roads) if (shown.has(r)) roadSet.add(r)
       for (const r of v.paved ?? []) pavedSet.add(r)
       hubs.add(idx(v.col, v.row))
       for (const o of v.outposts) hubs.add(idx(o.col, o.row))
@@ -636,7 +638,7 @@ export class MapView {
     }
     // a nomad world's NPC roads, and the places they run between
     for (const r of world.nomad?.roads ?? []) {
-      for (const i of r.path) if (revealed.has(i)) { roadSet.add(i); if (r.paved) pavedSet.add(i) }
+      for (const i of r.path) if (shown.has(i)) { roadSet.add(i); if (r.paved) pavedSet.add(i) }
       hubs.add(world.nomad!.places[r.a].i); hubs.add(world.nomad!.places[r.b].i)
     }
     // the roads end at a town's gates: its streets are cobbled
@@ -700,7 +702,7 @@ export class MapView {
       }
       if (!known) continue
       // cobblestone: just short of the hex's edge, running on into cobbled neighbours (down a ramp if they are lower)
-      if (cobbled.has(i)) {
+      if (cobbled.has(i) && !fogged) {
         const nbs = neighbours(cell.col, cell.row).map(([nc, nr]) => (nc < 0 || nr < 0 || nc >= world.width || nr >= world.height ? -1 : idx(nc, nr)))
         const joined = nbs.map((ni) => ni >= 0 && cobbled.has(ni))
         // a cobbled neighbour that is lower: the cobbles run down the cliff between, as a ramp
@@ -746,7 +748,7 @@ export class MapView {
         const zf = z(i, 0.5)
         if (animate && !hearsay.has(i)) this.ambient.add(cx, cy, shade(() => [[this.ambient.field(cx, cy, i, 2), zf]]))
       }
-      if (roadSet.has(i) || (hubs.has(i) && neighbours(cell.col, cell.row).some(([nc, nr]) => roadSet.has(idx(nc, nr)))))
+      if (!fogged && (roadSet.has(i) || (hubs.has(i) && neighbours(cell.col, cell.row).some(([nc, nr]) => roadSet.has(idx(nc, nr))))))
       {
         const { g: rg, bridges, ramps } = this.road(world, i, cx, cy, roadSet, hubs, pavedSet.has(i), sites.get(i) ?? null, pavedSet)
         // ramps sit on this hex's ground against the cliff, over its road
@@ -756,11 +758,11 @@ export class MapView {
         // bridges go over the river (which is drawn after the road, covering it where they cross)
         if (bridges) { bridges.zIndex = z(i, 1.6); bridges.cullable = true; this.cells.addChild(bridges) }
       }
-      if (cell.riverTo !== -1 && cell.tier > 0) {
+      if (!fogged && cell.riverTo !== -1 && cell.tier > 0) {
         this.cells.addChild(this.river(world, i, cx, cy)).zIndex = z(i, 1)
-        this.riverLife(world, i, cx, cy, revealed, z)
+        this.riverLife(world, i, cx, cy, shown, z)
       }
-      const thing = things.get(i)
+      const thing = fogged ? undefined : things.get(i)
       // forests, mountains and hills come in three shapes, picked per hex so ranges don't look stamped
       const variant = ((i * 2654435761) >>> 16) % 3
       // hills are the raised ground itself: no mounds drawn on top
@@ -788,7 +790,7 @@ export class MapView {
       else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents })
       else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       // a warlord's stronghold out in the wastes (a ruin once it has fallen)
-      const fort = forts.get(i)
+      const fort = fogged ? undefined : forts.get(i)
       if (fort) {
         const fg = new Graphics()
         drawKeep(fg, cx, cy, W, !!state.sieges?.[i]?.fallen)
@@ -801,7 +803,7 @@ export class MapView {
       // clay dug from ground that doesn't renew: a pit that grows as it's dug, and once dug out its floor is wet
       const clayTaken = state.clayDug?.[i] ?? 0
       const pit = !state.ponds?.[i] && clayTaken > 0 && !clayRenews(world, i) ? Math.min(1, clayTaken / Math.max(1, clayAt(world, i))) : 0
-      if (state.wells?.[i] || state.ponds?.[i] || pit > 0) {
+      if (!fogged && (state.wells?.[i] || state.ponds?.[i] || pit > 0)) {
         const wg = new Graphics()
         if (state.wells?.[i]) drawWell(wg, cx + Math.round(W * 0.16), cy + Math.round(W * 0.06), W)
         else if (pit > 0 && !state.ponds?.[i]) drawPit(wg, cx - Math.round(W * 0.12), cy + Math.round(W * 0.05), W, pit)
@@ -975,7 +977,7 @@ export class MapView {
     // buildings) would be drawn under it, so they move into the layer too, sorted by their hex's middle.
     for (const t of towns) {
       if (!this.houses) continue
-      const known = t.hexes.filter((h) => revealed.has(h) && rank[h] >= 0)
+      const known = t.hexes.filter((h) => shown.has(h) && rank[h] >= 0)
       if (!known.length) continue
       const top = Math.max(...known.map((h) => rank[h]))
       const layer = new Container()
