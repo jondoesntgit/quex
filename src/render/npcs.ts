@@ -1,7 +1,7 @@
 /** The people of a nomad world's NPC places, for the map: each town, village, outpost, castle and herders' camp is
  *  given to the walkers (People, Traders, Flock) as a stand-in village, so its folk wander the land round it,
  *  merchant carts call there, and herders' flocks graze with a shepherd. Scenery only: never in the game state. */
-import type { World } from '../world/types'
+import type { Place, World } from '../world/types'
 import type { Building, GameState, Village } from '../game/types'
 import { npcTown, npcTownReady, type NpcTown } from './npctowns'
 
@@ -49,6 +49,11 @@ export function layOutNext(world: World, revealed: Set<number>, col: number, row
   const p = todo.reduce((a, b) => (Math.hypot(b.col - col, b.row - row) < Math.hypot(a.col - col, a.row - row) ? b : a))
   npcTown(world, p, FOLK[p.kind] ?? 100)
   return true
+}
+
+/** The town or village with streets at a place, laid out (for the world worker, which picks the order). */
+export function layOutTown(world: World, p: Place): NpcTown | null {
+  return npcTown(world, p, FOLK[p.kind] ?? 100)
 }
 
 /** The state with the NPC places' folk added, for the walkers: only those the players have seen. */

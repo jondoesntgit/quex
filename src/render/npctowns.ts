@@ -38,6 +38,38 @@ export interface NpcTown extends Village {
 
 const cache = new WeakMap<World, Map<number, NpcTown | null>>()
 
+/** Worlds whose towns are being laid out by the world worker (src/world/load.ts): the map waits for them instead of
+ *  laying them out itself, and redraws as each batch comes (onTownsReady). */
+const fed = new WeakSet<World>()
+export function townsFed(world: World): boolean { return fed.has(world) }
+export function setTownsFed(world: World, on: boolean) { if (on) fed.add(world); else fed.delete(world) }
+const listeners = new Set<(world: World) => void>()
+export function onTownsReady(cb: (world: World) => void): () => void { listeners.add(cb); return () => { listeners.delete(cb) } }
+
+/** A town laid out elsewhere (the world worker, or the device's saved copy), as data: its wall's shape is worked out
+ *  again here (it's a function, so it can't be sent). */
+export function primeTowns(world: World, towns: { i: number; town: NpcTown | null }[]) {
+  let byPlace = cache.get(world)
+  if (!byPlace) { byPlace = new Map(); cache.set(world, byPlace) }
+  const places = new Map((world.nomad?.places ?? []).map((p) => [p.i, p]))
+  for (const { i, town } of towns) {
+    if (byPlace.has(i)) continue
+    if (town) {
+      town.place = places.get(i) ?? town.place
+      if (town.walled) town.wall = wallFor(world, town)
+    }
+    byPlace.set(i, town)
+  }
+  for (const cb of listeners) cb(world)
+}
+
+/** A town as data, to send from the worker (without its wall's function; primeTowns puts it back). */
+export function townData(t: NpcTown | null): NpcTown | null {
+  if (!t) return null
+  const { wall: _wall, ...rest } = t
+  return rest
+}
+
 /** Has the town at this place been laid out already (npcTown is then quick)? */
 export function npcTownReady(world: World, p: Place): boolean {
   return !!cache.get(world)?.has(p.i)

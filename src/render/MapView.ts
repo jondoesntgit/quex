@@ -41,7 +41,7 @@ import { People } from './people'
 import { Traders } from './traders'
 import { HEARTH_TENTS, TENTS_PER_WAGON, isMobile, tentsPitched, trainAt } from '../game/nomad'
 import { layOutNext, npcTowns, withNpcs } from './npcs'
-import { wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
+import { onTownsReady, townsFed, wallOf, type GatePost, type NpcTown, type WallPiece } from './npctowns'
 import { Fog } from './fog'
 import { hearsayOf } from '../game/gossip'
 import { inView } from './inview'
@@ -394,6 +394,7 @@ export class MapView {
     clearTimeout(this.lostTimer)
     clearInterval(this.trainTimer)
     clearTimeout(this.townTimer)
+    this.townsCame()
     this.app.destroy(true, { children: true })
   }
 
@@ -463,7 +464,8 @@ export class MapView {
   /** Lay out the seen towns not yet laid out, one at a time between frames, the one nearest the middle of the screen
    *  first, redrawing as each is ready (laying out a big walled town takes a moment). */
   private moreTowns(world: World, revealed: Set<number>) {
-    if (this.townTimer) return
+    // the world worker is laying them out: they come by onTownsReady
+    if (this.townTimer || townsFed(world)) return
     this.townTimer = setTimeout(() => {
       this.townTimer = undefined
       if (!this.host || !this.last || this.last.world !== world) return
@@ -473,6 +475,16 @@ export class MapView {
       this.render(this.last)
     }, 0)
   }
+  /** towns laid out by the world worker have come: draw them (once per batch) */
+  private townsCame = onTownsReady((world) => {
+    if (this.townTimer || this.last?.world !== world) return
+    this.townTimer = setTimeout(() => {
+      this.townTimer = undefined
+      if (!this.last || this.last.world !== world) return
+      this.sceneKey = null
+      this.render(this.last)
+    }, 0)
+  })
 
   render(input: SceneInput) {
     // only the selection changed (a tap): move the outline, keep the scene as it is

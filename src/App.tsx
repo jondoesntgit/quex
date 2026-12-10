@@ -11,6 +11,7 @@ import { Season } from './ui/Season'
 import { VillageInfo } from './ui/VillageInfo'
 import { rememberAccount, setAway } from './app/accounts'
 import { loadAtlas, type Atlas } from './render/atlas'
+import { loadWorld } from './world/load'
 import { loadHouseArt, type HouseArt } from './render/houseart'
 import { Confirm } from './ui/Confirm'
 import { Arrivals } from './ui/Arrivals'
@@ -72,12 +73,14 @@ export default function App() {
           setGame(g)
           return
         }
+        // the world is made off the page (a worker) while we reach the server
+        const made = loadWorld(meta.worldSeed)
         const remote = await createSupabaseStore(meta.worldSeed, preview)
         if (remote === 'signin') return setNeedSignIn(true)
         // just looking: don't make this the device's world
         if (!remote?.guest) saveMeta(meta)
         const store: EventStore = remote ?? new LocalStore()
-        g = new Game(meta, store)
+        g = new Game(meta, store, await made.world)
         try {
           await g.init()
         } catch (e) {
@@ -85,6 +88,14 @@ export default function App() {
           throw e
         }
         if (gone) { g.dispose(); return }
+        // the towns nearest the player are laid out first: theirs (as this device last knew, then as the server
+        // says, below), or, looking around, the first village's
+        const focusTowns = () => {
+          const mine = g!.meta.activePlayer ? g!.state.villages[g!.state.players[g!.meta.activePlayer]?.villageId] : undefined
+          const near = mine ?? Object.values(g!.state.villages)[0]
+          if (near) made.focus(near.col, near.row)
+        }
+        focusTowns()
         if (remote?.guest) {
           // looking around: nobody to play as, nothing to save
           g.meta = { ...meta, localPlayers: [], activePlayer: null }
@@ -121,6 +132,7 @@ export default function App() {
           if (info?.email) { rememberAccount(info.email); setAway(null) }
         }
         if (gone) { g.dispose(); return }
+        focusTowns()
         // development only: let review scripts read the game (window.quexGame.state)
         if (import.meta.env.DEV) (window as unknown as { quexGame: Game }).quexGame = g
         setGame(g)

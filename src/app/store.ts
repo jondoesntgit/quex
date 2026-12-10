@@ -119,10 +119,11 @@ export class Game {
   meta: Meta
   store: EventStore
 
-  constructor(meta: Meta, store: EventStore) {
+  /** `world`: made already (by the world worker, see world/load.ts); else it's generated here */
+  constructor(meta: Meta, store: EventStore, world?: World) {
     this.meta = meta
     this.store = store
-    this.world = generateWorld(meta.worldSeed)
+    this.world = world ?? generateWorld(meta.worldSeed)
     this.state = newGame(this.world, meta.seasonStart)
   }
 

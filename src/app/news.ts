@@ -18,7 +18,7 @@ export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-09',
     title: 'A smoother map on iPhone',
-    items: ['On iPhone and iPad the map is drawn by the graphics chip again, so it scrolls and animates more smoothly. The map\'s pictures load while the world is being set up, and the map shows once it\'s drawn, not as a dark screen first.'],
+    items: ['On iPhone and iPad the map is drawn by the graphics chip again, so it scrolls and animates more smoothly. The map\'s pictures load while the world is being set up, and the map shows once it\'s drawn, not as a dark screen first.', 'The game no longer freezes for a few seconds as it opens: the world and its towns are made in the background, and kept on your device, so next time they\'re ready at once.'],
   },
   {
     date: '2026-12-09',
