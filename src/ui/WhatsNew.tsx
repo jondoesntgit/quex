@@ -30,7 +30,7 @@ export function WhatsNewCard({ since, onClose }: { since?: string | null; onClos
           <h2 style={{ margin: 0 }}>What's new</h2>
           <button className="btn ghost" onClick={onClose} aria-label="close">✕</button>
         </div>
-        {list.map((e) => <Entry key={e.date} e={e} isNew={fresh.includes(e)} />)}
+        {list.map((e) => <Entry key={`${e.date} ${e.title}`} e={e} isNew={fresh.includes(e)} />)}
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
           {!all && list.length < NEWS.length ? <button className="btn" onClick={() => setAll(true)}>Older updates</button> : <span />}
           <span className="muted">

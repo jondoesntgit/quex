@@ -18,8 +18,10 @@ Each day you get six task slots in the **Today** tab:
 Write what each task is, then mark it not done, half done or done. A full day scores 100. Task names are private:
 neighbours only ever see *whether* you finished, never *what*.
 
-Your day ends overnight, not at midnight, so late-evening ticks still count for today. Forgot to tick something
-off? Yesterday is still open the next day, and a late tick still earns its action.
+Your day ends overnight, not at midnight, so late-evening ticks still count for today. Keep track on paper, or
+forgot to tick something off? Every day since Sunday stays open until Friday: fill in its tasks, habits and water, and
+it earns its actions, and the village works those nights out again, with the extra harvest, morale and streaks. Ticks
+only go up. Friday is the last chance: the Saturday night, when newcomers settle, counts the week as it stands.
 
 You can plan ahead too: the row of days at the top of the Today tab goes a week ahead, so you can name tasks now
 and tick them off when the day comes.

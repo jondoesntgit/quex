@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
 import { carried, carryCap, HEARTH_CAP, tentsPitched, TENT_SLEEPS } from '../game/nomad'
 import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
-import { GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
+import { canFillIn, catchUpDays, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
 import { hands, jobs, needOf, people, spare, storesFull, toolsAtWork } from '../game/workers'
@@ -20,19 +20,22 @@ import { winterPrep } from '../game/winter'
 import { Icon } from './Icon'
 import { Focus, GettingStarted, useStep } from './Advisor'
 
-/** Today plus the next six days: a strip to pick which day you're looking at. */
+/** The days of this week that can still be filled in, today, and the days ahead to plan: a strip to pick which day
+ *  you're looking at (k: days from today). */
 function DayStrip({ game, p, today, ahead, setAhead }: { game: Game; p: Player; today: string; ahead: number; setAhead: (n: number) => void }) {
+  const past = catchUpDays(p, game.now().toISOString()).length
+  const later = Math.max(3, 6 - past)
   return (
-    <div className="daystrip" role="tablist" aria-label="Yesterday, today and the week ahead">
-      {Array.from({ length: 8 }, (_, j) => {
-        const k = j - 1 // yesterday, today, then six days ahead
+    <div className="daystrip" role="tablist" aria-label="The week so far, today and the days ahead">
+      {Array.from({ length: past + 1 + later }, (_, j) => {
+        const k = j - past
         const d = addDays(today, k)
         const planned = PLAN_SIZES.filter((_, i) => game.label(p.id, d, i).trim()).length
         const rest = isSabbath(d)
         const name = new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
         return (
           <button key={d} role="tab" aria-selected={ahead === k} className={`day ${ahead === k ? 'on' : ''} ${k === 0 ? 'today' : ''} ${k < 0 ? 'past' : ''}`} onClick={() => setAhead(k)}
-            title={rest ? `${k === 0 ? 'Today: ' : ''}Sabbath, a day of rest: just your habits` : k < 0 ? `Yesterday: ${dayScore(p.days[d])}/100` : `${k === 0 ? 'Today: ' : ''}${planned} of 6 tasks named`}>
+            title={rest ? `${k === 0 ? 'Today: ' : ''}Sabbath, a day of rest: just your habits` : k < 0 ? `${dayName(d)}: ${dayScore(p.days[d])}/100. Fill it in until Friday` : `${k === 0 ? 'Today: ' : ''}${planned} of 6 tasks named`}>
             <span>{name}</span>
             <span className="planned" aria-hidden>{rest ? 'rest' : k < 0 ? `${dayScore(p.days[d])}` : `${'•'.repeat(planned)}${'·'.repeat(6 - planned)}`}</span>
           </button>
@@ -42,22 +45,29 @@ function DayStrip({ game, p, today, ahead, setAhead }: { game: Game; p: Player; 
   )
 }
 
-/** Yesterday: tick off anything you finished but didn't mark (raise only). */
-function Yesterday({ game, p, date, editable }: { game: Game; p: Player; date: string; editable: boolean }) {
+/** A day already worked out, this week: fill in what you did (kept on paper, or forgotten). Ticks only go up; the
+ *  nights since are worked out again. */
+function PastDay({ game, p, date, editable }: { game: Game; p: Player; date: string; editable: boolean }) {
   const day = p.days[date]
   const slots = day?.slots ?? PLAN_SIZES.map((size) => ({ size, status: 'none' as TaskStatus }))
   const val = (st: TaskStatus) => (st === 'full' ? 1 : st === 'half' ? 0.5 : 0)
-  if (isSabbath(date)) return <Sabbath when="Yesterday" />
+  const at = () => game.now().toISOString()
+  // on a Saturday only yesterday's tasks are still open (the week's habits closed with Friday)
+  const habitsOpen = canFillIn(p, date, at())
+  const label = new Date(date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
   const set = (slot: number, status: TaskStatus) =>
-    game.dispatch({ t: 'progress', id: eventId(), at: game.now().toISOString(), playerId: p.id, date, slot, status })
+    game.dispatch({ t: 'progress', id: eventId(), at: at(), playerId: p.id, date, slot, status })
+  const rest = isSabbath(date)
   return (
     <div>
-      <h3 style={{ margin: '4px 0' }}>Yesterday · {dayScore(day)}/100</h3>
+      <h3 style={{ margin: '4px 0' }}>{label} · {rest ? 'Sabbath' : `${dayScore(day)}/100`}</h3>
       <p className="muted" style={{ margin: '0 0 6px' }}>
-        Did something yesterday but forgot to tick it? Tick it off here: it still earns its action and the extra harvest.
-        Yesterday's ticks can be raised, not undone.
+        {habitsOpen
+          ? 'Kept track on paper, or forgot to tick? Fill in this week until Friday: it earns its actions, and the village works its nights out again, with the extra harvest, morale and streaks. Ticks only go up.'
+          : 'Did something yesterday but forgot to tick it? Tick it off here: it still earns its action and the extra harvest. Ticks only go up.'}
       </p>
-      {slots.map((s, i) => (
+      {rest && <p className="sabbath">A day of rest: no tasks, just your habits.</p>}
+      {!rest && slots.map((s, i) => (
         <div className="slot" key={i}>
           <span className={`size ${s.size}`}>{SIZE_LABEL[s.size as keyof typeof SIZE_LABEL]} {SIZE_POINTS[s.size as keyof typeof SIZE_POINTS]}</span>
           <LabelInput game={game} pid={p.id} date={date} slot={i} readOnly={!editable} placeholder="—" />
@@ -71,6 +81,20 @@ function Yesterday({ game, p, date, editable }: { game: Game; p: Player; date: s
           </div>
         </div>
       ))}
+      {habitsOpen && p.habits.length > 0 && <>
+        <h3>Habits</h3>
+        {p.habits.map((h) => h.id === 'water' && h.goal ? (
+          <WaterTracker key={h.id} game={game} p={p} habit={h} date={date} editable={editable} past />
+        ) : (
+          <label className="habit" key={h.id}>
+            <input type="checkbox" disabled={!editable || !!day?.habitsDone.includes(h.id)} checked={!!day?.habitsDone.includes(h.id)}
+              onChange={(e) => e.target.checked && game.dispatch({ t: 'habit', id: eventId(), at: at(), playerId: p.id, date, habitId: h.id, done: true })} />
+            {h.effect === 'rain' && <Icon name="water" size={16} />}
+            <span>{h.name}</span>
+            <span className="muted">{HABIT_PRESETS.find((x) => x.id === h.id)?.blurb}</span>
+          </label>
+        ))}
+      </>}
     </div>
   )
 }
@@ -128,7 +152,7 @@ export function TodayPanel({ game, p }: { game: Game; p: Player }) {
     <div>
       <DayStrip game={game} p={p} today={today} ahead={ahead} setAhead={setAhead} />
       {ahead < 0
-        ? <Yesterday game={game} p={p} date={addDays(today, -1)} editable={editable} />
+        ? <PastDay game={game} p={p} date={addDays(today, ahead)} editable={editable} />
         : <PlanDay game={game} p={p} date={addDays(today, ahead)} editable={editable} />}
     </div>
   )
@@ -215,7 +239,8 @@ const fmt = (n: number) => (Math.round(n * 100) / 100).toString()
 /** Water habit as a tracker: a glass that fills toward the day's target,
  *  quick-add / custom amounts, and the last two weeks. Hitting the target
  *  ticks the habit (and brings the rain). */
-function WaterTracker({ game, p, habit, date, editable }: { game: Game; p: Player; habit: Habit; date: string; editable: boolean }) {
+/** `past`: a day already worked out, filled in later (amounts only go up). */
+function WaterTracker({ game, p, habit, date, editable, past }: { game: Game; p: Player; habit: Habit; date: string; editable: boolean; past?: boolean }) {
   const goal = habit.goal
   const [setting, setSetting] = useState(!goal)
   const [target, setTarget] = useState(String(goal?.target ?? 8))
@@ -272,11 +297,11 @@ function WaterTracker({ game, p, habit, date, editable }: { game: Game; p: Playe
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                   {quickAmounts(goal.unit).map((q) => <button key={q} className="btn" onClick={() => add(q)}>+{fmt(q)}</button>)}
                   <form className="row" style={{ gap: 4 }} onSubmit={(e) => { e.preventDefault(); const n = Number(custom); if (n) { add(n); setCustom('') } }}>
-                    <input type="number" step="any" inputMode="decimal" placeholder="amount" value={custom} onChange={(e) => setCustom(e.target.value)} style={{ width: 70 }} />
+                    <input type="number" step="any" min={past ? 0 : undefined} inputMode="decimal" placeholder="amount" value={custom} onChange={(e) => setCustom(e.target.value)} style={{ width: 70 }} />
                     <button type="submit" className="btn" disabled={!Number(custom)}>Add</button>
                   </form>
-                  {last !== null && total > 0 && <button className="btn ghost" title="Undo the last entry" onClick={() => { add(-Math.min(last, total)); setLast(null) }}>↶ undo</button>}
-                  <button className="btn ghost" onClick={() => setSetting(true)} title="Change your daily target">⚙︎</button>
+                  {!past && last !== null && total > 0 && <button className="btn ghost" title="Undo the last entry" onClick={() => { add(-Math.min(last, total)); setLast(null) }}>↶ undo</button>}
+                  {!past && <button className="btn ghost" onClick={() => setSetting(true)} title="Change your daily target">⚙︎</button>}
                 </div>
               )}
             </div>

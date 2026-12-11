@@ -51,8 +51,10 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
           </p>
           <p>
             <b>Plan ahead:</b> the row of days at the top of the Today tab goes a week ahead. Pick a day to write its
-            tasks now; the dots show how many are named. You tick them off when the day comes. Its first day is <b>yesterday</b>:
-            forgot to tick something off? Do it there the next day. It still earns its action and the extra harvest.
+            tasks now; the dots show how many are named. You tick them off when the day comes. It starts with <b>the week so far</b>:
+            keep track on paper, or forgot to tick something off? Fill in any day since Sunday, tasks, habits and water, until
+            Friday. It earns its actions, and the village works those nights out again: the extra harvest, morale and streaks.
+            Ticks only go up. On Saturday only yesterday's tasks are still open.
           </p>
         </details>
 

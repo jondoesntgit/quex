@@ -32,7 +32,7 @@ import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagon
 import { START_RADIUS } from '../world/nomad'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
-import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, Player, Source, Token, Village } from './types'
+import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, Village } from './types'
 export type { Factor, Source } from './types'
 
 export function newGame(world: World, seasonStart: ISODate): GameState {
@@ -170,6 +170,34 @@ export function actionSize(world: World, action: ActionKind, col: number, row: n
 function lateTick(p: Player, ev: { at: string; date: ISODate }) {
   return ev.at >= LATE_TICKS_FROM && !!p.days[ev.date]?.ticked && ev.date === addDays(playerDate(ev.at, p.resetHour, p.tz), -1)
 }
+
+/** From this moment a player can fill in the whole week so far, not just yesterday: on any day from Sunday to Friday,
+ *  every day since Sunday can have its tasks ticked off, its habits kept and its water added (raised, never lowered),
+ *  for people who keep track on paper and check in a few times a week. Friday is the last chance: the Saturday night
+ *  (newcomers, the week's growth) is worked out with the week as it stands. The nights already passed are worked out
+ *  again with the better days (see amendNights). */
+export const CATCH_UP_FROM = '2026-12-10T12:00:00.000Z'
+
+/** The days a player can still fill in at a moment, oldest first: the week so far, Sunday to yesterday (none on a
+ *  Saturday), plus yesterday's tasks by the older late-tick rule. */
+export function catchUpDays(p: Player, at: string): ISODate[] {
+  const today = playerDate(at, p.resetHour, p.tz)
+  const w = weekday(today)
+  if (at < CATCH_UP_FROM || w === 6) return at >= LATE_TICKS_FROM ? [addDays(today, -1)] : []
+  return Array.from({ length: w }, (_, k) => addDays(today, k - w)).filter((d) => !p.joined || d >= p.joined)
+}
+
+/** Is this day from before the player's village was founded (nothing to tick there)? */
+const beforeJoining = (p: Player, date: ISODate, at: string) => at >= CATCH_UP_FROM && !!p.joined && date < p.joined
+const BEFORE_JOINING = 'Your village wasn\'t founded yet that day'
+
+/** Can this past (already worked out) day still be filled in: is it in this week so far? */
+export function canFillIn(p: Player, date: ISODate, at: string) {
+  if (!p.days[date]?.ticked || at < CATCH_UP_FROM) return false
+  const today = playerDate(at, p.resetHour, p.tz)
+  return weekday(today) !== 6 && date < today && date >= addDays(today, -weekday(today))
+}
+const FILL_IN_CLOSED = 'That day is closed: the week so far (from Sunday) can be filled in until Friday'
 
 export const VILLAGE_RADIUS = 3
 export const FOUNDING_GAP = 3 // empty hexes between territories: new villages stand at least 2 * VILLAGE_RADIUS + FOUNDING_GAP + 1 = 10 hexes apart
@@ -620,16 +648,22 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       const d = p.days[ev.date]
       if (ev.slot < 0 || ev.slot >= PLAN_SIZES.length) return 'No such slot'
       if (isSabbath(ev.date) && ev.at >= SABBATH_FROM) return 'Saturday is a day of rest: no tasks, just your habits'
+      if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
       if (d?.ticked) {
-        if (!lateTick(p, ev)) return 'That day is already over'
+        if (!lateTick(p, ev) && !canFillIn(p, ev.date, ev.at)) return ev.at >= CATCH_UP_FROM ? FILL_IN_CLOSED : 'That day is already over'
         const val = (st: string) => (st === 'full' ? 1 : st === 'half' ? 0.5 : 0)
-        if (val(ev.status) <= val(d.slots[ev.slot]?.status ?? 'none')) return "Yesterday's tasks can only be ticked off, not undone"
+        if (val(ev.status) <= val(d.slots[ev.slot]?.status ?? 'none')) return ev.at >= CATCH_UP_FROM ? "A past day's tasks can only be ticked off, not undone" : "Yesterday's tasks can only be ticked off, not undone"
       }
       return null
     }
     case 'habit':
       if (!p.habits.some((h) => h.id === ev.habitId)) return 'Unknown habit'
-      if (p.days[ev.date]?.ticked) return 'That day is already over'
+      if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
+      if (p.days[ev.date]?.ticked) {
+        if (!canFillIn(p, ev.date, ev.at)) return ev.at >= CATCH_UP_FROM ? FILL_IN_CLOSED : 'That day is already over'
+        if (!ev.done) return "A past day's habits can only be ticked, not unticked"
+        if (p.days[ev.date].habitsDone.includes(ev.habitId)) return 'Already done that day'
+      }
       return null
     case 'habitAdd':
       if (p.habits.length >= p.habitSlots) return `All ${p.habitSlots} habit slot(s) in use — keep a perfect week to unlock another`
@@ -649,7 +683,11 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (!h) return 'Unknown habit'
       if (!h.goal) return 'Set a daily target first'
       if (!Number.isFinite(ev.amount) || ev.amount === 0 || Math.abs(ev.amount) > 100_000) return 'Enter an amount'
-      if (p.days[ev.date]?.ticked) return 'That day is already over'
+      if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
+      if (p.days[ev.date]?.ticked) {
+        if (!canFillIn(p, ev.date, ev.at)) return ev.at >= CATCH_UP_FROM ? FILL_IN_CLOSED : 'That day is already over'
+        if (ev.amount < 0) return "A past day's amounts can only be added to"
+      }
       return null
     }
     case 'freeze':
@@ -1334,8 +1372,10 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
     case 'progress': return progress(s, world, p, ev)
     case 'habit': {
       const d = ensureDay(p, ev.date)
+      const before = d.ticked ? structuredClone(d) : null
       d.habitsDone = d.habitsDone.filter((h) => h !== ev.habitId)
       if (ev.done) d.habitsDone.push(ev.habitId)
+      if (before) amendNights(s, world, p, before, ev.at)
       return s
     }
     case 'habitAdd':
@@ -1355,9 +1395,11 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
     case 'drink': {
       const h = p.habits.find((x) => x.id === ev.habitId)!
       const d = ensureDay(p, ev.date)
+      const before = d.ticked ? structuredClone(d) : null
       const amounts = (d.amounts ??= {})
       amounts[h.id] = Math.max(0, round2((amounts[h.id] ?? 0) + ev.amount))
       syncGoal(d, h)
+      if (before) amendNights(s, world, p, before, ev.at)
       return s
     }
     case 'freeze': {
@@ -1428,8 +1470,11 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       // has worked out
       const l = ev.ledger
       const gone = p.tokens.filter((t) => !l.tokens.some((u) => u.id === t.id || tokenKey(u) === tokenKey(t))).length
+      // days filled in from another world: this world works its nights out again too (see amendNights)
+      const amended: DayRecord[] = []
       for (const [date, d] of Object.entries(l.days)) {
         const mine = ensureDay(p, date)
+        if (mine.ticked && canFillIn(p, date, ev.at) && JSON.stringify({ ...mine, ticked: undefined, date: undefined }) !== JSON.stringify({ ...d, ticked: undefined, date: undefined })) amended.push(structuredClone(mine))
         p.days[date] = { ...structuredClone(d), date, ticked: mine.ticked }
       }
       p.habits = structuredClone(l.habits)
@@ -1439,6 +1484,7 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       p.resetHour = l.resetHour
       p.resetChangedAt = l.resetChangedAt
       p.tz = l.tz
+      for (const before of amended.sort((a, b) => (a.date < b.date ? -1 : 1))) amendNights(s, world, p, before, ev.at)
       if (gone && ev.why) log(s, ev.at, p.id, `${gone} action${gone === 1 ? '' : 's'} ${ev.why}.`, 'info')
       return s
     }
@@ -2009,6 +2055,12 @@ function reveal(world: World, s: GameState, at: { col: number; row: number }, ra
 }
 
 function progress(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'progress' }>) {
+  if (ev.at >= CATCH_UP_FROM) {
+    const before = p.days[ev.date]?.ticked ? structuredClone(p.days[ev.date]) : null
+    progressInner(s, p, ev)
+    if (before) amendNights(s, world, p, before, ev.at)
+    return s
+  }
   const late = lateTick(p, ev)
   const before = late ? dayScore(p.days[ev.date]) : 0
   const res = progressInner(s, p, ev)
@@ -3377,11 +3429,12 @@ export function streakBonus(p: Player, d: DayRecord, date: ISODate, at: string):
   return Math.min(STREAK_MAX, STREAK_STEP * streakAfter(p, d, date, at))
 }
 
-export function produce(s: GameState, world: World, v: Village, p: Player, d: DayRecord, date: ISODate, prod: number, at: string, odds?: Odds, trace?: Source[], score?: number): Goods {
+/** `flat`: `prod` already counts the library habit and the streak (a night worked out again: see amendNights). */
+export function produce(s: GameState, world: World, v: Village, p: Player, d: DayRecord, date: ISODate, prod: number, at: string, odds?: Odds, trace?: Source[], score?: number, flat = false): Goods {
   const habitOn = (effect: string) => d.habitsDone.some((h) => p.habits.find((x) => x.id === h)?.effect === effect)
   const moraleX = moraleK(v)
-  const libraryK = habitOn('library') && done(v).some((b) => b.type === 'library') ? 1.05 : 1
-  const streakK = 1 + streakBonus(p, d, date, at)
+  const libraryK = !flat && habitOn('library') && done(v).some((b) => b.type === 'library') ? 1.05 : 1
+  const streakK = flat ? 1 : 1 + streakBonus(p, d, date, at)
   const made: Goods = {}
   for (const b of done(v)) {
     const def = BUILDINGS[b.type]
@@ -3407,7 +3460,7 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
       trace.push({ label: def.name, delta: goodsDiff(before, v.goods), factors: why!, makes, type: b.type })
     }
   }
-  wearTools(v, weekSeason(date))
+  if (!flat) wearTools(v, weekSeason(date))
   return made
 }
 
@@ -3708,6 +3761,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
   }
 
   // 5b. the perfect-day streak (its bonus went into tonight's work above)
+  if (ev.at >= CATCH_UP_FROM) keepNight(p, ev.date)
   p.taskStreak = streakAfter(p, d, ev.date, ev.at)
 
   // 6. habits -> slots (missing never removes a slot; Saturday misses are neutral; freezes pause)
@@ -3744,6 +3798,94 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
   const head = winter ? `❄️ Winter rest (${ev.date})` : `Night falls on ${ev.date}: score ${score}`
   log(s, ev.at, p.id, `${head}${notes.length ? ' — ' + notes.join('; ') : ''}.`, short ? 'bad' : 'info')
   return s
+}
+
+/** How many days of night starts a player keeps: enough for a week filled in late. */
+const NIGHTS_KEPT = 8
+function keepNight(p: Player, date: ISODate) {
+  const n = (p.nights ??= {})
+  n[date] = { taskStreak: p.taskStreak ?? 0, perfectStreak: p.perfectStreak, habitSlots: p.habitSlots }
+  for (const k of Object.keys(n)) if (k <= addDays(date, -NIGHTS_KEPT)) delete n[k]
+}
+
+/** A night's score, as tick counts it: a Sabbath and a frozen day count as at least REST_SCORE. */
+function nightScore(d: DayRecord, date: ISODate, at: string) {
+  return isSabbath(date) && at >= SABBATH_FROM ? REST_SCORE : d.frozen ? Math.max(dayScore(d), REST_SCORE) : dayScore(d)
+}
+
+/** A past day was filled in (`before` is how it stood): work out again the nights from it to the last one, as they
+ *  would have gone with the better day, and give the village the difference now:
+ *  - the work: that night's (by its new score and habits) and, when it starts or keeps a perfect-day streak going,
+ *    the bigger streak bonus of the perfect nights after it;
+ *  - morale: the night pulls morale MORALE_PULL of the way to its target, and each night since pulls the difference
+ *    back by as much again, so what's left of it today is added;
+ *  - the perfect-day streak and the perfect habit days toward a new habit slot.
+ *  The days after it are as they were; nothing is ever taken away. */
+function amendNights(s: GameState, world: World, p: Player, before: DayRecord, at: string) {
+  const v = s.villages[p.villageId]
+  const date = before.date
+  const after = p.days[date]
+  const last = p.lastTick
+  if (!v || !after || !last || last < date) return
+  const library = done(v).some((b) => b.type === 'library')
+  const start = p.nights?.[date]
+  // the nights from `date` to `last`, with day `date` as `first`: each one's work (as a multiple of a full day's)
+  const run = (first: DayRecord) => {
+    let ts = start?.taskStreak ?? 0, ps = start?.perfectStreak ?? 0, slots = start?.habitSlots ?? p.habitSlots
+    const work: Record<ISODate, number> = {}
+    const starts: Record<ISODate, NightStart> = {}
+    for (let x = date; x <= last; x = addDays(x, 1)) {
+      const d = x === date ? first : p.days[x]
+      if (!d) continue
+      starts[x] = { taskStreak: ts, perfectStreak: ps, habitSlots: slots }
+      const winter = weekSeason(x) === 'winter'
+      const score = nightScore(d, x, at)
+      const rest = (isSabbath(x) && at >= SABBATH_FROM) || winter || d.frozen
+      const streak = rest ? ts : dayScore(d) >= 100 ? ts + 1 : 0
+      const bonus = dayScore(d) >= 100 && !d.frozen ? Math.min(STREAK_MAX, STREAK_STEP * streak) : 0
+      const lib = library && d.habitsDone.some((h) => p.habits.find((y) => y.id === h)?.effect === 'library') ? 1.05 : 1
+      work[x] = winter ? 0 : (0.15 + 0.85 * (score / 100)) * lib * (1 + bonus)
+      ts = streak
+      if (!d.frozen && p.habits.length) {
+        if (p.habits.every((h) => d.habitsDone.includes(h.id))) ps++
+        else if (!winter) ps = 0
+        if (ps >= PERFECT_DAYS_PER_SLOT && slots < MAX_HABIT_SLOTS) { slots++; ps = 0 }
+      }
+    }
+    return { work, starts, ts, ps, slots }
+  }
+  const was = run(before), now = run(after)
+
+  // the work
+  const made: Goods = {}
+  if (!v.trek) {
+    for (const [x, k] of Object.entries(now.work)) {
+      const more = k - (was.work[x] ?? 0)
+      if (more <= 1e-9) continue
+      for (const [g, n] of Object.entries(produce(s, world, v, p, p.days[x], x, more, at, undefined, undefined, undefined, true))) made[g as Good] = round2((made[g as Good] ?? 0) + (n ?? 0))
+    }
+  }
+  // morale (whatever the day's food and buildings were, they're the same both ways)
+  const target = (d: DayRecord) => moraleParts(v, p, d, nightScore(d, date, at), 0).reduce((a, x) => a + x.value, 0)
+  const lift = (target(after) - target(before)) * MORALE_PULL * (1 - MORALE_PULL) ** daysBetween(date, last)
+  const m0 = v.morale
+  if (lift > 0) v.morale = cheer(v.morale + lift)
+  // the streaks (by how much they change: the nights before CATCH_UP_FROM have no starts kept)
+  if (now.ts !== was.ts) p.taskStreak = Math.max(0, (p.taskStreak ?? 0) + now.ts - was.ts)
+  const slots = now.slots - was.slots
+  if (slots > 0) {
+    p.habitSlots = Math.min(MAX_HABIT_SLOTS, p.habitSlots + slots)
+    p.perfectStreak = now.ps
+    log(s, at, p.id, `A perfect week! ${P(p)} unlocked habit slot ${p.habitSlots}.`, 'good')
+  } else if (now.ps !== was.ps) p.perfectStreak = Math.max(0, p.perfectStreak + now.ps - was.ps)
+  if (start) for (const [x, n] of Object.entries(now.starts)) if (x > date && p.nights?.[x]) p.nights[x] = n
+
+  const got = [
+    Object.keys(made).length ? `the village made ${fmtGoods(made)} more` : '',
+    v.morale > m0 ? `morale rose to ${Math.round(v.morale)}%` : '',
+    now.ts > was.ts ? `${p.taskStreak} perfect days in a row` : '',
+  ].filter(Boolean)
+  if (got.length || dayScore(after) > dayScore(before)) log(s, at, p.id, `${P(p)} filled in ${date}${got.length ? `: ${got.join(', ')}` : ''}.`, 'good')
 }
 
 /** Dates that need a tick event, oldest first (never today). */

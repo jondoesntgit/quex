@@ -73,6 +73,16 @@ export interface Player {
   joined?: ISODate
   /** their own colours (#rrggbb) for the border round their land and their villagers' shirts; unset = the default */
   colors?: { border?: string; meeple?: string }
+  /** the streaks as each recent night began (this world's own), so a day filled in later can be worked out again
+   *  (see amendNights); kept for NIGHTS_KEPT days. Unset for nights before CATCH_UP_FROM. */
+  nights?: Record<ISODate, NightStart>
+}
+
+/** A player's streaks as a night began. */
+export interface NightStart {
+  taskStreak: number
+  perfectStreak: number
+  habitSlots: number
 }
 
 export interface Building {

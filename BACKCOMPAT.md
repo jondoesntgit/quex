@@ -24,6 +24,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `SABBATH_FROM` | reducer.ts | 2026-11-21 | Saturday had tasks and counted like any day |
 | `SETTLE_SATURDAY_FROM` | reducer.ts (`tick`) | 2026-12-08 | newcomers came the night after winter (Sunday), if the Saturday winter night hadn't gone hungry (`hungryWinter`) |
 | `LATE_TICKS_FROM` | reducer.ts | 2026-11-19 | yesterday's tasks couldn't be ticked after its night |
+| `CATCH_UP_FROM` (`canFillIn`, `amendNights`, `Player.nights`) | reducer.ts | 2026-12-10 | only yesterday's tasks could be ticked late, and they earned 0.85 × the score gained of one night's work (no morale, streak or habits); nights before it kept no `nights` starts, so a streak filled in across them counts from 0 |
 | `BRIDGES_FROM` | reducer.ts | 2026-11-19 | a road over a river took a small task |
 | `TREES_FROM` | reducer.ts | 2026-11-19 | felling cleared the whole hex; saplings became forest in 3 days |
 | `DEPLETION_FROM` (and `PURSE_FROM`) | deposits.ts | 2026-11-22 | deposits and game never ran out; no merchant purse |

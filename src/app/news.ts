@@ -16,6 +16,11 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-10',
+    title: 'Fill in the week so far',
+    items: ['Keep track on paper and check in a few times a week? Any day since Sunday can be filled in until Friday: tick off its tasks, keep its habits and add its water from the row of days at the top of the Today tab. It earns its actions, and the village works those nights out again, with the extra harvest, morale, perfect-day streak and progress to a new habit slot. Friday is the last chance: Saturday night counts the week as it stands.'],
+  },
+  {
     date: '2026-12-09',
     title: 'A smoother map on iPhone',
     items: ['On iPhone and iPad the map is drawn by the graphics chip again, so it scrolls and animates more smoothly. The map\'s pictures load while the world is being set up, and the map shows once it\'s drawn, not as a dark screen first.', 'The game no longer freezes for a few seconds as it opens: the world and its towns are made in the background, and kept on your device, so next time they\'re ready at once.'],
