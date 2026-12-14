@@ -247,7 +247,7 @@ export interface Crop { id: string; name: string; produces: Goods }
 /** Flax reaped for each load of grain the same field would give (about the same worth of crop). */
 export const FLAX_PER_GRAIN = 2 / 7
 const CROPS = (grain: number): Crop[] => [
-  { id: 'wheat', name: 'Wheat & barley', produces: { grain } },
+  { id: 'wheat', name: 'Wheat', produces: { grain } },
   { id: 'flax', name: 'Flax', produces: { flax: Math.round(grain * FLAX_PER_GRAIN * 100) / 100 } },
 ]
 /** What a building makes in a season, by the crop it's growing (fields) or as listed. */
@@ -315,7 +315,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   market: B({ id: 'market', name: 'Market', role: 'any', size: 'big', cost: { timber: 6, stone: 6, copper: 2 }, morale: 2, blurb: 'Stands in the village on the cobbles. Cheaper caravans and better NPC rates.' }),
   // farming
   garden: B({ id: 'garden', name: 'Garden plots', role: 'farm', size: 'medium', cost: { timber: 1 }, terrain: ['grass', 'meadow', 'savannah'], produces: {}, seasonal: { spring: { worts: 2.53 }, summer: { dried_peas: 1.5 }, autumn: { turnips: 1.38 } }, crop: true, blurb: 'Tended all season, about 3 rations a worker of vegetables: worts (kale and leeks) in spring, peas in summer, turnips in autumn. Peas and turnips keep through winter; grain comes from fields.' }),
-  field: B({ id: 'field', name: 'Wheat field', role: 'farm', size: 'medium', cost: { timber: 2 }, terrain: ['grass', 'meadow'], produces: { grain: 7 }, crops: CROPS(7), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Wheat and barley (or flax, for linen: pick the crop before the spring sowing): sow it in spring (half a crew), leave it in summer, reap it in autumn (a full crew). Reaped well, 7 rations a worker, and half the village on the harvest feeds all of it. Unsown, it still gives a quarter in volunteer grain.' }),
+  field: B({ id: 'field', name: 'Wheat field', role: 'farm', size: 'medium', cost: { timber: 2 }, terrain: ['grass', 'meadow'], produces: { grain: 7 }, crops: CROPS(7), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Wheat (or flax, for linen: pick the crop before the spring sowing): sow it in spring (half a crew), leave it in summer, reap it in autumn (a full crew). Reaped well, 7 rations a worker, and half the village on the harvest feeds all of it. Unsown, it still gives a quarter in volunteer grain.' }),
   mill: B({ id: 'mill', name: 'Mill & bakery', role: 'farm', size: 'big', cost: { stone: 6, timber: 6 }, consumes: { grain: 6 }, produces: { bread: 4 }, blurb: 'A miller and the millstones do the work: one person grinds and bakes 6 loads of grain into 4 of bread a day. No more food than the grain, but bread lifts morale and weighs half as much to carry.' }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
   irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back.' }),
