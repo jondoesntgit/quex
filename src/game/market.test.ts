@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
 import { addDays } from './calendar'
 import { GOODS, type Good } from './data'
-import { bidFor, merchants, rates, reach, weigh, weightOf, VALUE } from './market'
+import { WANT, bidFor, bidForMany, merchants, rates, reach, weigh, weightOf, VALUE } from './market'
 import { apply, newGame, validate } from './reducer'
 import type { GameEvent, GameState, Village } from './types'
 
@@ -46,11 +46,28 @@ describe('merchants', () => {
 
   it('never lets you profit by buying from one merchant and selling to another', () => {
     for (const g of GOODS as readonly Good[]) {
-      // the best a merchant ever pays (a hub, a wanted good) vs the least one ever asks
-      const m = { kind: 'ship' as const, name: '', blurb: '', wares: {}, wants: [g], sell: rates(1).sell, buy: rates(1).buy, cap: 99, load: 0 }
+      // the best a merchant pays past what they want (a hub) vs the least one ever asks
+      const m = { kind: 'ship' as const, name: '', blurb: '', wares: {}, wants: [g], sell: rates(1).sell, buy: rates(1).buy, cap: 99, load: 0, premium: {} }
       if (g === 'copper') expect(bidFor(m, g)).toBe(VALUE.copper) // money, at face value
       else expect(bidFor(m, g)).toBeLessThan(VALUE[g] * rates(1).sell)
     }
+  })
+
+  it('wants finished goods, a little of each, at twice the price, and never what you bought today', () => {
+    const s = setup()
+    const v = village(s)
+    for (const m of merchants(world, s, v, MON)) for (const g of m.wants) expect(['grain', 'timber', 'stone', 'wool', 'salt', 'copper_ore', 'iron_ore']).not.toContain(g)
+    v.goods.bread = 100
+    const m = merchants(world, s, v, MON).find((x) => x.wants.includes('bread'))!
+    const n = m.premium.bread!
+    expect(n).toBeGreaterThan(0)
+    expect(n).toBeLessThan(100)
+    expect(bidForMany(m, 'bread', n)).toBeCloseTo(n * bidFor(m, 'bread') * WANT)
+    expect(bidForMany(m, 'bread', n + 10)).toBeCloseTo(n * bidFor(m, 'bread') * WANT + 10 * bidFor(m, 'bread'))
+    // bread bought from a merchant today fetches no premium
+    v.goods.bread = 3
+    v.trade = { date: MON, took: { pedlar: { bread: 3 } }, got: {} }
+    expect(merchants(world, s, v, MON).find((x) => x.kind === m.kind)!.premium.bread).toBeUndefined()
   })
 
   it('copper is money: nobody sells it', () => {

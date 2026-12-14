@@ -60,7 +60,7 @@ export function Market({ game, p }: { game: Game; p: Player }) {
                   <button className="btn" disabled={!wares.length} onClick={() => setOpen(x.kind)}>Trade</button>
                 </div>
                 <div className="muted">{wares.length ? wares.map(([g, n]) => `${n} ${GOOD_LABEL[g].toLowerCase()}`).join(', ') : 'Sold out for today.'}</div>
-                <div className="muted">Carries up to {fmtLb(x.cap)} · wants {x.wants.map((g) => GOOD_LABEL[g].toLowerCase()).join(', ')}</div>
+                <div className="muted">Carries up to {fmtLb(x.cap)} · pays double for a little {x.wants.map((g) => GOOD_LABEL[g].toLowerCase()).join(', ')}</div>
               </li>
             )
           })}
@@ -122,10 +122,12 @@ function Barter({ game, p, m, onBack }: { game: Game; p: Player; m: Merchant; on
       {mine.length === 0 && <p className="muted">Nothing to offer yet.</p>}
       {mine.map(([g, n]) => {
         const max = Math.floor(n)
+        // they pay double for the first few of what they want (left: how many more, less what's in this offer)
+        const left = Math.max(0, (m.premium[g] ?? 0) - (give[g] ?? 0))
         const wanted = m.wants.includes(g)
         return (
           <div key={g} className="row barter-row">
-            <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shown(n, 0.01)}</span>{wanted && <span className="want"> wanted</span>}<small className="muted">{cu(bidFor(m, g) * stepOf(g))} {stepOf(g) > 1 ? `per ${stepOf(g)}` : 'each'} · {WEIGHT[g]} lb each</small></span></span>
+            <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shown(n, 0.01)}</span>{left > 0 ? <span className="want"> wanted: {left} more at double</span> : wanted && (m.premium[g] ?? 0) > 0 ? <span className="want"> wanted</span> : null}<small className="muted">{cu(bidFor(m, g, left > 0) * stepOf(g))} {stepOf(g) > 1 ? `per ${stepOf(g)}` : 'each'}{left > 0 && `, then ${cu(bidFor(m, g) * stepOf(g))}`} · {WEIGHT[g]} lb each</small></span></span>
             <span className="row stepper">
               <button className="btn icon" onClick={() => step(setGive, give, g, -1, max)}>−</button>
               <b className="qty">{give[g] ?? 0}</b>

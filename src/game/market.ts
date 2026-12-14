@@ -81,44 +81,46 @@ export const KINDS: Record<MerchantKind, Kind> = {
   ship: {
     name: 'Sea traders', blurb: 'A trading ship from over the horizon.', size: 1.4,
     pool: ['tin', 'salt', 'cloth', 'iron', 'bronze', 'smoked_fish', 'planks', 'herbs'],
-    wants: ['timber', 'planks', 'grain', 'cheese', 'wool', 'leather', 'relic', 'dragon_scale', 'tusk_ivory', 'troll_pearl', 'chieftain_torc', 'goblin_gold'],
+    wants: ['linen', 'cloth', 'cheese', 'smoked_fish', 'planks', 'relic', 'dragon_scale', 'tusk_ivory', 'troll_pearl', 'chieftain_torc', 'goblin_gold'],
   },
   barge: {
     name: 'River barge', blurb: 'Bargemen poling goods up and down the river.', size: 1.2,
     pool: ['grain', 'clay', 'fish', 'bread', 'planks', 'charcoal', 'bricks', 'berries'],
-    wants: ['stone', 'copper_ore', 'iron_ore', 'wool', 'cheese', 'leather', 'salt', 'warg_pelt', 'black_iron'],
+    wants: ['bread', 'bricks', 'cheese', 'cured_meat', 'pot', 'warg_pelt', 'black_iron'],
   },
   caravan: {
     name: 'Overland caravan', blurb: 'Pack mules up the long roads.', size: 1,
     pool: ['tin', 'leather', 'cloth', 'cheese', 'wool', 'copper_ore', 'iron_ore', 'stone', 'bricks', 'clothes', 'shoes'],
-    wants: ['grain', 'bread', 'timber', 'planks', 'salt', 'smoked_fish', 'berries', 'war_banner', 'war_horn', 'tusk_ivory', 'chieftain_torc'],
+    wants: ['bread', 'smoked_fish', 'cured_meat', 'linen', 'planks', 'war_banner', 'war_horn', 'tusk_ivory', 'chieftain_torc'],
   },
   herder: {
     name: 'Herders', blurb: 'Herdsmen driving their flocks: cheese, wool and meat, and a few sheep they can spare.', size: 0.9,
     pool: ['cheese', 'wool', 'cured_meat', 'leather'],
-    wants: ['grain', 'bread', 'salt', 'cloth', 'iron', 'pot', 'scythe', 'hunting_bow', 'biscuit'],
+    wants: ['bread', 'cloth', 'shoes', 'pot', 'scythe', 'hunting_bow', 'biscuit'],
   },
   miner: {
     name: 'Miners', blurb: 'Miners up from their outpost, with ore, stone and a little metal, hungry for food and timber.', size: 1,
     pool: ['stone', 'copper_ore', 'limonite', 'iron_ore', 'coal', 'copper', 'iron', 'tin'],
-    wants: ['grain', 'bread', 'cheese', 'cured_meat', 'smoked_fish', 'timber', 'planks', 'mine_cart', 'pot', 'cloth'],
+    wants: ['bread', 'cheese', 'cured_meat', 'smoked_fish', 'mine_cart', 'pot', 'clothes', 'shoes'],
   },
   woodsman: {
     name: 'Woodsmen', blurb: 'Woodsmen from the sawmill village, with logs, sawn planks, charcoal and pitch.', size: 1,
     pool: ['timber', 'planks', 'charcoal', 'pitch', 'game', 'leather', 'workbench', 'smoking_rack'],
-    wants: ['grain', 'bread', 'cheese', 'salt', 'iron', 'scythe', 'cloth', 'pot'],
+    wants: ['bread', 'cheese', 'scythe', 'cloth', 'pot', 'clothes'],
   },
   pedlar: {
     name: 'Pedlar', blurb: 'A lone pedlar with a pack on their back.', size: 0.6,
     pool: ['berries', 'herbs', 'salt', 'game', 'wool', 'timber', 'clay', 'leather', 'clothes', 'shoes'],
-    wants: ['bread', 'cheese', 'smoked_fish', 'grain', 'cloth', 'amber', 'goblin_gold'],
+    wants: ['bread', 'cheese', 'smoked_fish', 'linen', 'cloth', 'amber', 'goblin_gold'],
   },
 }
 
-/** Goods a merchant wants are worth this much more to them; goods they carry
- *  themselves, this much (they have plenty). Kept low enough that buying from
- *  one merchant to sell to another never pays. */
-const WANT = 1.2
+/** Merchants want finished goods (and trophies), never raw ones: they pay WANT times the usual for them, but only
+ *  for a little each day (about WANT_WORTH grain-worth of each, by the size of their outfit); past that, the usual
+ *  price. Goods the village bought from any merchant that day don't count, so buying from one to sell to another
+ *  never pays. Goods they carry themselves are worth GLUT to them (they have plenty). */
+export const WANT = 2
+export const WANT_WORTH = 15
 const GLUT = 0.5
 
 /** How well a village is connected to the wider world (0 = remote, 1 = a hub). */
@@ -186,6 +188,8 @@ export interface Merchant {
   load: number
   /** a merchant ship tied up at a harbour: the only one who deals in boats and ships */
   docked?: boolean
+  /** how many more of each wanted good they'll pay WANT times the price for today */
+  premium: Goods
 }
 
 /** The outfit a merchant comes with: bigger trade routes bring bigger ones,
@@ -292,15 +296,30 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
     // herders trade fairly, wherever they are
     const local = kind === 'herder' ? herders : kind === 'miner' ? miners : kind === 'woodsman' ? woods : null
     const rt = local ? rates(0.55) : { sell, buy }
-    return { kind, name: local ? `${o.name} of ${local.name.replace(/^the /, '')}` : o.name, blurb: o.blurb, wares, wants: k.wants, sell: rt.sell, buy: rt.buy, cap: o.cap, load: weightOf(wares) + weightOf(got[kind] ?? {}), ...(kind === 'ship' && r.harbour ? { docked: true } : {}) }
+    // what they still want today (at the premium): a little of each, less what they've had of it, and never for what
+    // the village bought from a merchant today
+    const bought = (g: Good) => Object.values(took).reduce((a, t) => a + (t?.[g] ?? 0), 0)
+    const premium: Goods = {}
+    for (const g of k.wants) {
+      const n = Math.max(1, Math.round((WANT_WORTH * o.size) / VALUE[g])) - (got[kind]?.[g] ?? 0)
+      const own = Math.max(0, (v.goods[g] ?? 0) - bought(g))
+      if (n > 0 && own > 0) premium[g] = Math.min(n, Math.floor(own))
+    }
+    return { kind, name: local ? `${o.name} of ${local.name.replace(/^the /, '')}` : o.name, blurb: o.blurb, wares, wants: k.wants, sell: rt.sell, buy: rt.buy, cap: o.cap, load: weightOf(wares) + weightOf(got[kind] ?? {}), premium, ...(kind === 'ship' && r.harbour ? { docked: true } : {}) }
   })
 }
 
-/** What one of your goods is worth to this merchant, each. */
-export function bidFor(m: Merchant, g: Good): number {
+/** What one of your goods is worth to this merchant, each: `wanted`, at the premium (see Merchant.premium). */
+export function bidFor(m: Merchant, g: Good, wanted = false): number {
   if (g === 'copper' || g === 'silver') return VALUE[g] // money: taken at face value by everyone
   const carry = KINDS[m.kind].pool.includes(g)
-  return VALUE[g] * m.buy * (m.wants.includes(g) ? WANT : 1) * (carry ? GLUT : 1)
+  return VALUE[g] * m.buy * (wanted ? WANT : 1) * (carry ? GLUT : 1)
+}
+
+/** What `n` of a good fetch from this merchant: the first ones at the premium, while they still want them. */
+export function bidForMany(m: Merchant, g: Good, n: number): number {
+  const p = Math.min(n, m.premium[g] ?? 0)
+  return p * bidFor(m, g, true) + (n - p) * bidFor(m, g)
 }
 
 /** What one of their goods costs you, each. */
@@ -313,7 +332,7 @@ const total = (g: Goods, each: (x: Good) => number) =>
 
 /** A proposed deal from the merchant's side: what they'd get, what they'd give up. */
 export function weigh(m: Merchant, give: Goods, take: Goods) {
-  const offered = total(give, (g) => bidFor(m, g))
+  const offered = Object.entries(give).reduce((a, [x, n]) => a + bidForMany(m, x as Good, n ?? 0), 0)
   const asked = total(take, (g) => askFor(m, g))
   const load = m.load - weightOf(take) + weightOf(give)
   const fits = load <= m.cap + 1e-9
