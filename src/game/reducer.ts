@@ -695,6 +695,8 @@ const currentNames = (ev: GameEvent): GameEvent => (ev.t === 'act' && ev.buildin
 
 export function validate(s: GameState, world: World, ev0: GameEvent): string | null {
   const ev = currentNames(ev0)
+  // other camps' buildings (sharedFor) need the whole state: a state just loaded (the server's) isn't linked yet
+  linkCamps(s)
   const p = s.players[ev.playerId]
   if (ev.t === 'join') {
     if (p) return 'Already joined'

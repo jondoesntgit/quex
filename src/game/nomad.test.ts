@@ -383,6 +383,17 @@ describe('shared buildings', () => {
     v.trek = { path: [0, 1], times: ['2030-01-01T00:00:00.000Z'], departAt: MON }
     expect(jobs(bob, 'summer').lumber).toBe(10)
   })
+
+  it("people can be put to work in another camp's building on a state just loaded, as the server checks them", () => {
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    v.buildings.push({ id: 'quarry', type: 'quarry', col: v.col, row: v.row + 2, progress: 1 })
+    s.villages.v_bob.population = 30
+    // a copy, as the server loads it: nothing has linked its camps yet
+    const fresh = structuredClone(s)
+    expect(validate(fresh, world, ev('jobs', 'bob', MON, { auto: false, jobs: { quarry: 3 } }))).toBeNull()
+    expect(validate(fresh, world, ev('jobs', 'bob', MON, { auto: false, jobs: { nowhere: 3 } }))).toMatch(/No such building/)
+  })
 })
 
 describe('the crossings and the herders', () => {

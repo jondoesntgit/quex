@@ -19,7 +19,7 @@ export const NEWS: NewsEntry[] = [
     date: '2026-12-14',
     title: 'Sheep change pens',
     items: ['Build over a sheep pen (or pull one down in a nomad camp) and its sheep are driven into your other pens, shared out so the flocks even up. If it\'s your last pen, you\'re warned before you say yes: with nowhere to go, the flock is slaughtered for mutton.'],
-    fixes: ['Building over a sheep pen lost its whole flock without a word, not even the mutton.'],
+    fixes: ['Building over a sheep pen lost its whole flock without a word, not even the mutton.', 'Nomad camps: putting your people to work in another camp\'s building (a shared quarry, field or mine) was turned down with "No such building". It works now.'],
   },
   {
     date: '2026-12-14',
