@@ -19,7 +19,7 @@ export const NEWS: NewsEntry[] = [
     date: '2026-12-14',
     title: 'Flocks walk',
     items: [],
-    fixes: ['Nomad camps: sheep pens were counted as wagons needing a yoke of oxen (and a ferry fare) to break camp. A flock is driven along on foot: only the hearth wagon and the wagons you build need oxen.'],
+    fixes: ['Nomad camps: sheep pens were counted as wagons needing a yoke of oxen (and a ferry fare) to break camp. A flock is driven along on foot: only the hearth wagon and the wagons you build need oxen.', 'Nomad camps: shared buildings (another camp\'s quarry, mine or field within reach) are now listed under Workers on the Village tab, so a camp assigning its workers by hand can put people in them.'],
   },
   {
     date: '2026-12-10',

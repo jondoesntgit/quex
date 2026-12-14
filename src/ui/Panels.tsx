@@ -2,12 +2,12 @@ import { WishMatches, WishesEditor, WishesLine } from './Wishes'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
-import { carried, carryCap, HEARTH_CAP, tentsPitched, TENT_SLEEPS } from '../game/nomad'
+import { builderOf, carried, carryCap, HEARTH_CAP, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
 import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
 import { canFillIn, catchUpDays, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
-import { hands, jobs, needOf, people, spare, storesFull, toolsAtWork } from '../game/workers'
+import { hands, jobs, needOf, people, roomIn, spare, storesFull, toolsAtWork } from '../game/workers'
 import { away, garrison, nightsOf, troopsAt } from '../game/garrison'
 import type { Habit, Player, TaskStatus, Village } from '../game/types'
 import { SEASON_ICON, addDays, isSabbath, weekSeason, weekday } from '../game/calendar'
@@ -831,6 +831,9 @@ function Workers({ game, p }: { game: Game; p: Player }) {
   const staffed = v.buildings.filter((b) => b.progress >= 1 && needOf(b, season) > 0)
   const idle = v.buildings.filter((b) => b.progress >= 1 && needOf(b) > 0 && needOf(b, season) === 0)
   const other = v.buildings.filter((b) => b.progress < 1 || needOf(b) === 0)
+  // a nomad camp can work other camps' buildings within reach, as far as their crews have room
+  const shared = sharedFor(v).filter((b) => needOf(b, season) > 0)
+  const whose = (b: (typeof shared)[number]) => { const o = builderOf(v, b); return o ? game.state.players[o.playerId]?.name ?? o.name : '' }
   const row = (id: string, name: string, n: number, max: number, note?: string) => (
     <div key={id} className="row worker-row">
       <span>{name} {note && <span className="muted">· {note}</span>}</span>
@@ -853,6 +856,7 @@ function Workers({ game, p }: { game: Game; p: Player }) {
       {!auto && <div className="row" style={{ gap: 6, margin: '4px 0' }}><span className="muted">Move by</span> {stepChips}</div>}
       {auto && storesFull(v) && <p className="muted" style={{ margin: '2px 0' }}>🌾 The stores are full, so the village has moved hands off food (more would only rot) onto other work.</p>}
       {staffed.map((b) => row(b.id, BUILDINGS[b.type].name, j[b.id] ?? 0, needOf(b, season), BUILDINGS[b.type].harvest ? (season === 'spring' ? 'sowing' : 'harvest') : undefined))}
+      {shared.map((b) => row(b.id, BUILDINGS[b.type].name, j[b.id] ?? 0, Math.max(j[b.id] ?? 0, roomIn(v, b, season)), `🤝 ${whose(b)}'s, shared`))}
       {idle.length > 0 && (
         <p className="muted" style={{ margin: '4px 0 0' }}>
           Nothing to do this {season}: {idle.map((b) => BUILDINGS[b.type].name).join(', ')}.
