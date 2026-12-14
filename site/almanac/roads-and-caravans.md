@@ -34,5 +34,18 @@ caravan** for free, and it lifts your own village's morale.
 ## Merchants
 
 Merchants call at every village each day except the Sabbath. Barter goods from your stores for what's in their
-packs; [[copper]] and [[silver]] are coin every merchant takes. A coast, a river and long roads bring more
-merchants, bigger loads and better prices.
+packs; [[copper]] and [[silver]] are coin every merchant takes (a silver is {{COPPER_PER_SILVER}} copper). A coast, a
+river and long roads bring more merchants, bigger loads and better prices.
+
+Merchants want finished goods, never raw ones: bread, cloth, linen, clothes, shoes, pots, tools and trophies. Each
+pays {{WANT}} the usual price for the first few of what they want each day, then the usual price. What you bought
+from a merchant that day doesn't count.
+
+### What things are worth
+
+Everything made is worth the work that went into it, all the way down the chain: a copper bar carries the
+woodcutters who felled the timber, the burners who made it charcoal, the miners who dug the ore and the smelters,
+and a sword carries all that and the smith's day as well. A worker's day comes to about **{{DAY_COPPER}} copper**
+(a day at a craft is worth half as much again). So a village earns, each day, roughly half a copper for every
+worker at their post, more on a perfect day and with high morale, and less on a thin day. Raw goods sell for
+little; worked goods are where the money is.

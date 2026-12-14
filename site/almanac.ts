@@ -13,7 +13,8 @@ import {
 import { CROP_SEASON, SEASON_WEEKS, type WeekSeason } from '../src/game/calendar'
 import { CARRY_EACH, needOf } from '../src/game/workers'
 import { GROW_MORALE, VILLAGE_RADIUS } from '../src/game/reducer'
-import { COPPER_PER_SILVER, VALUE, WAGON_LB, WEIGHT, rates } from '../src/game/market'
+import { COPPER_PER_SILVER, VALUE, WAGON_LB, WANT, WEIGHT, rates } from '../src/game/market'
+import { DAY } from '../src/game/prices'
 
 /** What one of a good weighs, in pounds, as it's counted (a wagon load, a ration, a piece). */
 function lbOf(g: Good): string {
@@ -70,6 +71,10 @@ export const FACTS: Record<string, string> = {
   CROP_SUMMER: pct(CROP_SEASON.summer),
   CROP_AUTUMN: pct(CROP_SEASON.autumn),
   GROW_MORALE: `${GROW_MORALE}%`,
+  // what a worker's day is worth, in copper (see src/game/prices.ts)
+  DAY_COPPER: String(Math.round((DAY / VALUE.copper) * 10) / 10),
+  COPPER_PER_SILVER: String(COPPER_PER_SILVER),
+  WANT: `${WANT}×`,
 }
 
 const slug = (id: string) => id.replace(/_/g, '-')

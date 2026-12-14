@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -3470,7 +3470,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     // silver lies thin: three-quarters the rate of copper or iron
     const di = digHex(world, b)
     const thin = landAt(world, s, di).resource === 'silver' ? 0.75 : 1
-    const got = mineDig(world, s, di, b.depth ?? 1, (MINE_RATE[b.type] ?? 0) * thin * k, opts.roll ?? date, opts.odds)
+    const got = mineDig(world, s, di, b.depth ?? 1, (MINE_RATE[b.type] ?? 0) * (b.type === 'mine' ? 1 + DEEP_DIG * ((b.depth ?? 1) - 1) : 1) * thin * k, opts.roll ?? date, opts.odds)
     addGoods(v, got)
     note(got)
     return made

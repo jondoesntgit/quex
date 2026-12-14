@@ -12,6 +12,7 @@
  *  Everything here is a pure function of the world, the state and the day, so
  *  every client agrees on what's for sale. */
 import { spiral } from '../world/hex'
+import { COPPER_PER_SILVER, priced } from './prices'
 import { treeCount } from '../world/land'
 import { clayAt, outpostRadius } from './reducer'
 import { rngFor } from '../world/rng'
@@ -21,10 +22,10 @@ import { GOODS, type Good, type Goods } from './data'
 import type { GameState, ISODate, Village } from './types'
 import { herdLeft, herdersNear, nearOf, onShore, postNear } from './nomad'
 
-/** What a good is worth to a merchant, in grain. Copper and silver are the
- *  currency (no gold in Quex): every merchant takes them at face value and none
- *  sells them; prices are shown in copper, or silver at 10 copper. */
-export const VALUE: Record<Good, number> = {
+/** What a good is worth, in grain, as set by hand: what nobody makes (crops, flocks, game, gathered goods, loot,
+ *  trophies, livestock) keeps it; everything made is worked out from the work that goes into it (see prices.ts),
+ *  and these only share a workshop's worth among the things it makes at once. */
+export const BASE_VALUE: Record<Good, number> = {
   grain: 1, hay: 0.6, fish: 1, timber: 1, peat: 1, rice: 1, stone: 1, clay: 1, berries: 1.5, game: 1.5, wool: 1.5, herbs: 2, worts: 1, turnips: 1.3, salt: 0.0267,
   copper_ore: 2, chalcopyrite: 1.5, limonite: 2, iron_ore: 2.5, magnetite: 3, silver_ore: 4, tin: 6,
   bread: 2, smoked_fish: 2.5, cheese: 0.2, milk: 0.1, cured_meat: 0.22, biscuit: 2, dried_peas: 1.5, honey: 4, bricks: 2, charcoal: 1.5, coal: 1.2, coke: 2.2, planks: 2, leather: 3, cloth: 4,
@@ -35,9 +36,14 @@ export const VALUE: Record<Good, number> = {
   flax: 1.2, linen: 3.5, clothes: 0.6, shoes: 0.4, sheep: 14, sea_ship: 60, tent: 12, wheel: 2, ox: 30, forge_kit: 30, loom: 12, workbench: 14, smoking_rack: 8, field_oven: 20, scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
 }
 
+/** What a good is worth to a merchant, in grain (see prices.ts). Copper and silver are the currency (no gold in
+ *  Quex): every merchant takes them at face value and none sells them; prices are shown in copper, or silver at
+ *  COPPER_PER_SILVER copper. A worker's day comes to about half a copper. */
+export const VALUE: Record<Good, number> = priced(BASE_VALUE)
+
 /** A worth (in grain) as copper. */
 export const inCopper = (x: number) => x / VALUE.copper
-export const COPPER_PER_SILVER = 10
+export { COPPER_PER_SILVER }
 
 /** What one unit of each good weighs, in pounds. Bulk goods (timber, stone, clay, bricks, ore) come in
  *  wagon loads of WAGON_LB. Food comes in units worth FOOD[g].value rations, at the weight a ration of it

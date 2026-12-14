@@ -175,15 +175,15 @@ describe('smelting', () => {
 
   it('takes chalcopyrite once there is a roasting heap, for less copper and more charcoal', () => {
     const { v, made } = station('smelter', { chalcopyrite: 5, charcoal: 10 }, ['roasting_heap'])
-    expect(v.goods.chalcopyrite).toBe(3)
-    expect(made.copper).toBe(1.2)
-    expect(v.goods.charcoal).toBe(8)
+    expect(v.goods.chalcopyrite).toBe(1)
+    expect(made.copper).toBe(2.4)
+    expect(v.goods.charcoal).toBe(6)
   })
 
   it('a bloomery works every iron ore, magnetite the hungriest', () => {
-    const { made, v } = station('bloomery', { magnetite: 2, charcoal: 4 })
+    const { made, v } = station('bloomery', { magnetite: 2, charcoal: 2 })
     expect(v.goods.magnetite).toBeCloseTo(0.4)
-    expect(made.iron).toBeCloseTo(0.96)
+    expect(made.iron).toBeCloseTo(1.52)
     expect(v.goods.charcoal ?? 0).toBeCloseTo(0)
   })
 })

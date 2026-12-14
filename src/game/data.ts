@@ -128,18 +128,31 @@ export interface OreInfo {
 export const ORES: Partial<Record<Good, OreInfo>> = {
   copper_ore: { metal: 'copper', yield: 1, fuel: 0.5, station: 'smelter', note: 'Green copper carbonate from near the surface. It smelts easily.' },
   chalcopyrite: { metal: 'copper', yield: 0.6, fuel: 1, station: 'smelter', with: 'roasting_heap', byproduct: { sulfur: 0.15 }, note: 'Brassy copper-iron sulfide from deep in a copper mine. Roast the sulfur off first (and keep it: gunpowder needs it), then smelt it. Carries a little silver.' },
-  limonite: { metal: 'iron', yield: 0.4, fuel: 1.5, station: 'bloomery', note: 'Rusty yellow-brown iron from the surface and the bogs. Poor, but easy to work.' },
-  iron_ore: { metal: 'iron', yield: 0.5, fuel: 1.5, station: 'bloomery', note: "Red iron oxide: the smith's mainstay." },
-  magnetite: { metal: 'iron', yield: 0.6, fuel: 2.5, station: 'bloomery', note: 'Black, magnetic and the richest iron ore, from deep in an iron mine. It needs a hotter fire: more charcoal.' },
+  limonite: { metal: 'iron', yield: 0.65, fuel: 0.75, station: 'bloomery', note: 'Rusty yellow-brown iron from the surface and the bogs. Poor, but easy to work.' },
+  iron_ore: { metal: 'iron', yield: 0.8, fuel: 0.75, station: 'bloomery', note: "Red iron oxide: the smith's mainstay." },
+  magnetite: { metal: 'iron', yield: 0.95, fuel: 1.25, station: 'bloomery', note: 'Black, magnetic and the richest iron ore, from deep in an iron mine. It needs a hotter fire: more charcoal.' },
   silver_ore: { metal: 'silver', yield: 0.125, fuel: 1, station: 'silver_refinery', byproduct: { lead: 0.6 }, note: 'Heavy grey lead ore. Refining parts the lead from a bead of silver: keep the lead, for musket shot.' },
 }
 /** Ore a station can work in a night, at a full day's work. */
-export const STATION_RATE = 2
+export const STATION_RATE = 4
 /** The ores a station works, easiest first. */
 export const stationOres = (id: BuildingId) => (Object.keys(ORES) as Good[]).filter((g) => ORES[g]!.station === id)
 
+/** Hands each building needs to run at full strength (none: houses, walls, halls...). */
+export const WORKERS: Partial<Record<BuildingId, number>> = {
+  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 1,
+  shore_fishery: 2, smokehouse: 1, salt_pans: 1, docks: 3, harbour: 3, shipyard: 3,
+  quarry: 2, kiln: 1, mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
+  forager_camp: 1, lumber_camp: 2, hunting_lodge: 2, charcoal_kiln: 1, sawmill: 2,
+  pen: 1, dairy: 1, weaver: 1, tailor: 1, stable: 1, cart_shed: 1,
+  nitre_beds: 1, powder_mill: 2, gunsmith: 2, siege_workshop: 2, coke_oven: 1, blast_furnace: 3, steelworks: 2,
+  smithy: 1, outfitter: 1,
+}
+
 /** Ore a mine brings up in a night, at a full day's work. */
-export const MINE_RATE: Partial<Record<BuildingId, number>> = { quarry: 2.5, mine: 2 }
+export const MINE_RATE: Partial<Record<BuildingId, number>> = { quarry: 2.5, mine: 4 }
+/** A mine digs this much faster for each level its shaft goes down past the first (a bigger crew works a bigger face). */
+export const DEEP_DIG = 0.25
 /** How deep a mine's shaft can go, in levels. */
 export const MAX_DEPTH = 3
 /** Shoring timber for sinking a shaft to level 2, 3. */
@@ -331,10 +344,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   harbour: B({ id: 'harbour', name: 'Harbour', role: 'port', size: 'big', cost: { planks: 10, iron: 3, cloth: 2, pitch: 2 }, shallows: true, blurb: 'A quay out over the shallows for ocean trade: the big merchant ships tie up here, and NPC trade is at its best rates.' }),
   shipyard: B({ id: 'shipyard', name: 'Shipyard', role: 'port', size: 'big', cost: { planks: 8, timber: 6, iron: 2 }, nearTerrain: ['shallow', 'ocean'], blurb: 'On the shore, with a slipway down into the water. Hulls are built on land and launched: boats for your fishers and your coast.',
     recipes: [
-      { id: 'boats', name: 'Boats', consumes: { planks: 4, cloth: 1, pitch: 0.5 }, produces: { boat: 0.5 } },
+      { id: 'boats', name: 'Boats', consumes: { planks: 8, cloth: 2, pitch: 1 }, produces: { boat: 1 } },
       // (a nomad world's) a ship to carry a wagon train over one of the first two seas, and moor offshore where it
       // lands, to sail again: two nights' work for a full crew
-      { id: 'sea_ships', name: 'Seagoing ship', consumes: { planks: 6, cloth: 1.5, pitch: 1.5, iron: 1 }, produces: { sea_ship: 0.5 }, nomad: true },
+      { id: 'sea_ships', name: 'Seagoing ship', consumes: { planks: 12, cloth: 3, pitch: 3, iron: 2 }, produces: { sea_ship: 1 }, nomad: true },
     ] }),
   // mining
   quarry: B({ id: 'quarry', name: 'Quarry', role: 'mining', size: 'medium', cost: { timber: 2 }, nearTerrain: ['rock', 'hills'], mountain: true, mine: true, blurb: 'Building stone from the hillside. Cut it deeper, level by level, to reach more rock.' }),
@@ -346,7 +359,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     recipes: [
       { id: 'hematite', name: 'Hematite', consumes: { iron_ore: 2, coke: 1, stone: 0.5 }, produces: { pig_iron: 1.2 } },
       { id: 'magnetite', name: 'Magnetite', consumes: { magnetite: 2, coke: 1.25, stone: 0.5 }, produces: { pig_iron: 1.5 } },
-      { id: 'limonite', name: 'Limonite', consumes: { limonite: 2, coke: 1, stone: 0.5 }, produces: { pig_iron: 0.9 } },
+      { id: 'limonite', name: 'Limonite', consumes: { limonite: 2, coke: 1, stone: 0.5 }, produces: { pig_iron: 1.05 } },
     ] }),
   steelworks: B({ id: 'steelworks', name: 'Steelworks', role: 'mining', size: 'big', cost: { bricks: 10, stone: 6, iron: 4 }, needs: 'blast_furnace', blurb: 'Pig iron melted in clay crucibles, its extra carbon burned off: steel, hard and springy, for cannon. Fired with coke, or with twice the charcoal.',
     recipes: [
@@ -367,7 +380,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   lumber_camp: B({ id: 'lumber_camp', name: 'Lumber camp', role: 'forestry', size: 'medium', cost: { stone: 1 }, terrain: ['forest'], produces: { timber: 3 }, blurb: 'Logs for everyone.' }),
   hunting_lodge: B({ id: 'hunting_lodge', name: 'Hunting lodge', role: 'forestry', size: 'medium', cost: { timber: 4 }, terrain: ['forest', 'tundra', 'savannah'], produces: { game: 4, leather: 1 }, blurb: 'A small crew in a rich forest brings in about 4 rations a worker, taken from the game within two hexes (never the last of it). Bows make it 6, muskets 8.' }),
   charcoal_kiln: B({ id: 'charcoal_kiln', name: 'Charcoal kiln', role: 'forestry', size: 'medium', cost: { stone: 3, clay: 2 }, consumes: { timber: 2 }, produces: { charcoal: 2, pitch: 0.25 }, blurb: 'Charcoal for the miners, and the pine tar that runs off it: pitch, to caulk boats and ships.' }),
-  sawmill: B({ id: 'sawmill', name: 'Sawmill', role: 'forestry', size: 'big', cost: { timber: 6, copper: 2 }, riverWoods: true, consumes: { timber: 2 }, produces: { planks: 2 }, blurb: 'Any metal blade works; better metal, more planks. Beside a river, a water wheel drives the saw: it gets through three times the timber in a shift. Planks weigh half what the logs did, so a caravan carries twice as many. On a river through the woods, it goes up among the trees with no felling first.' }),
+  sawmill: B({ id: 'sawmill', name: 'Sawmill', role: 'forestry', size: 'big', cost: { timber: 6, copper: 2 }, riverWoods: true, consumes: { timber: 4 }, produces: { planks: 4 }, blurb: 'Any metal blade works; better metal, more planks. Beside a river, a water wheel drives the saw: it gets through three times the timber in a shift. Planks weigh half what the logs did, so a caravan carries twice as many. On a river through the woods, it goes up among the trees with no felling first.' }),
   // herding
   pen: B({ id: 'pen', name: 'Sheep pen', role: 'herding', size: 'medium', cost: { timber: 3 }, terrain: ['hills', 'meadow', 'savannah', 'grass'], produces: { wool: 2 }, herd: true, blurb: 'A flock of sheep: wool and cheese all year, mutton at the autumn cull. 5 rations a worker, net of winter feed. The flock grows by half a year but only as far as the pasture within a hex of a well or pen allows.' }),
   dairy: B({ id: 'dairy', name: 'Dairy', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, produces: { cheese: 22.5 }, consumes: { salt: 22.5 }, legacy: true, blurb: 'Cheese keeps, so it trades well. Each ration takes a pinch of salt. (The sheep pen makes cheese now.)' }),
