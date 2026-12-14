@@ -3,12 +3,13 @@ import { generateWorld } from '../world/generate'
 import { islandOf } from '../world/modes'
 import { START_RADIUS } from '../world/nomad'
 import { spiral } from '../world/hex'
+import { hasTrees } from '../world/land'
 import { distance } from '../world/hex'
 import { playerDate, isSabbath } from './calendar'
 import { BUILDINGS } from './data'
 import { apply, buildSiteError, foundingProblem, landFn, newGame, popCap, setWork, storageCap, territory, validate } from './reducer'
 import { CAMP_RADIUS, GOAL_REACH, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
-import { GRAZE_DAYS, grassLeft, grazeNight, HAY_SHEEP_DAYS, OXEN_PER_WAGON, OX_SHEEP } from './graze'
+import { campPasture, GRAZE_DAYS, grassLeft, grazeNight, HAY_SHEEP_DAYS, OXEN_PER_WAGON, OX_SHEEP, penPasture } from './graze'
 import type { Building, GameEvent, GameState, Token } from './types'
 
 const world = generateWorld('nomad-test')
@@ -202,6 +203,25 @@ describe('a nomad world', () => {
     expect(w.grazed).toBe(0)
     expect(w.hay).toBeCloseTo(oxen / HAY_SHEEP_DAYS)
     expect(GRAZE_DAYS).toBeGreaterThan(0)
+  })
+
+  it("a pen shows its flock's own grazing, and what it adds to the camp's pasture", () => {
+    const { s, v } = setup()
+    const land = landFn(world, s), d = '2026-12-08'
+    const base = campPasture(world, s, land, v, d)
+    // a pen out on its own, on open grass well away from the hearth wagon
+    const spot = spiral(v, CAMP_RADIUS).find((o) => distance(v, o) >= 6 && spiral(o, 1).every((x) => { const l = land(x.row * world.width + x.col); return ['meadow', 'grass'].includes(l.terrain) && !hasTrees(l) }))
+    if (!spot) throw new Error('no open meadow near the start')
+    const pen = { id: 'pen1', type: 'pen', col: spot.col, row: spot.row, progress: 1, herd: [2, 0, 3, 2, 0] } as Building
+    v.buildings.push(pen)
+    const g = penPasture(world, s, land, v, pen, d)
+    expect(g.hexes.length).toBe(6) // the six round it (its own hex is built on)
+    expect(g.now).toBeCloseTo(g.best)
+    expect(g.adds).toBeCloseTo(g.now)
+    expect(campPasture(world, s, land, v, d)).toBeCloseTo(base + g.adds)
+    // grazed down, the grass shows it
+    grazeNight(world, s, land, v, d)
+    expect(Math.min(...penPasture(world, s, land, v, pen, d).left)).toBeLessThanOrEqual(1)
   })
 
   it('the seas are crossed by ferry, for a fare in metal or barter', () => {

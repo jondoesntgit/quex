@@ -56,19 +56,41 @@ export function pastureHexes(world: World, s: GameState, land: LandFn, v: Villag
     taken.add(o.row * world.width + o.col)
     for (const b of o.buildings) taken.add(b.row * world.width + b.col)
   }
-  const centres = [{ col: v.col, row: v.row, r: GRAZE_RADIUS }, ...v.buildings.filter((b) => b.type === 'pen' && isMobile(v, b) && b.progress >= 1).map((b) => ({ col: b.col, row: b.row, r: 1 }))]
+  const centres = [{ col: v.col, row: v.row, r: GRAZE_RADIUS }, ...v.buildings.filter((b) => b.type === 'pen' && isMobile(v, b) && b.progress >= 1).map((b) => ({ col: b.col, row: b.row, r: PEN_GRAZE }))]
   const out = new Set<number>()
-  for (const c of centres) {
-    for (const o of spiral(c, c.r)) {
-      if (o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) continue
-      const i = o.row * world.width + o.col
-      if (taken.has(i) || world.cells[i].tier === 0) continue
-      const l = land(i)
-      if (!PASTURE[l.terrain] || hasTrees(l)) continue
-      out.add(i)
-    }
-  }
+  for (const c of centres) for (const i of grassRound(world, land, taken, c, c.r)) out.add(i)
   return [...out].sort((a, b) => a - b)
+}
+
+/** How far round its pen a camp's flock grazes. */
+export const PEN_GRAZE = 1
+function grassRound(world: World, land: LandFn, taken: Set<number>, c: { col: number; row: number }, r: number): number[] {
+  const out: number[] = []
+  for (const o of spiral(c, r)) {
+    if (o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) continue
+    const i = o.row * world.width + o.col
+    if (taken.has(i) || world.cells[i].tier === 0) continue
+    const l = land(i)
+    if (!PASTURE[l.terrain] || hasTrees(l)) continue
+    out.push(i)
+  }
+  return out
+}
+
+/** One flock's own grazing: the open grass round its pen, how many sheep it feeds now and at its best, and how much
+ *  of it no other flock or the hearth wagon's ground already counts (what this pen adds to the camp's pasture). */
+export function penPasture(world: World, s: GameState, land: LandFn, v: Village, pen: { id: string; col: number; row: number }, today: ISODate) {
+  const taken = new Set<number>()
+  for (const o of Object.values(s.villages)) {
+    taken.add(o.row * world.width + o.col)
+    for (const b of o.buildings) taken.add(b.row * world.width + b.col)
+  }
+  const hexes = grassRound(world, land, taken, pen, PEN_GRAZE)
+  const others = new Set(grassRound(world, land, taken, v, GRAZE_RADIUS))
+  for (const b of v.buildings) if (b.id !== pen.id && b.type === 'pen' && isMobile(v, b) && b.progress >= 1) for (const i of grassRound(world, land, taken, b, PEN_GRAZE)) others.add(i)
+  const feeds = (list: number[], left: boolean) => list.reduce((a, i) => a + PASTURE[land(i).terrain] * (left ? grassLeft(s, i, today) : 1), 0)
+  const own = hexes.filter((i) => !others.has(i))
+  return { hexes, left: hexes.map((i) => grassLeft(s, i, today)), now: feeds(hexes, true), best: feeds(hexes, false), adds: feeds(own, true) }
 }
 
 /** Sheep the camp's pasture feeds now (how far a flock can grow), counting what's been eaten down. */

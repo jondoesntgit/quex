@@ -365,7 +365,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       )}
       {here && here.village.id === v.id && here.building.progress >= 1 && BUILDINGS[here.building.type].herd && (
         <p className="muted" style={{ margin: '4px 0' }}>
-          🐑 {heads(here.building)} sheep, a shepherd to every {SHEEP_PER_SHEPHERD}: {penCrew(here.building)} to tend them. Your pasture feeds {pastureCap(world, state, v, (c, r) => inTerritory(v, c, r))} in all (the hexes within a hex of a well or pen that have nothing built on them). The flock grows by half each spring, and the oldest tenth is culled each autumn.
+          🐑 {heads(here.building)} sheep, a shepherd to every {SHEEP_PER_SHEPHERD}: {penCrew(here.building)} to tend them.{!v.nomad && ` Your pasture feeds ${pastureCap(world, state, v, (c, r) => inTerritory(v, c, r))} in all (the hexes within a hex of a well or pen that have nothing built on them).`} The flock grows by half each spring, and the oldest tenth is culled each autumn.
         </p>
       )}
       {here && here.village.id === v.id && BUILDINGS[here.building.type].recipes && (

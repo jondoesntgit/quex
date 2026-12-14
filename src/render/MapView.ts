@@ -53,6 +53,8 @@ export interface SceneInput {
   viewer: string | null
   selected: { col: number; row: number } | null
   highlight?: number[] // cells to tint (e.g. valid targets)
+  /** a nomad flock's grazing (the tapped pen's): green, brighter where the grass is fuller (left 0..1) */
+  pasture?: { i: number; left: number }[]
   blocked?: number[] // cells that can't be settled (too close to a neighbour): dimmed, gently pulsing
   /** a hex someone sent a link to: marked in pink */
   focus?: number
@@ -492,7 +494,7 @@ export class MapView {
     const rolling = Object.values(input.state.villages).some((v) => v.trek)
     if (rolling && !this.trainTimer) this.trainTimer = setInterval(() => { if (this.last) this.render(this.last) }, 60_000)
     if (!rolling && this.trainTimer) { clearInterval(this.trainTimer); this.trainTimer = undefined }
-    const key = [input.world, input.state, input.state.version, input.viewer, input.focus, input.showAll, input.guest, input.prospect, input.today, input.highlight?.join(','), input.blocked, rolling ? Math.floor(Date.now() / 60_000) : 0]
+    const key = [input.world, input.state, input.state.version, input.viewer, input.focus, input.showAll, input.guest, input.prospect, input.today, input.highlight?.join(','), input.pasture?.map((x) => `${x.i}:${x.left.toFixed(2)}`).join(','), input.blocked, rolling ? Math.floor(Date.now() / 60_000) : 0]
     const same = this.sceneKey && key.every((k, n) => k === this.sceneKey![n])
     this.last = input
     if (same) { this.drawSelection(input); return }
@@ -1173,6 +1175,15 @@ export class MapView {
     const g = new Graphics()
     // highlighted hexes (e.g. the spot chosen for a new village): gold wash + bold outline;
     // a linked hex gets the same treatment in pink
+    // a flock's grazing: a green wash, fuller where the grass is, under the other marks
+    for (const { i, left } of input.pasture ?? []) {
+      const cell = world.cells[i]
+      if (!cell) continue
+      const p = hexToPixel(cell.col, cell.row, W)
+      const cs = hexCorners(p.x, p.y - (revealed.has(i) ? cell.tier : 0) * TP, W * 0.92).flat()
+      g.poly(cs, true).fill({ color: 0x60e070, alpha: 0.15 + 0.35 * left })
+      g.poly(cs, true).stroke({ width: 2, color: 0x2a7a34 })
+    }
     const marks: [number, number, number][] = [...hl].map((i) => [i, 0xffe040, 0xfff6c0])
     const reviewing = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('roadtest')
     if (input.focus !== undefined && !hl.has(input.focus) && !reviewing) marks.push([input.focus, 0xff60b0, 0xffd0ec])

@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { BUILDINGS, FITTINGS, GOOD_LABEL, type ActionKind, type Fitting } from '../game/data'
 import { buildingAt, cellIndex, fmtCost, landFn, refundOf } from '../game/reducer'
 import { SHIP_COST, ferryShut, shipLeft, CAMP_RADIUS, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldMineKind, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
-import { grassLeft } from '../game/graze'
+import { appetite, campPasture, grassLeft, penPasture } from '../game/graze'
 import { PASTURE } from '../game/herds'
 import { VALUE } from '../game/market'
 import { distance } from '../world/hex'
@@ -71,6 +71,14 @@ export function CampCard({ game, p, col, row, ask, notify }: {
     <>
       {place && <p style={{ margin: '4px 0' }}><b>{place.name}</b>. {PLACE_NOTE[place.kind]}</p>}
       {own && own.type === 'workshop_wagon' && <p style={{ margin: '4px 0' }}>🛠 {own.fitting ? `Fitted with a ${GOOD_LABEL[own.fitting].toLowerCase()}.` : 'No fitting installed: it makes nothing until you install one.'}{own.fitting === 'forge_kit' ? ` Anvil: ${Math.round((v.goods.anvil ?? 0) * 100) / 100} (worn down by the work).` : ''}</p>}
+      {own && own.type === 'pen' && own.progress >= 1 && (() => {
+        const today = game.today(p.id)
+        const g = penPasture(world, state, land, v, own, today)
+        const camp = campPasture(world, state, land, v, today)
+        const a = appetite(v)
+        const sheep = Math.round(a.sheep), oxen = Math.round(a.oxen / 4)
+        return <p style={{ margin: '4px 0' }}>🌿 The flock grazes this hex and the six round it (green on the map): {g.hexes.length ? `${g.hexes.length} hexes of open grass, feeding about ${Math.round(g.now)} sheep now${Math.round(g.best) > Math.round(g.now) ? ` (${Math.round(g.best)} once grown back)` : ''}${g.adds < g.now - 0.5 ? `, ${Math.round(g.adds)} of it grass no other flock or the hearth wagon's ground already counts` : ''}.` : 'no open grass here at all: move the pen onto meadow or grassland.'} All the camp's pasture together feeds about {Math.round(camp)} sheep: your flocks can grow that far. Each night your {sheep} sheep and {oxen} oxen (4 sheep's worth each) eat it down, and bare grass takes two weeks to grow back, so a pen on fresh meadow away from the others feeds the most. Move it free: tap an open hex within reach and choose it there.</p>
+      })()}
       {here && here.village.id !== v.id && sharedFor(v).includes(here.building) && (() => {
         const season = weekSeason(game.today(p.id))
         const mine = jobs(v, season)[here.building.id] ?? 0

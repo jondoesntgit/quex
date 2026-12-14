@@ -20,7 +20,8 @@ import { WhatsNewCard, WhatsNewNotice } from './ui/WhatsNew'
 import { WorldSwitch } from './ui/WorldSwitch'
 import { MapView } from './render/MapView'
 import { SEASON_ICON, SEASON_WEEKS, seasonWeek, weekSeason } from './game/calendar'
-import { dayScore, foundingBlockedCells } from './game/reducer'
+import { dayScore, foundingBlockedCells, landFn } from './game/reducer'
+import { penPasture } from './game/graze'
 import { Inspector } from './ui/Inspector'
 import { Onboarding, type Spot } from './ui/Onboarding'
 import { GuestPanel, LogPanel, PartyPanel, TodayPanel, VillagePanel } from './ui/Panels'
@@ -246,6 +247,15 @@ function Main({ game }: { game: Game }) {
   const today = game.today()
   const focus = linked ? linked.row * game.world.width + linked.col : undefined
   const highlight = useMemo(() => (preview ? [preview.row * game.world.width + preview.col] : []), [preview, game.world.width])
+  // a tapped sheep pen of your own camp shows where its flock grazes
+  const pasture = useMemo(() => {
+    const v = p ? game.state.villages[p.villageId] : null
+    if (!v?.nomad || !sel || placing) return undefined
+    const pen = v.buildings.find((b) => b.type === 'pen' && b.progress >= 1 && b.col === sel.col && b.row === sel.row)
+    if (!pen) return undefined
+    const g = penPasture(game.world, game.state, landFn(game.world, game.state), v, pen, today)
+    return g.hexes.map((i, n) => ({ i, left: g.left[n] }))
+  }, [sel, placing, p, game, game.state.version, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const blocked = useMemo(() => (placing ? foundingBlockedCells(game.world, game.state) : []), [placing, game, game.state.version]) // eslint-disable-line react-hooks/exhaustive-deps
   const onStep = useCallback((step: 'about' | 'place') => { setPlacing(step === 'place'); if (step === 'about') setPreview(null) }, [])
 
@@ -253,7 +263,7 @@ function Main({ game }: { game: Game }) {
   useEffect(() => {
     const view = viewRef.current
     if (!view || !ready) return
-    view.render({ world: game.world, state: game.state, viewer: p?.id ?? null, selected: placing ? null : sel, highlight, blocked, focus, showAll: placing, guest: game.guest, today, prospect })
+    view.render({ world: game.world, state: game.state, viewer: p?.id ?? null, selected: placing ? null : sel, highlight, pasture, blocked, focus, showAll: placing, guest: game.guest, today, prospect })
   })
 
   // the map is covered until its first picture is drawn and centred (never a bare, dark map)
