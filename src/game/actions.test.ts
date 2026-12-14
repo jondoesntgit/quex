@@ -6,6 +6,10 @@ import { line } from '../world/hex'
 import { FREE, HEX_MINUTES, MORALE_MAX, apply, caravanMinutes, caravanTier, cellIndex, homeNetwork, inTerritory, newGame, roadReach, scoutRadius, scoutsNew, tonight, validate } from './reducer'
 import { neighbours } from '../world/hex'
 import type { Building, GameEvent, GameState } from './types'
+import { landAt, territoryCells } from './reducer'
+import { hasTrees } from '../world/land'
+import { heads, rehome } from './herds'
+import { outcome } from './preview'
 
 const world = generateWorld('test-seed')
 const sites = world.regions[world.startRegion].sites
@@ -165,6 +169,58 @@ describe('building over a building', () => {
     }
     // the same kind again is pointless
     expect(run(s, { t: 'act', id: 'b3', at: AT, playerId: 'ann', tokenId: tok(s, b.size), action: 'build', building: b.id, col: c.col, row: c.row } as GameEvent)).toMatch(/already/)
+  })
+
+  describe("a sheep pen's flock", () => {
+    /** A village with pens on open hexes of its territory, flocks as given (by age). */
+    const pens = (...herds: number[][]) => {
+      const s = setup()
+      const v = s.villages.v_ann
+      const centre = world.cells.findIndex((c) => c.col === v.col && c.row === v.row)
+      const open = territoryCells(world, v).filter((j) => j !== centre && world.cells[j].tier > 0 && !hasTrees(landAt(world, s, j)) && !v.city?.includes(j) && !v.buildings.some((b) => b.col === world.cells[j].col && b.row === world.cells[j].row))
+      const made = herds.map((herd, k) => ({ id: `pen${k}`, type: 'pen' as const, col: world.cells[open[k]].col, row: world.cells[open[k]].row, progress: 1, herd }))
+      v.buildings.push(...made)
+      v.goods = { timber: 50, stone: 50, planks: 50, copper: 50, bricks: 50, salt: 0 }
+      return { s, v, made }
+    }
+    const granary = (s: GameState, b: Building, id: string) => ({ t: 'act', id, at: AT, playerId: 'ann', tokenId: tok(s, BUILDINGS.granary.size), action: 'build', building: 'granary', col: b.col, row: b.row } as GameEvent)
+
+    it('is spread over the other pens, evening them out, oldest first', () => {
+      const { v, made } = pens([0, 0, 0, 4, 2], [0, 3, 3, 0, 0], [0, 1, 0, 0, 0])
+      expect(rehome(v, made[0])).toBe(6)
+      expect(heads(made[0])).toBe(0)
+      // 6 + 1 + 6 sheep come to 13: the small flock catches up first
+      expect([heads(made[1]), heads(made[2])].sort()).toEqual([6, 7])
+      expect(made[1].herd![4] + made[2].herd![4]).toBe(2)
+      expect(made[1].herd![3] + made[2].herd![3]).toBe(4)
+    })
+    it('moves to the other pen when a pen is built over, with no mutton', () => {
+      const { s, v, made } = pens([0, 2, 7, 0, 0], [0, 3, 3, 0, 0])
+      const before = s.log.length
+      expect(outcome(world, s, s.players.ann, 'build', made[0].col, made[0].row, { building: 'granary' }, { size: 'medium', strength: 1 }, AT).warn).toBeUndefined()
+      expect(run(s, granary(s, made[0], 'g1'))).toBeNull()
+      expect(v.buildings.filter((b) => b.type === 'pen')).toEqual([made[1]])
+      expect(heads(made[1])).toBe(15)
+      expect(v.goods.cured_meat ?? 0).toBe(0)
+      expect(v.goods.game ?? 0).toBe(0)
+      expect(s.log.slice(before).map((l) => l.text).join(' ')).toMatch(/9 sheep were driven into the other pen/)
+    })
+    it('goes for mutton from the last pen, with a warning first', () => {
+      const { s, v, made } = pens([0, 2, 7, 0, 0])
+      const o = outcome(world, s, s.players.ann, 'build', made[0].col, made[0].row, { building: 'granary' }, { size: 'medium', strength: 1 }, AT)
+      expect(o.warn).toMatch(/last sheep pen: its 9 sheep/)
+      expect(run(s, granary(s, made[0], 'g2'))).toBeNull()
+      expect(v.buildings.some((b) => b.type === 'pen')).toBe(false)
+      expect(v.goods.game).toBeCloseTo(9 * 12 / 10, 5)
+    })
+    it('a half-built pen has no flock to move', () => {
+      const { s, v, made } = pens([0, 3, 3, 0, 0])
+      v.buildings.push({ id: 'half', type: 'pen', col: made[0].col, row: made[0].row, progress: 0.5 })
+      v.buildings = v.buildings.filter((b) => b !== made[0])
+      expect(outcome(world, s, s.players.ann, 'build', made[0].col, made[0].row, { building: 'granary' }, { size: 'medium', strength: 1 }, AT).warn).toBeUndefined()
+      expect(run(s, granary(s, v.buildings.find((b) => b.id === 'half')!, 'g3'))).toBeNull()
+      expect(v.goods.game ?? 0).toBe(0)
+    })
   })
 })
 

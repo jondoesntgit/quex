@@ -21,6 +21,8 @@ import { clayLeft, clayRenews, mountainSpring } from './water'
 import { hasTrees, treeCount } from '../world/land'
 import type { World } from '../world/types'
 import { playerDate } from './calendar'
+import { flockOf, mutton, otherPens } from './herds'
+import type { Building, Village } from './types'
 
 export interface Outcome { spends: string[]; gets: string[]; notes: string[]; /** shown in bold: something the player should know before saying yes */ warn?: string }
 
@@ -220,6 +222,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       if (!here) break
       const back = refundOf(v, here.building, at)
       out.gets.push(Object.keys(back).length ? `${fmtGoods(back)} back in the stores` : 'Nothing comes back')
+      flockFate(v, here.building, out)
       out.notes.push(`The ${BUILDINGS[here.building.type].name.toLowerCase()} is gone for good. A camp gets back half of what went into it.`)
       break
     }
@@ -237,6 +240,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       if (old && old.village.id === v.id && old.building.type !== def.id) {
         const back = refundOf(v, old.building, at)
         if (Object.keys(back).length) out.gets.push(`${fmtGoods(back)} back from the ${BUILDINGS[old.building.type].name} pulled down`)
+        flockFate(v, old.building, out)
       }
       if (Object.keys(cost).length) out.spends.push(`${fmtCost(cost, k)}${k < 1 ? ' (half the cost)' : ''}`)
       out.gets.push(k < 1 ? `A half-built ${def.name}: another task finishes it` : `A ${def.name}`)
@@ -247,4 +251,19 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       out.gets.push(ACTIONS[action].blurb)
   }
   return out
+}
+
+/** What becomes of a sheep pen's flock when the pen is pulled down or built over: driven into the other pens, or,
+ *  from the last pen, slaughtered (a warning, as the flock is gone for good). */
+function flockFate(v: Village, b: Building, out: Outcome) {
+  const n = flockOf(b)
+  if (!n) return
+  const pens = otherPens(v, b).length
+  if (pens) {
+    out.notes.push(`Its ${n} sheep are driven into ${pens === 1 ? 'your other pen' : `your other ${pens} pens`}, evening out the flocks.`)
+    return
+  }
+  const m = mutton(n, v.goods.salt ?? 0)
+  out.gets.push(`${fmtGoods(m.goods)} from the flock`)
+  out.warn = `This is your last sheep pen: its ${n} sheep have nowhere to go and will be slaughtered for mutton. Build another pen first to keep them.`
 }

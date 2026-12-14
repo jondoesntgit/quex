@@ -110,6 +110,35 @@ export function lamb(b: Building, room: number): number {
   return n
 }
 
+/** The finished pens a pen's flock would be driven into if it were pulled down or built over. */
+export const otherPens = (v: Village, gone: Building) => v.buildings.filter((b) => b !== gone && b.type === 'pen' && b.progress >= 1)
+/** Sheep in a pen that is going: a half-built one has no flock yet. */
+export const flockOf = (b: Building) => (b.type === 'pen' && b.progress >= 1 ? heads(b) : 0)
+
+/** A pen pulled down or built over: its flock is driven into the village's other finished pens, evening them out
+ *  (each sheep, oldest first, to whichever pen has fewest). Returns how many moved; with no other pen, none do,
+ *  and the caller sends them for mutton. */
+export function rehome(v: Village, gone: Building): number {
+  const pens = otherPens(v, gone)
+  const f = flockOf(gone) ? flock(gone) : []
+  if (!pens.length || !f.length) return 0
+  const herds = pens.map((b) => flock(b))
+  const size = herds.map((h) => h.reduce((a, n) => a + n, 0))
+  let moved = 0
+  for (let a = AGES - 1; a >= 0; a--) {
+    for (let k = 0; k < f[a]; k++) {
+      let j = 0
+      for (let x = 1; x < size.length; x++) if (size[x] < size[j]) j = x
+      herds[j][a]++
+      size[j]++
+      moved++
+    }
+  }
+  pens.forEach((b, j) => { b.herd = herds[j] })
+  gone.herd = new Array(AGES).fill(0)
+  return moved
+}
+
 /** Winter: everyone is a year older (the oldest stay in the last group). */
 export function age(b: Building) {
   const f = flock(b)

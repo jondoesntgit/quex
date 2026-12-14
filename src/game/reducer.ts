@@ -19,7 +19,7 @@ import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
 import { CARRY_EACH, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
-import { flock, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
+import { flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
 import { GEAR, OLD_GEAR, PER_PALISADE, RATION, WAIT_DAYS, eat, foodValue, garrison, gearWith, nightsOf, stationed, troopsAt, type Detachment } from './garrison'
@@ -652,6 +652,22 @@ export function refundOf(v: Village, b: Building, at: string): Goods {
   const k = v.nomad ? TEARDOWN_SHARE : 1
   for (const [g, n] of Object.entries(b.reopened ? REOPEN_COST : buildCost(v, BUILDINGS[b.type], at, undefined, b.material))) out[g as Good] = round2((n ?? 0) * Math.min(1, b.progress) * k)
   return out
+}
+
+/** A sheep pen going (pulled down or built over): its flock is driven into the village's other pens, evened out
+ *  among them (see rehome), or, with no other pen to keep them, goes for mutton. Returns the words for the log. */
+function flockLeaves(v: Village, b: Building): string {
+  const n = flockOf(b)
+  if (!n) return ''
+  const moved = rehome(v, b)
+  if (moved) {
+    const k = otherPens(v, b).length
+    return `, and its ${moved} sheep were driven into ${k === 1 ? 'the other pen' : `the other ${k} pens`}`
+  }
+  const m = mutton(n, v.goods.salt ?? 0)
+  if (m.salted > 0) addGoods(v, { salt: -m.salted })
+  addGoods(v, m.goods)
+  return `, and the flock of ${n} went for mutton (${fmtGoods(m.goods)})`
 }
 
 function hasGoods(v: Village, g: Goods, k = 1) {
@@ -2308,11 +2324,10 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const back = refundOf(v, b, ev.at)
       if (b.fitting) addGoods(v, { [b.fitting]: 1 })
       addGoods(v, back)
+      const sheep = flockLeaves(v, b)
       v.buildings = v.buildings.filter((x) => x !== b)
       if (v.jobs) delete v.jobs[b.id]
-      const flock = b.type === 'pen' ? heads(b) : 0
-      if (flock) addGoods(v, mutton(flock, 0).goods)
-      log(s, ev.at, p.id, `${P(p)} pulled down the ${BUILDINGS[b.type].name.toLowerCase()}: ${fmtGoods(back) || 'nothing'} back in the stores${flock ? `, and the flock of ${flock} went for mutton` : ''}.`, 'info')
+      log(s, ev.at, p.id, `${P(p)} pulled down the ${BUILDINGS[b.type].name.toLowerCase()}: ${fmtGoods(back) || 'nothing'} back in the stores${sheep}.`, 'info')
       break
     }
     case 'hay': {
@@ -2471,8 +2486,9 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
         const old = existing.building
         if (def.upgrades) carried = { sown: old.sown, sownWet: old.sownWet, ...(old.order ? { order: old.order } : {}) } // an upgraded field keeps its crop
         addGoods(v, refundOf(v, old, ev.at))
+        const sheep = flockLeaves(v, old)
         v.buildings = v.buildings.filter((b) => b !== old)
-        log(s, ev.at, p.id, `${P(p)} pulled down the ${BUILDINGS[old.type].name.toLowerCase()}: ${fmtGoods(refundOf(v, old, ev.at)) || 'nothing'} back in the stores.`, 'info')
+        log(s, ev.at, p.id, `${P(p)} pulled down the ${BUILDINGS[old.type].name.toLowerCase()}: ${fmtGoods(refundOf(v, old, ev.at)) || 'nothing'} back in the stores${sheep}.`, 'info')
         existing = null
       }
       const old = !existing && reopens(world, s, v, def, ev.col, ev.row) ? world.nomad!.mines.find((m) => m.i === i)! : null
