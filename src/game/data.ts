@@ -40,6 +40,11 @@ export const GOODS = [
   'wheel', 'ox', 'forge_kit', 'loom', 'workbench', 'smoking_rack', 'field_oven',
   // a tent: pitched round a living wagon (or the hearth wagon) when the train makes camp, it sleeps four
   'tent',
+  // flax, pulled in autumn and retted: the weaver spins and weaves it into linen (cloth)
+  'flax', 'linen',
+  // what people wear out (see clothes.ts): a set of clothes (linen and wool, from cloth) and a pair of shoes (leather),
+  // both from the tailor
+  'clothes', 'shoes',
 ] as const
 export type Good = (typeof GOODS)[number]
 export type Goods = Partial<Record<Good, number>>
@@ -55,7 +60,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
   cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
   cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
-  cloth: 'Cloth', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
+  cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
   tusk_ivory: 'Tusk ivory', warg_pelt: 'Warg pelt', war_banner: 'Orc war banner', black_iron: 'Orc black iron', amber: 'Amber',
   chieftain_torc: "Chieftain's torc", war_horn: 'Bronze war horn', troll_pearl: 'Troll pearl', goblin_gold: 'Goblin gold',
@@ -99,7 +104,7 @@ export const foodUnit = (g: Good) => FOOD_UNIT[g] ?? 1
 
 /** Goods counted in wagon loads (what one wagon carries), so the numbers mean something. Metals, cloth and
  *  the like are counted in pieces. */
-export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas']
+export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax']
 export const isBulk = (g: Good) => BULK.includes(g)
 export const BULK_UNIT = 'wagon loads'
 
@@ -160,7 +165,7 @@ export type BuildingId =
   | 'silver_refinery' | 'roasting_heap' | 'stable' | 'cart_shed'
   | 'nitre_beds' | 'powder_mill' | 'gunsmith' | 'siege_workshop' | 'coke_oven' | 'blast_furnace' | 'steelworks'
   | 'forager_camp' | 'lumber_camp' | 'hunting_lodge' | 'charcoal_kiln' | 'sawmill'
-  | 'pen' | 'dairy' | 'weaver'
+  | 'pen' | 'dairy' | 'weaver' | 'tailor'
   | 'outfitter' | 'smithy'
   // a nomad camp's wagons (see nomad.ts): they roll with the train
   | 'living_wagon' | 'store_wagon' | 'workshop_wagon'
@@ -204,6 +209,9 @@ export interface BuildingDef {
   /** share of its crew a building needs in each weekday season (1 if not listed): fields are sown in spring,
    *  idle in summer and reaped in autumn */
   labor?: Partial<Record<WeekSeason, number>>
+  /** what a field can grow (the first unless the player picks another, in Building.order): picked before the
+   *  spring sowing, and kept until winter clears the field */
+  crops?: Crop[]
   /** a grain crop: sown in spring, all of its food comes at the autumn harvest (see shift) */
   harvest?: boolean
   /** keeps a flock (see herds.ts) */
@@ -232,6 +240,20 @@ export interface BuildingDef {
   defence?: number
   morale?: number
   blurb: string
+}
+
+/** A crop a field can grow, and what a full crew reaps of it. */
+export interface Crop { id: string; name: string; produces: Goods }
+/** Flax reaped for each load of grain the same field would give (about the same worth of crop). */
+export const FLAX_PER_GRAIN = 2 / 7
+const CROPS = (grain: number): Crop[] => [
+  { id: 'wheat', name: 'Wheat & barley', produces: { grain } },
+  { id: 'flax', name: 'Flax', produces: { flax: Math.round(grain * FLAX_PER_GRAIN * 100) / 100 } },
+]
+/** What a building makes in a season, by the crop it's growing (fields) or as listed. */
+export function cropYield(def: BuildingDef, order: string | undefined, season: WeekSeason): Goods | undefined {
+  const c = def.crops ? def.crops.find((x) => x.id === order) ?? def.crops[0] : null
+  return producesIn(c ? { ...def, produces: c.produces } : def, season)
 }
 
 /** One thing a workshop can make: what goes in and what comes out in a night's shift. */
@@ -272,7 +294,7 @@ export function costIn(cost: Goods, w: Walls | undefined, m: Wall | undefined): 
 /** Each building's walls (see BuildingDef.walls). Furnaces, kilns and forges, and what holds water, are masonry. */
 const WALLS: Partial<Record<BuildingId, Walls>> = {
   house: 'any', granary: 'any', chapel: 'any', library: 'any', market: 'any', mill: 'any', smokehouse: 'any', stable: 'any',
-  cart_shed: 'any', weaver: 'any', outfitter: 'any', smithy: 'any', dairy: 'any', hunting_lodge: 'any', lumber_camp: 'any', siege_workshop: 'any',
+  cart_shed: 'any', weaver: 'any', tailor: 'any', outfitter: 'any', smithy: 'any', dairy: 'any', hunting_lodge: 'any', lumber_camp: 'any', siege_workshop: 'any',
   kiln: 'masonry', coke_oven: 'masonry', blast_furnace: 'masonry', steelworks: 'masonry', smelter: 'masonry', roasting_heap: 'masonry',
   bloomery: 'masonry', silver_refinery: 'masonry', bronze_foundry: 'masonry', charcoal_kiln: 'masonry', powder_mill: 'masonry',
   gunsmith: 'masonry', irrigation: 'masonry', salt_pans: 'masonry',
@@ -293,10 +315,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   market: B({ id: 'market', name: 'Market', role: 'any', size: 'big', cost: { timber: 6, stone: 6, copper: 2 }, morale: 2, blurb: 'Stands in the village on the cobbles. Cheaper caravans and better NPC rates.' }),
   // farming
   garden: B({ id: 'garden', name: 'Garden plots', role: 'farm', size: 'medium', cost: { timber: 1 }, terrain: ['grass', 'meadow', 'savannah'], produces: {}, seasonal: { spring: { worts: 2.53 }, summer: { dried_peas: 1.5 }, autumn: { turnips: 1.38 } }, crop: true, blurb: 'Tended all season, about 3 rations a worker of vegetables: worts (kale and leeks) in spring, peas in summer, turnips in autumn. Peas and turnips keep through winter; grain comes from fields.' }),
-  field: B({ id: 'field', name: 'Wheat field', role: 'farm', size: 'medium', cost: { timber: 2 }, terrain: ['grass', 'meadow'], produces: { grain: 7 }, harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Wheat and barley: sow it in spring (half a crew), leave it in summer, reap it in autumn (a full crew). Reaped well, 7 rations a worker, and half the village on the harvest feeds all of it. Unsown, it still gives a quarter in volunteer grain.' }),
-  mill: B({ id: 'mill', name: 'Mill & bakery', role: 'farm', size: 'big', cost: { stone: 6, timber: 6 }, consumes: { grain: 3 }, produces: { bread: 2 }, blurb: 'Grain to flour to bread: 3 grain bake 2 loaves. No more food than the grain, but bread lifts morale and weighs half as much to carry.' }),
+  field: B({ id: 'field', name: 'Wheat field', role: 'farm', size: 'medium', cost: { timber: 2 }, terrain: ['grass', 'meadow'], produces: { grain: 7 }, crops: CROPS(7), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Wheat and barley (or flax, for linen: pick the crop before the spring sowing): sow it in spring (half a crew), leave it in summer, reap it in autumn (a full crew). Reaped well, 7 rations a worker, and half the village on the harvest feeds all of it. Unsown, it still gives a quarter in volunteer grain.' }),
+  mill: B({ id: 'mill', name: 'Mill & bakery', role: 'farm', size: 'big', cost: { stone: 6, timber: 6 }, consumes: { grain: 6 }, produces: { bread: 4 }, blurb: 'A miller and the millstones do the work: one person grinds and bakes 6 loads of grain into 4 of bread a day. No more food than the grain, but bread lifts morale and weighs half as much to carry.' }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
-  irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back.' }),
+  irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back.' }),
   // port
   shore_fishery: B({ id: 'shore_fishery', name: 'Shore fishery', role: 'port', size: 'medium', cost: { timber: 2 }, nearTerrain: ['shallow', 'ocean'], river: true, produces: { fish: 3 }, blurb: 'Lines and shellfish, about 3 rations a worker; on the shore or a river. Fishing spears make it 5, boats 10.' }),
   smokehouse: B({ id: 'smokehouse', name: 'Smokehouse', role: 'port', size: 'medium', cost: { timber: 4, stone: 2 }, consumes: { fish: 2, timber: 0.5 }, produces: { smoked_fish: 1.6 }, blurb: 'Smoking dries fish out (2 fish make 1.6), but smoked fish keeps through winter. Put in an order to cure game with salt instead: cured meat keeps too, a pinch of salt to each ration.',
@@ -362,9 +384,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   siege_workshop: B({ id: 'siege_workshop', name: 'Siege workshop', role: 'forestry', size: 'big', cost: { planks: 6, timber: 4, iron: 1 }, blurb: 'Casts cannonballs of pig iron and great steel cannon (steel is the end of the metal ladder). Rams and siege towers are built on site by the siege party itself. Put in an order for which.',
     recipes: [
       { id: 'cannonballs', name: 'Cannonballs', consumes: { pig_iron: 1, charcoal: 1 }, produces: { cannonballs: 3 } },
-      { id: 'cannon', name: 'Steel cannon', consumes: { steel: 3, charcoal: 2 }, produces: { cannon: 0.25 } },
+      { id: 'cannon', name: 'Steel cannon', consumes: { steel: 3, charcoal: 2 }, produces: { cannon: 0.5 } },
     ] }),
-  weaver: B({ id: 'weaver', name: 'Weaver', role: 'herding', size: 'big', cost: { timber: 6, planks: 2 }, consumes: { wool: 2 }, produces: { cloth: 1 }, blurb: 'Cloth for clothes and sails.' }),
+  weaver: B({ id: 'weaver', name: 'Weaver', role: 'herding', size: 'big', cost: { timber: 6, planks: 2 }, consumes: { wool: 2 }, produces: { cloth: 1 }, blurb: 'Spins and weaves: woollen cloth from your sheep\'s wool (for tunics and cloaks, and sails), or linen from flax (for shirts and smocks). Put in an order for which.',
+    recipes: [
+      { id: 'wool', name: 'Woollen cloth', consumes: { wool: 2 }, produces: { cloth: 1 } },
+      { id: 'linen', name: 'Linen', consumes: { flax: 2 }, produces: { linen: 1 } },
+    ] }),
+  tailor: B({ id: 'tailor', name: 'Tailor & cobbler', role: 'herding', size: 'medium', cost: { timber: 3, planks: 2 }, blurb: 'Sews clothes (a linen shirt under a woollen tunic and cloak: 10 sets from half a bolt of each; from one cloth alone, plainer clothes and only 6 sets), and stitches leather into shoes (10 pairs from a hide). Everyone wears out a set and a pair in a month. Put in an order for which.',
+    recipes: [
+      { id: 'clothes', name: 'Clothes (linen & wool)', consumes: { linen: 0.5, cloth: 0.5 }, produces: { clothes: 10 } },
+      { id: 'woollens', name: 'Plain woollens', consumes: { cloth: 1 }, produces: { clothes: 6 } },
+      { id: 'linens', name: 'Plain linens', consumes: { linen: 1 }, produces: { clothes: 6 } },
+      { id: 'shoes', name: 'Shoes', consumes: { leather: 1 }, produces: { shoes: 10 } },
+    ] }),
   // explorer
   outfitter: B({ id: 'outfitter', name: 'Outfitter', role: 'explorer', size: 'big', cost: { timber: 4, leather: 2 }, defence: 2, blurb: 'Packs and gear for expeditions, and kit for soldiers: bows, shields, leather jerkins and scaling ladders. Put in an order for which.',
     recipes: [

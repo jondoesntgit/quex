@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
 import { builderOf, carried, carryCap, HEARTH_CAP, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
 import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
-import { canFillIn, catchUpDays, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
+import { validate, canFillIn, catchUpDays, localHour, offPoints, SICK_BY_HOUR, onVacation, vacationDay, vacationOf, REST_SCORE, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
 import { hands, jobs, needOf, people, roomIn, spare, storesFull, toolsAtWork } from '../game/workers'
@@ -19,6 +19,7 @@ import { FAMILY_WORLD, SANDBOX_WORLD, worldUrl } from '../app/worlds'
 import { winterPrep } from '../game/winter'
 import { Icon } from './Icon'
 import { Focus, GettingStarted, useStep } from './Advisor'
+import { NEED_LABEL, aidFrom, callForAid, type NeedKind, type Needs } from '../game/clothes'
 
 /** The days of this week that can still be filled in, today, and the days ahead to plan: a strip to pick which day
  *  you're looking at (k: days from today). */
@@ -31,13 +32,14 @@ function DayStrip({ game, p, today, ahead, setAhead }: { game: Game; p: Player; 
         const k = j - past
         const d = addDays(today, k)
         const planned = PLAN_SIZES.filter((_, i) => game.label(p.id, d, i).trim()).length
+        const off = p.days[d]?.slots.filter((x) => x.off).length ?? 0
         const rest = isSabbath(d)
         const name = new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
         return (
           <button key={d} role="tab" aria-selected={ahead === k} className={`day ${ahead === k ? 'on' : ''} ${k === 0 ? 'today' : ''} ${k < 0 ? 'past' : ''}`} onClick={() => setAhead(k)}
             title={rest ? `${k === 0 ? 'Today: ' : ''}Sabbath, a day of rest: just your habits` : k < 0 ? `${dayName(d)}: ${dayScore(p.days[d])}/100. Fill it in until Friday` : `${k === 0 ? 'Today: ' : ''}${planned} of 6 tasks named`}>
             <span>{name}</span>
-            <span className="planned" aria-hidden>{rest ? 'rest' : k < 0 ? `${dayScore(p.days[d])}` : `${'•'.repeat(planned)}${'·'.repeat(6 - planned)}`}</span>
+            <span className="planned" aria-hidden>{rest ? 'rest' : k < 0 ? `${dayScore(p.days[d])}` : off >= 6 ? 'off' : `${'•'.repeat(Math.min(planned, 6 - off))}${'·'.repeat(Math.max(0, 6 - off - planned))}${'–'.repeat(off)}`}</span>
           </button>
         )
       })}
@@ -55,6 +57,7 @@ function PastDay({ game, p, date, editable }: { game: Game; p: Player; date: str
   // on a Saturday only yesterday's tasks are still open (the week's habits closed with Friday)
   const habitsOpen = canFillIn(p, date, at())
   const label = new Date(date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  if (vacationDay(p, date)) return <OnVacation p={p} when={label} />
   const set = (slot: number, status: TaskStatus) =>
     game.dispatch({ t: 'progress', id: eventId(), at: at(), playerId: p.id, date, slot, status })
   const rest = isSabbath(date)
@@ -67,8 +70,9 @@ function PastDay({ game, p, date, editable }: { game: Game; p: Player; date: str
           : 'Did something yesterday but forgot to tick it? Tick it off here: it still earns its action and the extra harvest. Ticks only go up.'}
       </p>
       {rest && <p className="sabbath">A day of rest: no tasks, just your habits.</p>}
+      {!rest && editable && <SickDay game={game} p={p} date={date} />}
       {!rest && slots.map((s, i) => (
-        <div className="slot" key={i}>
+        <div className={`slot ${'off' in s && s.off ? 'off' : ''}`} key={i}>
           <span className={`size ${s.size}`}>{SIZE_LABEL[s.size as keyof typeof SIZE_LABEL]} {SIZE_POINTS[s.size as keyof typeof SIZE_POINTS]}</span>
           <LabelInput game={game} pid={p.id} date={date} slot={i} readOnly={!editable} placeholder="—" />
           <div className="tri" role="group" aria-label="progress">
@@ -99,6 +103,49 @@ function PastDay({ game, p, date, editable }: { game: Game; p: Player; date: str
   )
 }
 
+/** What a village calling for aid lacks, in words. */
+const needsText = (n: Needs) => (Object.keys(n) as NeedKind[]).filter((k) => n[k] > 0.005).map((k) => NEED_LABEL[k](n[k])).join(', ')
+
+/** A neighbour calling for aid (their player is ill, and the stores won't last the night): what they lack, and a button
+ *  to send what you can spare of it. */
+function AidCall({ game, p, o }: { game: Game; p: Player; o: Player }) {
+  const [asking, setAsking] = useState(false)
+  const at = game.now().toISOString()
+  const call = callForAid(game.state, o, at)
+  const mine = game.state.villages[p.villageId]
+  const theirs = game.state.villages[o.villageId]
+  if (!call || !mine || !theirs || o.id === p.id) return null
+  const goods = aidFrom(mine, call)
+  const can = Object.keys(goods).length > 0
+  const send = () => {
+    setAsking(false)
+    const e = { t: 'aid' as const, id: eventId(), at: game.now().toISOString(), playerId: p.id, to: theirs.id, goods }
+    if (!validate(game.state, game.world, e)) game.dispatch(e)
+  }
+  return (
+    <div className="sabbath" style={{ marginTop: 6 }}>
+      🤒 <b>{theirs.name} is ill!</b> {o.name} can't see to it today, and it needs {needsText(call)} to get through the night.{' '}
+      {can ? <button className="btn primary" onClick={() => setAsking(true)}>🤲 Send aid</button> : <span className="muted">You have none of it to spare.</span>}
+      {asking && <Confirm title={`Send aid to ${theirs.name}`} spends={[fmtGoods(goods)]} gets={[`${theirs.name} gets through the night`, `Your village's morale +3`]}
+        notes={['Free: your neighbours carry it over at once. Only what they lack is sent.']} yes="Send it" no="Not now" onYes={send} onNo={() => setAsking(false)} />}
+    </div>
+  )
+}
+
+/** A day away on vacation: nothing to tick. */
+function OnVacation({ p, when }: { p: Player; when: string }) {
+  const now = onVacation(p)
+  return (
+    <div>
+      <h3 style={{ margin: '4px 0' }}>{when} · 🏖️ Vacation</h3>
+      <p className="sabbath">
+        {now ? <>You're on vacation. Your village waits just as you left it: nothing is made or eaten, morale stays put, and no newcomers come.
+          Tap <b>I'm back</b> under Account when you're home.</> : 'You were away on vacation: the village waited for you.'}
+      </p>
+    </div>
+  )
+}
+
 /** Saturday, past or ahead: nothing to tick or plan. */
 function Sabbath({ when }: { when: string }) {
   return (
@@ -113,19 +160,51 @@ function Sabbath({ when }: { when: string }) {
 function PlanDay({ game, p, date, editable }: { game: Game; p: Player; date: string; editable: boolean }) {
   const label = new Date(date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
   if (isSabbath(date)) return <Sabbath when={label} />
+  if (vacationDay(p, date)) return <OnVacation p={p} when={label} />
+  const offs = PLAN_SIZES.map((_, i) => !!p.days[date]?.slots[i]?.off)
+  const setOff = (off: number[]) => game.dispatch({ t: 'dayoff', id: eventId(), at: game.now().toISOString(), playerId: p.id, date, off })
+  const toggle = (i: number) => setOff(offs.flatMap((o, k) => ((k === i ? !o : o) ? [k] : [])))
+  const holiday = offs.every(Boolean)
   return (
     <div>
-      <h3 style={{ margin: '4px 0' }}>Plan · {label}</h3>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h3 style={{ margin: '4px 0' }}>Plan · {label}</h3>
+        {editable && <button className={`btn ${holiday ? 'primary' : ''}`} onClick={() => setOff(holiday ? [] : PLAN_SIZES.map((_, k) => k))}
+          title="Take the whole day off (a holiday): nothing to do, and the village's morale doesn't mind">🌴 {holiday ? 'Holiday' : 'Make it a holiday'}</button>}
+      </div>
       <p className="muted" style={{ margin: '0 0 6px' }}>
-        {editable ? 'Write the tasks for this day now; tick them off when it comes. One big, two medium, three small.' : 'Planned for this day.'}
+        {editable ? 'Write the tasks for this day now; tick them off when it comes. One big, two medium, three small. Not going to get to one? Tap 🌴 to plan it off: morale won\'t mind, but the village only works for what you do.' : 'Planned for this day.'}
       </p>
-      {PLAN_SIZES.map((size, i) => (
-        <div className="slot plan" key={i}>
+      {holiday ? <p className="sabbath">🌴 A day off. No tasks planned: the village's morale holds steady, it does a little work on its own, and your perfect-day streak waits for you.</p>
+        : PLAN_SIZES.map((size, i) => (
+        <div className={`slot plan ${editable ? 'offable' : ''} ${offs[i] ? 'off' : ''}`} key={i}>
           <span className={`size ${size}`}>{SIZE_LABEL[size]} {SIZE_POINTS[size]}</span>
-          <LabelInput game={game} pid={p.id} date={date} slot={i} readOnly={!editable}
-            placeholder={!editable ? '—' : size === 'big' ? 'The one big thing…' : size === 'medium' ? 'A medium task…' : 'A small task…'} />
+          {offs[i] ? <span className="muted offnote">Off: not planned this day</span> : <LabelInput game={game} pid={p.id} date={date} slot={i} readOnly={!editable}
+            placeholder={!editable ? '—' : size === 'big' ? 'The one big thing…' : size === 'medium' ? 'A medium task…' : 'A small task…'} />}
+          {editable && <button className={`btn offbtn ${offs[i] ? 'on' : ''}`} onClick={() => toggle(i)} title={offs[i] ? 'Plan it back on' : 'Plan this one off'} aria-pressed={offs[i]}>🌴</button>}
         </div>
       ))}
+    </div>
+  )
+}
+
+/** Today's sick-day button (in the morning only): take the tasks not done yet off. */
+function SickDay({ game, p, date }: { game: Game; p: Player; date: string }) {
+  const d = p.days[date]
+  const morning = localHour(p, game.now().toISOString()) < SICK_BY_HOUR
+  if (!morning && !d?.sick) return null
+  const left = PLAN_SIZES.map((_, k) => k).filter((k) => (d?.slots[k]?.status ?? 'none') !== 'full')
+  const send = (off: number[]) => game.dispatch({ t: 'dayoff', id: eventId(), at: game.now().toISOString(), playerId: p.id, date, off, sick: off.length > 0 })
+  const call = callForAid(game.state, p, game.now().toISOString())
+  if (d?.sick) return (
+    <p className="sabbath">🤒 Sick day: the tasks you hadn't done are off. Rest up: the village's morale won't mind, and your streak waits.
+      {call ? <> The stores won't see the village through tonight, so your neighbours have been asked for {needsText(call)}. If nobody comes, it makes do: nobody leaves, and it takes half the knock.</> : ' The stores will see the village through tonight.'}
+      {morning && <> <button className="btn" onClick={() => send([])}>Feeling better</button></>}</p>
+  )
+  if (!left.length) return null
+  return (
+    <div className="row" style={{ justifyContent: 'flex-end', margin: '4px 0' }}>
+      <button className="btn" onClick={() => send(left)} title={`Before ${SICK_BY_HOUR}:00: take today's tasks off, so morale doesn't mind`}>🤒 I'm sick today</button>
     </div>
   )
 }
@@ -157,13 +236,22 @@ export function TodayPanel({ game, p }: { game: Game; p: Player }) {
     </div>
   )
 
+  if (vacationDay(p, date)) return (
+    <div>
+      <DayStrip game={game} p={p} today={today} ahead={ahead} setAhead={setAhead} />
+      <OnVacation p={p} when="Today" />
+    </div>
+  )
+  const leaving = vacationOf(p, date)
+
   return (
     <div>
       <DayStrip game={game} p={p} today={today} ahead={ahead} setAhead={setAhead} />
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0 }}>Today · {rest ? 'Sabbath' : `${dayScore(day)}/100`}</h3>
+        <h3 style={{ margin: 0 }}>Today · {rest ? 'Sabbath' : `${dayScore(day)}/100`}{!rest && offPoints(day) > 0 && <span className="muted" style={{ fontWeight: 'normal' }}> · 🌴 {slots.filter((x) => 'off' in x && x.off).length} off</span>}</h3>
         {!rest && <span className="muted">{mine ? 'Task names are private to you' : `Only ${p.name} and their family see these`}</span>}
       </div>
+      {leaving && !rest && <p className="sabbath">🏖️ {leaving.until ? 'Welcome back!' : "You're off on vacation."} If you finish {REST_SCORE} points of today's tasks, tonight goes as usual; otherwise the village waits tonight too.</p>}
       {rest && <p className="sabbath">A day of rest: no tasks today, just your habits. The village rests too, and tonight counts like a frozen day.</p>}
       {mine && <GettingStarted game={game} p={p} />}
       <WinterNudge game={game} p={p} />
@@ -211,7 +299,7 @@ export function TodayPanel({ game, p }: { game: Game; p: Player }) {
         </div>
       )}
 
-      {!rest && <>
+      {!rest && !leaving && <>
       <h3><Icon name="freeze" size={16} /> Freezes</h3>
       <div className="row">
         <span className="muted">{p.freezes} left this week. A frozen day is shown to neighbours.</span>
@@ -438,12 +526,12 @@ export function PartyPanel({ game, p, onAddFriend, onManage }: { game: Game; p: 
         return (
           <div key={o.id} style={{ padding: '6px 0', borderBottom: '1px dashed var(--paper-2)' }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <b>{o.name}{o.id === p.id ? ' (you)' : ''}{game.isSupervised(o.id) && <span className="muted" title={`Looked after by ${game.guardianNames(o.id).join(' & ')}`}> 👪</span>}</b>
+              <b>{o.name}{o.id === p.id ? ' (you)' : ''}{onVacation(o) && <span title="On vacation: their village waits for them"> 🏖️</span>}{game.isSupervised(o.id) && <span className="muted" title={`Looked after by ${game.guardianNames(o.id).join(' & ')}`}> 👪</span>}</b>
               <span className="muted">{v?.name} · habits {o.habits.length}/{o.habitSlots}</span>
             </div>
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span className="pips">
-                {(d?.slots ?? []).map((s, i) => <span key={i} className={`pip ${s.status} ${d?.frozen ? 'frozen' : ''}`} title={s.size} />)}
+                {(d?.slots ?? []).map((s, i) => <span key={i} className={`pip ${s.status} ${d?.frozen ? 'frozen' : ''} ${s.off ? 'off' : ''}`} title={s.off ? `${s.size}: planned off` : s.size} />)}
                 {!d && <span className="muted">no check-in yet today</span>}
               </span>
               <WeekHistory game={game} o={o} />
@@ -454,6 +542,7 @@ export function PartyPanel({ game, p, onAddFriend, onManage }: { game: Game; p: 
                 <button className="btn primary" onClick={() => onManage(o.id)}>Set & check tasks</button>
               )}
             </div>
+            <AidCall game={game} p={p} o={o} />
             {v && <WishesLine them={v} you={game.state.villages[p.villageId] ?? null} />}
           </div>
         )

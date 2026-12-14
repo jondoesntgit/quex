@@ -2,7 +2,7 @@ import { shown } from '../game/amount'
 import { useState } from 'react'
 import { GOOD_LABEL, type Good, type Goods } from '../game/data'
 import { playerDate } from '../game/calendar'
-import { CARAVAN_ROADS, COPPER_PER_SILVER, WAGON_ROADS, WEIGHT, inCopper, askFor, bidFor, merchants, reach, weigh, type Merchant } from '../game/market'
+import { CARAVAN_ROADS, COPPER_PER_SILVER, WAGON_ROADS, WEIGHT, inCopper, askFor, bidFor, merchants, VESSELS, reach, weigh, type Merchant } from '../game/market'
 import { validate } from '../game/reducer'
 import type { Player } from '../game/types'
 import { eventId, type Game } from '../app/store'
@@ -82,7 +82,8 @@ function Barter({ game, p, m, onBack }: { game: Game; p: Player; m: Merchant; on
   const clean = (g: Goods) => Object.fromEntries(Object.entries(g).filter(([, n]) => (n ?? 0) > 0)) as Goods
   const deal = weigh(m, give, take)
   const theirs = Object.entries(m.wares) as [Good, number][]
-  const mine = (Object.entries(v.goods) as [Good, number][]).filter(([, n]) => n >= 1)
+  // boats and ships go only to a merchant ship at a harbour; the flock stays in its pens
+  const mine = (Object.entries(v.goods) as [Good, number][]).filter(([g, n]) => n >= 1 && (m.docked || !VESSELS.includes(g)))
   const step = (set: (g: Goods) => void, g: Goods, x: Good, d: number, max: number) =>
     set({ ...g, [x]: Math.max(0, Math.min(max, (g[x] ?? 0) + d * stepOf(x))) })
   const pct = deal.asked > 0 ? Math.min(1, deal.offered / deal.asked) : 0

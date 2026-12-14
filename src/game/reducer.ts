@@ -13,7 +13,7 @@ import {
   ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
-import { barterProblem, noteTrade, VALUE, WEIGHT, weightOf } from './market'
+import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
 import { shown, shownCost } from './amount'
 import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
@@ -28,6 +28,7 @@ import { STRATEGIES, type Fate } from './battle'
 import { type Odds, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
 import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
 import { workArea } from '../world/sight'
+import { AID_MORALE, BAREFOOT_MORALE, CLOTHES_FROM, RAGGED_FUEL, RAGGED_MORALE, SICK_EASE, WEAR_NIGHTS, aidProblem, aidedToday, callForAid, todayOf, wear } from './clothes'
 import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
@@ -81,6 +82,48 @@ export function dayScore(d: DayRecord | undefined): number {
   return (d.slots ?? []).reduce((a, s) => a + SIZE_POINTS[s.size] * (s.status === 'full' ? 1 : s.status === 'half' ? 0.5 : 0), 0)
 }
 
+// ------------------------------------------------------------------ days off
+
+/** What a day's slots planned off (and not done after all) add to its score for morale: half their points, the
+ *  neutral middle, so a slot off neither cheers the village nor disappoints it. The work counts them as not done. */
+export function offPoints(d: DayRecord | undefined): number {
+  return (d?.slots ?? []).reduce((a, s) => a + (s.off && s.status !== 'full' ? SIZE_POINTS[s.size] / 2 : 0), 0)
+}
+/** A lighter day done: some slots planned off, and every other one done. It holds the perfect-day streak (as a
+ *  Saturday does) without adding to it. */
+export function lightDayDone(d: DayRecord | undefined): boolean {
+  return !!d && d.slots.some((s) => s.off && s.status !== 'full') && d.slots.every((s) => s.off || s.status === 'full')
+}
+/** Until when (the player's own clock) a sick day can be called. */
+export const SICK_BY_HOUR = 12
+/** The player's clock hour at a moment. */
+export const localHour = (p: Player, at: string) => new Date(Date.parse(at) + p.tz * 60_000).getUTCHours()
+
+// ------------------------------------------------------------------ vacations
+
+/** Is the player away on vacation now? */
+export const onVacation = (p: Player) => !!p.vacations?.some((x) => !x.until)
+/** The vacation a day is part of, if any (counting the day the player left and the day they came back). */
+export const vacationOf = (p: Player, date: ISODate) => p.vacations?.find((x) => date >= x.from && (!x.until || date <= x.until))
+/** Is a day one of a vacation's whole days, away from morning to night (not the day the player left or came back)?
+ *  There are no tasks or habits to tick on it. */
+export function vacationDay(p: Player, date: ISODate): boolean {
+  const x = vacationOf(p, date)
+  return !!x && date > x.from && (!x.until || date < x.until)
+}
+/** Does the village stand still tonight: no work, no meals, no morale change, no newcomers, no lambs, no raids? A
+ *  vacation's whole days do; the day the player left and the day they came back do too, unless at least
+ *  REST_SCORE of the day's tasks were done (then the night goes as usual). */
+export function stillNight(p: Player, d: DayRecord | undefined, date: ISODate): boolean {
+  if (!vacationOf(p, date)) return false
+  return vacationDay(p, date) || dayScore(d) < REST_SCORE
+}
+/** How long a vacation is kept once it's over: long enough for any day it touched to be filled in. */
+const VACATION_KEPT = 14
+const AWAY = "You're on vacation: tap “I'm back” under Account first"
+const WAS_AWAY = 'You were away on vacation that day'
+const awayProblem = (p: Player, date: ISODate) => (vacationDay(p, date) ? (onVacation(p) && !vacationOf(p, date)?.until ? AWAY : WAS_AWAY) : null)
+
 export function cellIndex(world: World, col: number, row: number) {
   return row * world.width + col
 }
@@ -129,7 +172,7 @@ export const KEEP_TOKENS_FROM = '2026-11-21T12:00:00.000Z'
  *  costs the village morale or growth. */
 export const SABBATH_FROM = '2026-11-21T12:00:00.000Z'
 /** A Sabbath's score for the night's tick: the same floor a freeze gives. */
-const REST_SCORE = 60
+export const REST_SCORE = 60
 /** From this moment newcomers settle on the winter night itself (Saturday night), if nobody went hungry on it;
  *  before, they came the night after (Sunday), if Saturday hadn't gone hungry. */
 export const SETTLE_SATURDAY_FROM = '2026-12-08T14:00:00.000Z'
@@ -649,6 +692,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (ev.slot < 0 || ev.slot >= PLAN_SIZES.length) return 'No such slot'
       if (isSabbath(ev.date) && ev.at >= SABBATH_FROM) return 'Saturday is a day of rest: no tasks, just your habits'
       if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
+      if (awayProblem(p, ev.date)) return awayProblem(p, ev.date)
       if (d?.ticked) {
         if (!lateTick(p, ev) && !canFillIn(p, ev.date, ev.at)) return ev.at >= CATCH_UP_FROM ? FILL_IN_CLOSED : 'That day is already over'
         const val = (st: string) => (st === 'full' ? 1 : st === 'half' ? 0.5 : 0)
@@ -659,6 +703,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
     case 'habit':
       if (!p.habits.some((h) => h.id === ev.habitId)) return 'Unknown habit'
       if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
+      if (awayProblem(p, ev.date)) return awayProblem(p, ev.date)
       if (p.days[ev.date]?.ticked) {
         if (!canFillIn(p, ev.date, ev.at)) return ev.at >= CATCH_UP_FROM ? FILL_IN_CLOSED : 'That day is already over'
         if (!ev.done) return "A past day's habits can only be ticked, not unticked"
@@ -684,6 +729,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (!h.goal) return 'Set a daily target first'
       if (!Number.isFinite(ev.amount) || ev.amount === 0 || Math.abs(ev.amount) > 100_000) return 'Enter an amount'
       if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
+      if (awayProblem(p, ev.date)) return awayProblem(p, ev.date)
       if (p.days[ev.date]?.ticked) {
         if (!canFillIn(p, ev.date, ev.at)) return ev.at >= CATCH_UP_FROM ? FILL_IN_CLOSED : 'That day is already over'
         if (ev.amount < 0) return "A past day's amounts can only be added to"
@@ -695,6 +741,32 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (p.freezes <= 0) return 'No freezes left this week'
       if (p.days[ev.date]?.frozen) return 'Already frozen'
       if (p.days[ev.date]?.ticked) return 'That day is already over'
+      if (vacationOf(p, ev.date)) return 'A vacation day needs no freeze: the village waits for you'
+      return null
+    case 'dayoff': {
+      const today = playerDate(ev.at, p.resetHour, p.tz)
+      if (!Array.isArray(ev.off) || ev.off.some((k) => !Number.isInteger(k) || k < 0 || k >= PLAN_SIZES.length)) return 'No such slot'
+      if (isSabbath(ev.date) && ev.at >= SABBATH_FROM) return 'Saturday is already a day of rest'
+      if (vacationDay(p, ev.date)) return 'That day is part of your vacation'
+      if (ev.date < today || p.days[ev.date]?.ticked) return 'That day is already over'
+      if (ev.date === today) {
+        if (!ev.sick) return "Plan a day off before it starts. Today's tasks can only come off if you're sick, in the morning"
+        if (localHour(p, ev.at) >= SICK_BY_HOUR) return `Call in sick in the morning (before ${SICK_BY_HOUR}:00)`
+      }
+      return null
+    }
+    case 'aid': {
+      const to = s.villages[ev.to]
+      if (!v) return 'Unknown village'
+      if (!to || to.id === v.id) return 'No such village'
+      return aidProblem(v, callForAid(s, s.players[to.playerId], ev.at), ev.goods ?? {})
+    }
+    case 'vacation':
+      if (ev.on) {
+        if (onVacation(p)) return "You're already on vacation"
+        if (p.days[ev.date]?.ticked) return 'That day is already over'
+        if (p.lastTick && ev.date <= p.lastTick) return 'That day is already over'
+      } else if (!onVacation(p)) return "You're not on vacation"
       return null
     case 'abandon':
       return null
@@ -716,6 +788,13 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
     case 'order': {
       const b = v.buildings.find((x) => x.id === ev.building)
       if (!b) return 'No such building'
+      const crops = BUILDINGS[b.type].crops
+      if (crops) {
+        if (!crops.some((c) => c.id === ev.recipe)) return "It can't grow that"
+        // the crop is picked before the spring sowing (or the day the field goes in), and kept till winter clears it
+        if ((b.sown ?? 1) > 0 && b.builtOn !== playerDate(ev.at, p.resetHour, p.tz)) return 'The crop is in: pick another once winter clears the field'
+        return null
+      }
       const r = BUILDINGS[b.type].recipes?.find((x) => x.id === ev.recipe)
       if (!r || (r.nomad && !v.nomad)) return "It can't make that"
       if (r.fitting && r.fitting !== b.fitting) return `Install a ${GOOD_LABEL[r.fitting].toLowerCase()} first`
@@ -737,6 +816,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       const g = Object.entries(ev.goods ?? {}).filter(([, n]) => (n ?? 0) > 0)
       if (!g.length) return 'Load some goods'
       if (g.some(([, n]) => !Number.isFinite(n))) return 'Load some goods'
+      if (g.some(([x]) => VESSELS.includes(x as Good))) return "Boats and ships don't go by caravan: they change hands only at a harbour"
       if (!hasGoods(v, ev.goods)) return 'Not enough goods'
       const cap = returnCap(world, s, c)
       const all = { ...c.back }
@@ -1092,6 +1172,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!to || to.id === v.id) return 'Pick a neighbour village'
       const total = Object.values(ev.goods ?? {}).reduce((a, n) => a + (n ?? 0), 0)
       if (total <= 0) return 'Load some goods'
+      if (Object.keys(ev.goods ?? {}).some((g) => VESSELS.includes(g as Good) && (ev.goods![g as Good] ?? 0) > 0)) return "Boats and ships don't go by caravan: they change hands only at a harbour"
       const crew = ev.crew ?? 0
       if (!Number.isInteger(crew) || crew < 1) return 'Someone has to go with it: pick its people'
       if (crew > spare(v, seasonAt(p, ev.at))) return `Only ${spare(v, seasonAt(p, ev.at))} people are free (the rest are working)`
@@ -1360,6 +1441,7 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
   moveWells(s, world, ev.at)
   warnOfOrcs(s, world, ev.at)
   foodUpdate(s, world, ev.at)
+  giveClothes(s, ev.at)
   giveWells(s, world, ev.at)
   giveStaff(s, world, ev.at)
   if (err) {
@@ -1408,6 +1490,48 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       log(s, ev.at, p.id, `${P(p)} used a freeze for ${ev.date}.`, 'info')
       return s
     }
+    case 'dayoff': {
+      const d = ensureDay(p, ev.date)
+      d.slots.forEach((x, k) => { if (ev.off.includes(k) && x.status !== 'full') x.off = true; else delete x.off })
+      const was = !!d.sick
+      if (ev.sick && d.slots.some((x) => x.off)) d.sick = true
+      else delete d.sick
+      if (d.sick && !was) log(s, ev.at, p.id, `🤒 ${P(p)} is ill today.`, 'info')
+      return s
+    }
+    case 'aid': {
+      const v = s.villages[p.villageId], to = s.villages[ev.to]
+      addGoods(v, ev.goods, -1)
+      addGoods(to, ev.goods)
+      // the giver's village is cheered, once a day for each village it helps
+      const date = todayOf(s.players[to.playerId], ev.at)
+      const helped = aidedToday(to, date)
+      if (!helped.includes(v.id)) {
+        to.aided = { date, from: [...helped, v.id] }
+        v.morale = cheer(v.morale + AID_MORALE)
+      }
+      log(s, ev.at, p.id, `🤲 ${P(p)} sent aid to ${V(to)}: ${fmtGoods(ev.goods)}.`, 'good')
+      return s
+    }
+    case 'vacation': {
+      const list = (p.vacations ??= [])
+      const now = list.find((x) => !x.until)
+      if (ev.on) {
+        // back today and off again: the same vacation goes on
+        const last = list[list.length - 1]
+        if (last?.until === ev.date) delete last.until
+        else list.push({ from: ev.date })
+        p.vacations = list.filter((x) => !x.until || x.until >= addDays(ev.date, -VACATION_KEPT))
+        log(s, ev.at, p.id, `🏖️ ${P(p)} went on vacation: the village waits for them just as it is.`, 'info')
+      } else if (now) {
+        now.until = ev.date
+        // back the same day: there was no vacation
+        if (now.from === ev.date) p.vacations = list.filter((x) => x !== now)
+        if (!p.vacations.length) delete p.vacations
+        log(s, ev.at, p.id, `${P(p)} is back from vacation.`, 'info')
+      }
+      return s
+    }
     case 'seen': {
       const v = s.villages[p.villageId]
       if (v) v.seen = [...new Set([...(v.seen ?? []), ...ev.ids])].slice(-40)
@@ -1451,7 +1575,7 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       for (const i of rumourHexes(world, r)) if (!seen.has(i)) heard.add(i)
       v.rumoured = [...heard]
       v.heard = v.heard?.date === date ? { date, places: [...v.heard.places, ev.place] } : { date, places: [ev.place] }
-      v.rumours = [...(v.rumours ?? []), { at: ev.at, text: r.text, col: r.col, row: r.row, place: pl.name }].slice(-20)
+      v.rumours = [...(v.rumours ?? []), { at: ev.at, text: r.text, col: r.col, row: r.row, place: pl.name }].slice(-60)
       // the world log says only that they listened: what they heard is theirs to find (or to tell in the party log)
       log(s, ev.at, p.id, `At ${pl.name}, ${P(p)} stopped to hear the gossip.`, 'info')
       return s
@@ -1484,6 +1608,8 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       p.resetHour = l.resetHour
       p.resetChangedAt = l.resetChangedAt
       p.tz = l.tz
+      if (l.vacations?.length) p.vacations = structuredClone(l.vacations)
+      else delete p.vacations
       for (const before of amended.sort((a, b) => (a.date < b.date ? -1 : 1))) amendNights(s, world, p, before, ev.at)
       if (gone && ev.why) log(s, ev.at, p.id, `${gone} action${gone === 1 ? '' : 's'} ${ev.why}.`, 'info')
       return s
@@ -1738,7 +1864,7 @@ function clearForCity(world: World, s: GameState, i: number, at: string): number
 function welcome(s: GameState, v: Village, at: string, kind: 'update' | 'winter', people: number) {
   if (people < 1) return
   const origin = originFor(`${v.id}|${at.slice(0, 10)}|${kind}`)
-  const goods = travelFood(people, origin)
+  const goods: Goods = { ...travelFood(people, origin), ...(at >= CLOTHES_FROM ? { clothes: round2(people / 2), shoes: round2(people / 2) } : {}) }
   if (kind === 'winter') v.population = round2(v.population + people)
   addGoods(v, goods)
   const a: Arrival = { id: `${kind}-${at.slice(0, 10)}`, at, kind, people, from: origin.name, goods }
@@ -1814,6 +1940,18 @@ function convertCheese(s: GameState, at: string) {
   for (const c of s.caravans ?? []) x(c.goods)
   for (const ds of Object.values(s.garrisons ?? {})) for (const d of ds) x(d.food)
   s.cheeseRations = true
+}
+
+/** From CLOTHES_FROM people wear out their clothes and shoes: every village (and every new one) is handed a spare set
+ *  of each for everyone, once, so nobody starts in rags. */
+function giveClothes(s: GameState, at: string) {
+  if (at < CLOTHES_FROM) return
+  for (const v of Object.values(s.villages)) {
+    if (v.clothed) continue
+    const n = Math.ceil(v.population)
+    addGoods(v, { clothes: n, shoes: n })
+    v.clothed = true
+  }
 }
 
 /** From this moment a village's square is laid out in its city: a well and a few homes spread over the
@@ -2083,6 +2221,8 @@ function progressInner(s: GameState, p: Player, ev: Extract<GameEvent, { t: 'pro
   const val = (st: string) => (st === 'full' ? 1 : st === 'half' ? 0.5 : 0)
   const delta = val(ev.status) - val(slot.status)
   slot.status = ev.status
+  // done after all: it's on again
+  if (ev.status !== 'none') delete slot.off
   const mine = p.tokens.filter((t) => t.date === ev.date && t.slot === ev.slot)
   if (delta > 0) {
     const half = mine.find((t) => t.strength < 1)
@@ -2325,11 +2465,11 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       let existing = buildingAt(s, ev.col, ev.row)
       const target = def.mine ? digTarget(world, s, v, def, ev.col, ev.row) : null
       const digOf = (_d: typeof def) => (target !== null && target !== i ? { dig: target } : {})
-      let carried: Pick<Building, 'sown' | 'sownWet'> = {}
+      let carried: Pick<Building, 'sown' | 'sownWet' | 'order'> = {}
       if (existing && !(existing.building.type === def.id && existing.building.progress < 1)) {
         // pulled down to make room: the materials come back
         const old = existing.building
-        if (def.upgrades) carried = { sown: old.sown, sownWet: old.sownWet } // an upgraded field keeps its crop
+        if (def.upgrades) carried = { sown: old.sown, sownWet: old.sownWet, ...(old.order ? { order: old.order } : {}) } // an upgraded field keeps its crop
         addGoods(v, refundOf(v, old, ev.at))
         v.buildings = v.buildings.filter((b) => b !== old)
         log(s, ev.at, p.id, `${P(p)} pulled down the ${BUILDINGS[old.type].name.toLowerCase()}: ${fmtGoods(refundOf(v, old, ev.at)) || 'nothing'} back in the stores.`, 'info')
@@ -3002,6 +3142,9 @@ export function digRoads(s: GameState, world: World, at: string) {
   for (const v of Object.values(s.villages)) {
     const plan = v.roadPlan
     if (!plan?.length || !(v.roadCrew && v.roadCrew > 0)) continue
+    // a road team waits while its player is on vacation (and doesn't make up the time after)
+    const owner = s.players[v.playerId]
+    if (owner && onVacation(owner)) { v.roadAt = at; continue }
     const was = v.roadAt ? Date.parse(v.roadAt) : now
     if (now <= was) continue
     v.roadAt = at
@@ -3291,7 +3434,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   if (b.type === 'workshop_wagon' && b.fitting === 'forge_kit' && (v.goods.anvil ?? 0) <= 0) { why('No anvil to work on: buy one from a caravan at a trading post', '×0'); return {} }
   const options = def0.recipes?.filter((r) => !r.fitting || r.fitting === b.fitting)
   const recipe = options?.length ? options.find((r) => r.id === b.order) ?? options[0] : null
-  const def = recipe ? { ...def0, consumes: recipe.consumes, produces: recipe.produces } : def0
+  const crop = def0.crops ? def0.crops.find((c) => c.id === b.order) ?? def0.crops[0] : null
+  const def = recipe ? { ...def0, consumes: recipe.consumes, produces: recipe.produces } : crop ? { ...def0, produces: crop.produces } : def0
   // it makes as much as it has hands for
   const season = weekSeason(date)
   const st = staffing(v, b, season)
@@ -3419,7 +3563,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
  *  day leave it as it was, any other day starts it again. */
 export function streakAfter(p: Player, d: DayRecord, date: ISODate, at: string): number {
   const n = p.taskStreak ?? 0
-  if ((isSabbath(date) && at >= SABBATH_FROM) || weekSeason(date) === 'winter' || d.frozen) return n
+  if ((isSabbath(date) && at >= SABBATH_FROM) || weekSeason(date) === 'winter' || d.frozen || lightDayDone(d)) return n
   return dayScore(d) >= 100 ? n + 1 : 0
 }
 
@@ -3594,9 +3738,12 @@ export const MORALE_PULL = 0.25
 export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, variety: number): MoralePart[] {
   const habitOn = (effect: string) => d.habitsDone.some((h) => p.habits.find((x) => x.id === h)?.effect === effect)
   const cheery = done(v).filter((b) => BUILDINGS[b.type].morale)
+  // slots planned off count as half done here (and only here)
+  const off = offPoints(d)
+  const tasks = Math.max(score, dayScore(d) + off)
   return [
     { label: 'Where it settles', value: MORALE_BASE, how: 'the starting point, before the rest' },
-    { label: `Today's tasks: ${score}/100`, value: (score - 50) / 5, how: 'finish your tasks: a perfect day adds 10, half a day nothing, none takes 10 away' },
+    { label: `Today's tasks: ${tasks}/100${off && tasks > score ? ` (${off} for tasks off)` : ''}`, value: (tasks - 50) / 5, how: 'finish your tasks: a perfect day adds 10, half a day nothing, none takes 10 away; a task planned off counts as half done' },
     { label: `Kinds of food eaten: ${variety}`, value: Math.max(-4, (variety - 2) * 3), how: 'a varied table: 3 for each kind past two (fields, gardens, fish, game, cheese, bread...)' },
     { label: cheery.length ? cheery.map((b) => BUILDINGS[b.type].name).join(', ') : 'Buildings that cheer', value: cheery.reduce((a, b) => a + (BUILDINGS[b.type].morale ?? 0), 0), how: `build a ${BUILDINGS.chapel.name} (+${BUILDINGS.chapel.morale}) or a ${BUILDINGS.market.name} (+${BUILDINGS.market.morale})` },
     { label: 'Devotions habit', value: habitOn('morale') ? 6 : 0, how: 'keep the devotions habit today (+6)' },
@@ -3607,6 +3754,7 @@ export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, 
 function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'tick' }>) {
   const v = s.villages[p.villageId]
   const d = ensureDay(p, ev.date)
+  if (stillNight(p, d, ev.date)) return vacationNight(s, world, p, v, d, ev)
   const season = weekSeason(ev.date)
   const winter = season === 'winter'
   const rng = rngFor(s.worldSeed, 'tick', p.id, ev.date)
@@ -3656,22 +3804,38 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
   if (short && winter) v.hungryWinter = ev.date
   const variety = eaten.size
   const moraleTarget = moraleParts(v, p, d, score, variety).reduce((a, x) => a + x.value, 0)
+  // a sick day: the village makes do as best it can, and is spared the worst of it
+  const ease = d.sick ? SICK_EASE : 1
   if (short) {
-    const harsh = winter ? 12 : 6
+    const harsh = (winter ? 12 : 6) * ease
     v.morale -= harsh
     notes.push(winter ? 'a hard winter — the stores ran out' : 'not enough food')
-    if (need > pop * EAT * 0.5 && v.population > 3 * HEADS) {
+    if (d.sick) notes.push('nobody left, though: they made do while you were ill')
+    else if (need > pop * EAT * 0.5 && v.population > 3 * HEADS) {
       v.population -= HEADS
       notes.push('a family left to find food')
     }
   }
   v.morale = cheer(v.morale + (moraleTarget - v.morale) * MORALE_PULL)
 
+  // 2a. clothes and shoes wear out, a little every night; with no spares, people go ragged and barefoot
+  let ragged = 0
+  if (ev.at >= CLOTHES_FROM) {
+    const w = traced('Worn out', () => wear(v, pop), () => [{ label: `${pop} people`, value: `a set of clothes and a pair of shoes each lasts ${WEAR_NIGHTS} nights` }])
+    ragged = w.ragged
+    const hit = (RAGGED_MORALE * w.ragged + BAREFOOT_MORALE * w.barefoot) * ease
+    if (hit > 0.005) {
+      v.morale = cheer(v.morale - hit)
+      notes.push(w.ragged > 0.005 && w.barefoot > 0.005 ? 'no spare clothes or shoes: people went ragged and barefoot' : w.ragged > 0.005 ? 'no spare clothes: people went ragged' : 'no spare shoes: people went barefoot')
+    }
+  }
+
   // 2b. the winter night: wood or peat on the fire, a unit for every FUEL_PEOPLE people (peat first)
   if (winter) {
     // households with an iron stove burn less (see TOOLS: stove)
     const stoves = toolsAtWork(v, 'winter', 'homes')
-    const want = round2(pop / FUEL_PEOPLE / stoves.efficiency)
+    // people in rags feel the cold more
+    const want = round2((pop / FUEL_PEOPLE / stoves.efficiency) * (1 + RAGGED_FUEL * ragged))
     let burn = want
     const burned: Goods = {}
     traced('Kept warm', () => {
@@ -3682,7 +3846,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
       }
     }, () => [{ label: `${pop} people`, value: `1 for each ${FUEL_PEOPLE}: peat, then coal (it lasts twice as long), then wood` }, ...(stoves.equipped ? [{ label: `Iron stoves for ${Math.floor(stoves.equipped)}`, value: `÷${Math.round(stoves.efficiency * 100) / 100}` }] : [])])
     if (burn > 0.005) {
-      v.morale = cheer(v.morale - 6)
+      v.morale = cheer(v.morale - 6 * ease)
       notes.push('no wood, peat or coal to burn: a cold night')
     } else if (want > 0) notes.push(`burned ${fmtGoods(burned)} to keep warm`)
   }
@@ -3800,6 +3964,24 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
   return s
 }
 
+/** A night on vacation: the village stands still. Nothing is made, eaten or spoiled, morale stays where it was, no
+ *  newcomers settle and no lambs are born, the camps leave it alone, and the streaks wait. The world goes on round
+ *  it (trees grow back in winter), and the night's report stays the last one before the player left. */
+function vacationNight(s: GameState, world: World, p: Player, v: Village, d: DayRecord, ev: Extract<GameEvent, { t: 'tick' }>) {
+  const winter = weekSeason(ev.date) === 'winter'
+  if (ev.at >= CATCH_UP_FROM) keepNight(p, ev.date)
+  if (winter) {
+    // no newcomers this winter (and none owed later)
+    v.welcomed = ev.date
+    if (ev.at >= TREES_FROM) { growWoods(s, world, ev.date); winterWater(s, world, ev.date) }
+  }
+  if (weekday(ev.date) === 6) p.freezes = Math.max(p.freezes, 1)
+  d.ticked = true
+  p.lastTick = ev.date
+  log(s, ev.at, p.id, `🏖️ ${ev.date}: ${P(p)} is on vacation, and the village waits.`, 'info')
+  return s
+}
+
 /** How many days of night starts a player keeps: enough for a week filled in late. */
 const NIGHTS_KEPT = 8
 function keepNight(p: Player, date: ISODate) {
@@ -3827,6 +4009,8 @@ function amendNights(s: GameState, world: World, p: Player, before: DayRecord, a
   const after = p.days[date]
   const last = p.lastTick
   if (!v || !after || !last || last < date) return
+  // a night that stood still stays as it was
+  if (stillNight(p, before, date)) return
   const library = done(v).some((b) => b.type === 'library')
   const start = p.nights?.[date]
   // the nights from `date` to `last`, with day `date` as `first`: each one's work (as a multiple of a full day's)
@@ -3838,9 +4022,10 @@ function amendNights(s: GameState, world: World, p: Player, before: DayRecord, a
       const d = x === date ? first : p.days[x]
       if (!d) continue
       starts[x] = { taskStreak: ts, perfectStreak: ps, habitSlots: slots }
+      if (stillNight(p, d, x)) { work[x] = 0; continue }
       const winter = weekSeason(x) === 'winter'
       const score = nightScore(d, x, at)
-      const rest = (isSabbath(x) && at >= SABBATH_FROM) || winter || d.frozen
+      const rest = (isSabbath(x) && at >= SABBATH_FROM) || winter || d.frozen || lightDayDone(d)
       const streak = rest ? ts : dayScore(d) >= 100 ? ts + 1 : 0
       const bonus = dayScore(d) >= 100 && !d.frozen ? Math.min(STREAK_MAX, STREAK_STEP * streak) : 0
       const lib = library && d.habitsDone.some((h) => p.habits.find((y) => y.id === h)?.effect === 'library') ? 1.05 : 1

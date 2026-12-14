@@ -1,5 +1,5 @@
 /** One task list per person. A person plays in one or more worlds, with a village (a player) in each; their 1-2-3
- *  tasks, habits, freezes and unspent actions are one list (a Ledger), the same in every world:
+ *  tasks, habits, freezes, vacations and unspent actions are one list (a Ledger), the same in every world:
  *
  *  - whatever the person does to it in one world (ticks a task, keeps a habit, spends or splits an action) changes
  *    the list, and the game server sets it on their villages in their other worlds (a 'ledger' event), so an action
@@ -17,7 +17,7 @@ import { tokenKey } from '../game/reducer'
 import type { DayRecord, GameEvent, GameState, Ledger, Player, TaskStatus, Token } from '../game/types'
 
 /** Events that change a person's task list. */
-export const LEDGER_EVENTS = ['progress', 'habit', 'habitAdd', 'habitRemove', 'habitGoal', 'drink', 'freeze', 'resetHour', 'split', 'act'] as const
+export const LEDGER_EVENTS = ['progress', 'habit', 'habitAdd', 'habitRemove', 'habitGoal', 'drink', 'freeze', 'dayoff', 'vacation', 'resetHour', 'split', 'act'] as const
 export const changesLedger = (ev: GameEvent) => (LEDGER_EVENTS as readonly string[]).includes(ev.t)
 
 /** A village's task list (the person's part of its player). */
@@ -30,6 +30,7 @@ export function ledgerOf(p: Player): Ledger {
   return {
     days, habits: structuredClone(p.habits), habitSlots: p.habitSlots, freezes: p.freezes, tokens: structuredClone(p.tokens),
     resetHour: p.resetHour, resetChangedAt: p.resetChangedAt, tz: p.tz,
+    ...(p.vacations?.length ? { vacations: structuredClone(p.vacations) } : {}),
   }
 }
 
@@ -41,7 +42,7 @@ export function sameLedger(a: Ledger, b: Ledger): boolean {
   for (const [date, d] of Object.entries(db)) if (JSON.stringify(da[date]) !== JSON.stringify(d)) return false
   return Object.entries(da).every(([date, d]) => db[date] || blank(d))
 }
-const blank = (d: Omit<DayRecord, 'ticked'>) => d.slots.every((s) => s.status === 'none') && !d.habitsDone.length && !d.frozen && !Object.values(d.amounts ?? {}).some((n) => n)
+const blank = (d: Omit<DayRecord, 'ticked'>) => d.slots.every((s) => s.status === 'none' && !s.off) && !d.habitsDone.length && !d.frozen && !Object.values(d.amounts ?? {}).some((n) => n)
 
 const RANK: Record<TaskStatus, number> = { none: 0, half: 1, full: 2 }
 
@@ -57,6 +58,8 @@ export function merge(players: Player[]): Ledger {
       const o = out.days[date]
       if (!o) { out.days[date] = d; continue }
       o.slots = o.slots.map((s, k) => (d.slots[k] && RANK[d.slots[k].status] > RANK[s.status] ? { ...s, status: d.slots[k].status } : s))
+        .map((s, k) => (d.slots[k]?.off && s.status !== 'full' ? { ...s, off: true } : s))
+      if (d.sick) o.sick = true
       o.habitsDone = [...new Set([...o.habitsDone, ...d.habitsDone])]
       if (d.amounts) o.amounts = { ...d.amounts, ...Object.fromEntries(Object.entries(o.amounts ?? {}).map(([k, n]) => [k, Math.max(n, d.amounts![k] ?? 0)])) }
       o.frozen = o.frozen || d.frozen
@@ -64,6 +67,7 @@ export function merge(players: Player[]): Ledger {
     for (const h of l.habits) if (!out.habits.some((x) => x.id === h.id)) out.habits.push(h)
     out.habitSlots = Math.max(out.habitSlots, l.habitSlots)
     out.freezes = Math.min(out.freezes, l.freezes)
+    if (!out.vacations && l.vacations) out.vacations = l.vacations
   }
   // an action is unspent only where every village that ticked its task still holds it
   const ticked = (p: Player, key: string) => {

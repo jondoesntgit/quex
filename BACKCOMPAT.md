@@ -36,6 +36,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `EXACT_SIZE_FROM` | reducer.ts | 2026-11-26 | a bigger action could pay for a smaller task |
 | `EAT_FRESH_FROM` (`eatFoodOld`) | reducer.ts | 2026-11-27 | each food in turn gave a third of the meal (fresh first), then they filled up, so preserved food went while fresh food spoiled |
 | `SQUARE_FROM` | reducer.ts (`join`, `starterFor(…, corner)`) | 2026-11-27 | a new village's well stood on its own hex, homes one to a hex, hexes on any level |
+| `CLOTHES_FROM` | clothes.ts (`tick`, `welcome`, `shortfall`, `giveClothes`) | 2026-12-14 | nobody wore out clothes or shoes; newcomers brought none |
 | `RAIDS_FROM` | reducer.ts | 2026-11-27 | one village's `expedition` took on a lair; troops sent home were home at once (no walk, no `homeward` goods) and stayed till their food ran out; lairs raided villages in spring too; a night raid took a fifth of one good (from it, orcs and goblins come in force and every able adult turns out: `nightRaid`); troops carried raw metal and leather (`OLD_GEAR`), from it soldiers' kit (`GEAR` = `KIT`). A detachment that left before it keeps its old gear (it doesn't count in a fight, and goes home with them). From it, camps grow stronger day by day (`grewOn`) and night raids grow more frequent week by week; a workshop built from it waits for an order (`order: ''`), while one built before carries on with its first recipe (outfitters, which had no recipes before, are set to wait in `warnOfOrcs`) |
 
 ## One-time conversions and grants (run on the first event after their cutoff; flag on `GameState`)
@@ -56,6 +57,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `removeScoutCamps` | `scoutsGone` | the Scout camp was taken out of the game (2026-12-01): every one standing is pulled down, its timber refunded and a medium token given back (slot 99). `scout_camp` is no longer a `BuildingId`, so the conversion reads it as a string |
 | `moveWells` | `wellsMoved` | moves each 3+ hex square's well to the corner (levelling the odd hex, `levelled`), lays its homes out again, turns finished granaries into barns and neighbouring Houses into cobbles and cottages |
 | `shareRumours` | none (`GameState.rumoured` itself, deleted once done) | rumours became each player's own (2026-12-09): the old shared `GameState.rumoured` is handed out to the camps whose own `Village.rumours` lie within 3 hexes of each hex, then deleted. Runs in `upgradeState`. Old log lines still read "At X, Ann heard: …" |
+| `giveClothes` | `Village.clothed` (per village, so new ones get theirs too) | a spare set of clothes and a pair of shoes for everyone, once, when wear began (`CLOTHES_FROM`) |
 | `moralePercent` | `moralePercent` | morale became a percentage of output (2026-12-08; it was 0-100 for ×0.75 to ×1.25, growth needed 45): each village's morale m becomes 75 + m/2. Runs in `upgradeState` |
 
 All of them are called at the top of `apply()`. Arrivals.tsx has the matching one-off notes (`update`, `food`).

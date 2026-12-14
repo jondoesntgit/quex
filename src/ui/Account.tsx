@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { account, SupabaseStore, type AccountInfo, type AssistantLink } from '../app/supabase'
 import { clearMeta, eventId, type Game } from '../app/store'
-import { validate } from '../game/reducer'
+import { onVacation, REST_SCORE, validate } from '../game/reducer'
 import { AdminReports } from './Report'
 import { siteLink } from '../app/site'
 import type { Player } from '../game/types'
@@ -227,6 +227,8 @@ export function Account({ game, onClose, notify }: { game: Game; onClose: () => 
         )}
 
         {p && <ColourPicks game={game} p={p} notify={notify} />}
+
+        {p && game.canEditTasks(p.id) && <Vacation game={game} p={p} notify={notify} />}
 
         {p && remote && (
           <>
@@ -518,6 +520,48 @@ function ColourPicks({ game, p, notify }: { game: Game; p: Player; notify: (s: s
       <label>Your colours</label>
       {row('Borders', border, setBorder, 'border', DEFAULT_BORDER, p.colors?.border)}
       {row('Villagers', meeple, setMeeple, 'meeple', DEFAULT_MEEPLE, p.colors?.meeple)}
+    </>
+  )
+}
+
+/** Vacation: the person's villages (in every world) stand still until they come back. */
+function Vacation({ game, p, notify }: { game: Game; p: Player; notify: (s: string) => void }) {
+  const [sure, setSure] = useState(false)
+  const away = onVacation(p)
+  const since = p.vacations?.find((x) => !x.until)?.from
+  const go = async (on: boolean) => {
+    const e = { t: 'vacation' as const, id: eventId(), at: game.now().toISOString(), playerId: p.id, on, date: game.today(p.id) }
+    const err = validate(game.state, game.world, e)
+    if (err) return notify(err)
+    setSure(false)
+    await game.dispatch(e)
+    notify(on ? '🏖️ Enjoy your vacation! Your village will be waiting.' : 'Welcome back! Your tasks start again today.')
+  }
+  const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return (
+    <>
+      <label>Vacation</label>
+      {away ? (
+        <>
+          <p style={{ margin: '0 0 6px' }}>🏖️ You've been on vacation since {since ? day(since) : 'a while'}. Your village is waiting just as you left it.</p>
+          <button className="btn primary" onClick={() => void go(false)}>I'm back</button>
+        </>
+      ) : (
+        <>
+          <p className="muted" style={{ margin: '0 0 6px' }}>
+            Going away? Your village stands still until you come back: nothing is made or eaten, morale stays put, no
+            newcomers settle, no lambs are born, the road team rests and raiders leave it alone. There are no tasks or habits
+            to tick while you're away, and your streaks wait for you. Today and the day you're back count as usual only if
+            you finish {REST_SCORE} points of their tasks.
+          </p>
+          {sure ? (
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn primary" onClick={() => void go(true)}>Yes, go on vacation</button>
+              <button className="btn" onClick={() => setSure(false)}>Not yet</button>
+            </div>
+          ) : <button className="btn" onClick={() => setSure(true)}>🏖️ Go on vacation</button>}
+        </>
+      )}
     </>
   )
 }

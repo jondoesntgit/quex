@@ -9,6 +9,8 @@ export type ISODate = string // YYYY-MM-DD in the player's own day (shifted by r
 export interface Slot {
   size: TaskSize
   status: TaskStatus
+  /** planned off (a day off, a lighter day, a sick day): not done, but morale counts it as half done (see offPoints) */
+  off?: true
 }
 
 export interface DayRecord {
@@ -19,6 +21,8 @@ export interface DayRecord {
   amounts?: Record<string, number>
   frozen: boolean
   ticked: boolean
+  /** the player called in sick that morning: the tasks not yet done were taken off */
+  sick?: true
 }
 
 export interface Token {
@@ -49,6 +53,15 @@ export interface Ledger {
   resetHour: number
   resetChangedAt: string | null
   tz: number
+  /** the person's vacations (see Player.vacations) */
+  vacations?: Vacation[]
+}
+
+/** A vacation: from the day the player went away to the day they came back (unset while they're still away).
+ *  Its nights stand still (see stillNight in reducer.ts). */
+export interface Vacation {
+  from: ISODate
+  until?: ISODate
 }
 
 export interface Player {
@@ -76,6 +89,9 @@ export interface Player {
   /** the streaks as each recent night began (this world's own), so a day filled in later can be worked out again
    *  (see amendNights); kept for NIGHTS_KEPT days. Unset for nights before CATCH_UP_FROM. */
   nights?: Record<ISODate, NightStart>
+  /** vacations, the newest last (one without `until` is going on now); kept a fortnight after they end, so a day
+   *  filled in later knows its night stood still. Part of the person's ledger, so the same in every world. */
+  vacations?: Vacation[]
 }
 
 /** A player's streaks as a night began. */
@@ -195,6 +211,11 @@ export interface Village {
   campedAt?: string
   /** the last night its oxen went hungry (they pull slower the next day: see graze.ts) */
   weakOxen?: ISODate
+
+  /** has had its first spare clothes and shoes (see clothes.ts: CLOTHES_FROM) */
+  clothed?: true
+  /** the villages that sent it aid on its sick day (their ids), and which day that was */
+  aided?: { date: ISODate; from: string[] }
 
   planted: { cell: number; date: ISODate }[]
   /** hexes whose trees were felled */
@@ -415,6 +436,13 @@ export type GameEvent =
   /** log progress toward a habit's daily goal (negative to correct a mistake) */
   | (Base & { t: 'drink'; date: ISODate; habitId: string; amount: number })
   | (Base & { t: 'freeze'; date: ISODate })
+  /** a day's slots planned off (exactly these: the rest are on). A day ahead, any time before it starts; today only
+   *  as a sick day, in the morning */
+  | (Base & { t: 'dayoff'; date: ISODate; off: number[]; sick?: boolean })
+  /** send food, fuel, clothes or shoes to a village calling for aid (its player is sick today): free, and there at once */
+  | (Base & { t: 'aid'; to: string; goods: Goods })
+  /** go on vacation (`on`) or come back from it; `date` is the player's today */
+  | (Base & { t: 'vacation'; on: boolean; date: ISODate })
   | (Base & { t: 'act'; tokenId: string; /** a second half-done token, merged with the first into a whole action */ tokenId2?: string; action: ActionKind; col: number; row: number; building?: BuildingId; to?: string; goods?: Goods; /** troops sent to a neighbour's palisade, or marching on a raid */ troops?: number; /** how a raid goes about it */ strategy?: import('./battle').Strategy; /** a caravan's people, and the food they take for the road */ crew?: number; food?: Goods; /** a welcoming caravan to a new village: no action needed (see welcomeOpen) */ welcome?: boolean; /** a home built in the city (for an upgrade, the town house that replaces the cottage at `replace`) */ home?: Home; replace?: number; /** what to build it of (walls of wood, stone or brick), when not as listed */ material?: import('./data').Wall; /** refit: the fitting to install in a workshop wagon (none: take its fitting out) */ fitting?: import('./data').Fitting })
   | (Base & { t: 'tick'; date: ISODate })
   | (Base & { t: 'resetHour'; hour: number })

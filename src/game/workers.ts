@@ -16,11 +16,11 @@ import type { Building, Village } from './types'
 
 /** Hands each building needs to run at full strength (none: houses, walls, halls...). */
 export const WORKERS: Partial<Record<BuildingId, number>> = {
-  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 2,
+  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 1,
   shore_fishery: 2, smokehouse: 1, salt_pans: 1, docks: 3, harbour: 3, shipyard: 3,
   quarry: 2, kiln: 1, mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
   forager_camp: 1, lumber_camp: 2, hunting_lodge: 2, charcoal_kiln: 1, sawmill: 2,
-  pen: 1, dairy: 1, weaver: 1, stable: 1, cart_shed: 1,
+  pen: 1, dairy: 1, weaver: 1, tailor: 1, stable: 1, cart_shed: 1,
   nitre_beds: 1, powder_mill: 2, gunsmith: 2, siege_workshop: 2, coke_oven: 1, blast_furnace: 3, steelworks: 2,
   smithy: 1, outfitter: 1,
 }

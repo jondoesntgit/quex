@@ -17,7 +17,9 @@ import { canPay } from './helpers'
 import { clockTime } from './Caravans'
 import { jobs, needOf, roomIn } from '../game/workers'
 import { sharedFor } from '../game/nomad'
-import { GOSSIPS, heardToday, rumourAt } from '../game/gossip'
+import { GOSSIPS, direction, heardToday, rumourAt } from '../game/gossip'
+import { createPortal } from 'react-dom'
+import { dayName } from './NightReport'
 import { weekSeason } from '../game/calendar'
 
 const PLACE_NOTE: Record<import('../world/types').Place['kind'], string> = {
@@ -41,6 +43,8 @@ export function CampCard({ game, p, col, row, ask, notify }: {
 }) {
   const { world, state } = game
   const v = state.villages[p.villageId]
+  // what the folk just said (shown at once: the rumour a place tells is settled before you listen)
+  const [heard, setHeard] = useState<{ place: string; text: string } | null>(null)
   if (!v?.nomad || !world.nomad) return null
   const i = cellIndex(world, col, row)
   const known = state.revealed.includes(i)
@@ -111,9 +115,10 @@ export function CampCard({ game, p, col, row, ask, notify }: {
         if (!near) return <p className="muted" style={{ margin: '4px 0' }}>💬 Make camp within {CAMP_RADIUS} hexes to hear the news here.</p>
         return (
           <div className="actions">
-            <button className="btn small action" disabled={!news} onClick={() => dispatch({ t: 'gossip', id: eventId(), at: now, playerId: p.id, place: k })}>
+            <button className="btn small action" disabled={!news} onClick={() => { if (news) setHeard({ place: place.name, text: news.text }); dispatch({ t: 'gossip', id: eventId(), at: now, playerId: p.id, place: k }) }}>
               Listen to the gossip<small>{done ? 'heard today: come back tomorrow' : news ? 'free: rumours of what lies ahead, and the map shows it' : 'nothing new to hear'}</small>
             </button>
+            {heard && <Heard place={heard.place} text={heard.text} onClose={() => setHeard(null)} />}
           </div>
         )
       })()}
@@ -169,6 +174,49 @@ export function CampCard({ game, p, col, row, ask, notify }: {
 }
 
 /** The journey so far, for the village panel: how far to go, and who has got there. */
+/** What the folk said, the moment you listen. */
+function Heard({ place, text, onClose }: { place: string; text: string; onClose: () => void }) {
+  return createPortal(
+    <div className="modal account" onClick={onClose}>
+      <div className="card gossip" onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ marginTop: 0 }}>💬 Gossip at {place}</h2>
+        <p className="rumour">“{text}”</p>
+        <p className="muted">The land it speaks of shows on your map under a haze, until someone gets there. Everything you've heard is in your gossip log (💬 at the top).</p>
+        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" onClick={onClose}>Thanks</button></div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** Every rumour the camp has heard, newest first: where, when, what, and which way it lies from the camp now. */
+export function GossipLog({ game, p, onClose }: { game: Game; p: Player; onClose: () => void }) {
+  const v = game.state.villages[p.villageId]
+  const all = [...(v?.rumours ?? [])].reverse()
+  return (
+    <div className="modal account" onClick={onClose}>
+      <div className="card partylog" onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ marginTop: 0 }}>💬 What you've heard</h2>
+        {!all.length ? <p className="muted">Nothing yet. Make camp near a town, outpost, mine or herders' camp and tap it: you can stop to listen to the gossip at each place once a day. It's free, and the folk tell of what lies ahead.</p> : (
+          <ul className="gossiplog">
+            {all.map((r) => {
+              const far = v ? distance(v, r) : 0
+              return (
+                <li key={r.at}>
+                  <div className="muted"><b>{r.place}</b> · {dayName(r.at.slice(0, 10))}{v && far > 0 && ` · now ${far} hexes ${direction(v, r)} of you`}</div>
+                  <div>“{r.text}”</div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <p className="muted">Only you hear these: tell the party in the party log if you like.</p>
+        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  )
+}
+
 export function Journey({ game, p }: { game: Game; p: Player }) {
   const { world, state } = game
   const v = state.villages[p.villageId]

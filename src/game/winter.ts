@@ -1,7 +1,7 @@
 /** Winter prep: what a village needs before Saturday's winter, what's still
  *  missing, and what finishing real-life tasks would do about it. Pure, read
  *  only: it mirrors the nightly tick's rules (see tick() in reducer.ts). */
-import { BUILDINGS, producesIn, EAT, FOOD, FOOD_SCALE, type BuildingId, type Good, type TaskSize } from './data'
+import { BUILDINGS, cropYield, EAT, FOOD, FOOD_SCALE, type BuildingId, type Good, type TaskSize } from './data'
 import { CROP_SEASON, weekday, weekSeason } from './calendar'
 import { defence, fieldRain, foodStock, moraleK, storageCap } from './reducer'
 import { people } from './workers'
@@ -54,7 +54,7 @@ function keepsMade(v: Village, date: ISODate, score: number): number {
   for (const b of v.buildings) {
     if (b.progress < 1) continue
     const def = BUILDINGS[b.type]
-    const yields = producesIn(def, season)
+    const yields = cropYield(def, b.order, season)
     if (!yields) continue
     if (def.harvest && season !== 'autumn') continue
     let k = prod * moraleX

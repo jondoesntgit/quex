@@ -21,6 +21,8 @@ import { WorldSwitch } from './ui/WorldSwitch'
 import { MapView } from './render/MapView'
 import { SEASON_ICON, SEASON_WEEKS, seasonWeek, weekSeason } from './game/calendar'
 import { dayScore, foundingBlockedCells, landFn } from './game/reducer'
+import { callForAid } from './game/clothes'
+import { GossipLog } from './ui/Camp'
 import { penPasture } from './game/graze'
 import { Inspector } from './ui/Inspector'
 import { Onboarding, type Spot } from './ui/Onboarding'
@@ -184,6 +186,7 @@ function Main({ game }: { game: Game }) {
   const [showNews, setShowNews] = useState(false)
   const [showCaravans, setShowCaravans] = useState(false)
   const [showLog, setShowLog] = useState(false)
+  const [showGossip, setShowGossip] = useState(false)
   const [showSeason, setShowSeason] = useState(false)
   const [showVillage, setShowVillage] = useState(false)
   const [splitting, setSplitting] = useState<string | null>(null)
@@ -341,10 +344,24 @@ function Main({ game }: { game: Game }) {
           <span className="chip" title="No connection: you're playing from this device's copy of the world. Your changes will send when you're back online.">📴 Offline</span>
         )}
         {game.stale && <StaleChip />}
+        {p && !game.guest && (() => {
+          // neighbours calling for aid (ill, and short of food, fuel, clothes or shoes for tonight)
+          const at = game.now().toISOString()
+          const ill = Object.values(game.state.players).filter((o) => o.id !== p.id && callForAid(game.state, o, at))
+          if (!ill.length) return null
+          const names = ill.map((o) => game.state.villages[o.villageId]?.name ?? o.name)
+          return <button className="chip aid-chip" onClick={() => { setTab('party'); setCollapsed(false) }}
+            title={`${names.join(', ')} ${ill.length > 1 ? 'are' : 'is'} ill and short for tonight: tap to send aid from the Party tab`}>🤒 {ill.length > 1 ? `${ill.length} villages need aid` : `${names[0]} needs aid`}</button>
+        })()}
         {reports.length > 0 && <button className="chip" onClick={() => setShowAccount(true)} title="Players reported to you as this world's admin">⚑ {reports.length} report{reports.length > 1 ? 's' : ''}</button>}
         <button className="chip" onClick={() => setShowCaravans(true)} title="Caravans on the road and lately arrived">
           Caravans{game.state.caravans.length > 0 && ` · ${game.state.caravans.length}`}
         </button>
+        {p && v?.nomad && (
+          <button className="chip" onClick={() => setShowGossip(true)} title="The gossip you've heard on the road" aria-label="Gossip">
+            💬{(v.rumours?.length ?? 0) > 0 && ` ${v.rumours!.length}`}
+          </button>
+        )}
         {hasPartyLog(game.meta.worldSeed) && (
           <button className="chip" onClick={() => setShowLog(true)} title="The party log: pages the party writes about the journey" aria-label="Party log">
             📜{unreadPages(game) > 0 && ` ${unreadPages(game)}`}
@@ -451,6 +468,7 @@ function Main({ game }: { game: Game }) {
       {showNews && <WhatsNewCard onClose={() => setShowNews(false)} />}
       {showCaravans && <Caravans game={game} onClose={() => setShowCaravans(false)} />}
       {showLog && <PartyLog game={game} onClose={() => setShowLog(false)} />}
+      {showGossip && p && <GossipLog game={game} p={p} onClose={() => setShowGossip(false)} />}
       {showSeason && <Season game={game} onClose={() => setShowSeason(false)} />}
       {showVillage && p && <VillageInfo game={game} p={p} onClose={() => setShowVillage(false)} />}
       {mapError && (

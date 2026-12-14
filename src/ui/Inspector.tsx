@@ -378,6 +378,21 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           })}
         </div>
       )}
+      {here && here.village.id === v.id && BUILDINGS[here.building.type].crops && (() => {
+        const b = here.building, crops = BUILDINGS[b.type].crops!
+        const now = crops.find((c) => c.id === b.order) ?? crops[0]
+        const pick = (id: string) => ({ t: 'order' as const, id: eventId(), at: game.now().toISOString(), playerId: p.id, building: b.id, recipe: id })
+        const open = !validate(game.state, game.world, pick(crops.find((c) => c.id !== now.id)!.id))
+        return (
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '4px 0' }}>
+            <span className="muted">Growing:</span>
+            {crops.map((c) => <button key={c.id} className={`btn ${c.id === now.id ? 'primary' : ''}`} disabled={c.id !== now.id && !open}
+              title={`A full crew reaps ${fmtGoods(c.produces)} a night at harvest`}
+              onClick={() => c.id !== now.id && void game.dispatch(pick(c.id))}>{c.name}</button>)}
+            {!open && <span className="muted">The crop is in: pick again once winter clears the field.</span>}
+          </div>
+        )
+      })()}
       {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} />}
       {here && BUILDINGS[here.building.type].smelts && here.village.id === v.id && <Works game={game} p={p} station={here.building.type} />}
       {dungeon && (

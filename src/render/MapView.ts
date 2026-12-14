@@ -72,7 +72,7 @@ const BUILDING_SPRITE: Partial<Record<BuildingId, string>> = {
   shore_fishery: 'f_dock', docks: 'f_dock', harbour: 'f_dock', shipyard: 'f_dock', salt_pans: 'f_farm', smokehouse: 'f_hut',
   quarry: 'f_mine', mine: 'f_mine', kiln: 'f_hut', smelter: 'f_hut', bloomery: 'f_hut', bronze_foundry: 'f_hut',
   lumber_camp: 'f_hut', forager_camp: 'f_hut', hunting_lodge: 'f_hut', charcoal_kiln: 'f_hut', sawmill: 'f_hut',
-  pen: 'f_hut', dairy: 'f_hut', weaver: 'f_hut', outfitter: 'f_hut',
+  pen: 'f_hut', dairy: 'f_hut', weaver: 'f_hut', tailor: 'f_hut', outfitter: 'f_hut',
   house: 'f_cottages', granary: 'f_hut', palisade: 'f_hut', chapel: 'f_hut', library: 'f_hut', market: 'f_village',
 }
 /** Where tents are pitched round a camp's wagon, as shares of the hex's width from its middle (screen x, y). */

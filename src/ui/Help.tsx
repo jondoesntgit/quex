@@ -121,6 +121,20 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
             <li>❄️ <b>Winter</b> (Saturday): the Sabbath, a day of rest. There are no tasks, just your habits. Nothing grows,
               the village lives off its stores, and the day counts like a frozen one. That night, newcomers arrive if nobody goes hungry.</li>
           </ul>
+          <p>
+            <b>Clothes and shoes:</b> everyone wears out a set of clothes and a pair of shoes every 30 nights, from the spares in
+            your stores. Without spares people go ragged and barefoot: morale drops a little each night, and in winter people
+            in rags burn more fuel to keep warm. A <b>Weaver</b> makes woollen cloth from wool (sheep pens) or linen from flax
+            (sow a <b>Wheat field</b> with flax instead: pick the crop before the spring sowing). A <b>Tailor &amp; cobbler</b> sews
+            clothes, best from half linen and half wool (10 sets; one cloth alone makes 6), and leather (hunting lodges) into shoes.
+            Merchants sell a few too.
+          </p>
+          <p>
+            <b>Calling for aid:</b> if you tap <b>I'm sick today</b> and your stores won't see the village through the night
+            (food, fuel in winter, clothes, shoes), your neighbours see a call for aid in their Party tab and can send what
+            you lack, free. Helping cheers their own village. If nobody comes, a sick day softens the blow: nobody
+            leaves, and the village takes half the knock to morale.
+          </p>
           <p>Get through the winter night without going hungry, and newcomers settle that night (if you have room and morale). The Village tab forecasts your food for winter all week. A season lasts {SEASON_WEEKS} weeks.</p>
           <p>
             The <b>Winter prep</b> checklist in the Village tab shows what's still missing: food that keeps (grain,
@@ -142,6 +156,8 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
             quick buttons, and watch the glass fill. Reaching the target ticks the habit. The bars show the last two weeks.
           </p>
           <p><b>Freezes:</b> one a week. Freezing a bad day (illness, travel) counts it as at least 60 and pauses your streak instead of breaking it.</p>
+          <p><b>Days off:</b> planning a lighter day, or a holiday? Pick the day ahead at the top of the Today tab and tap 🌴 on the tasks you won't get to (or <b>Make it a holiday</b> for the whole day). A task planned off counts as half done for morale, so the village doesn't mind, but it does no work for it and earns no action. Do every task still on and your perfect-day streak holds. Plan it before the day starts; feeling ill that morning? Tap <b>I'm sick today</b> before noon.</p>
+          <p><b>Vacation:</b> going away for a while? Tap <b>Go on vacation</b> under Account. Your villages (in every world) stand still until you tap <b>I'm back</b>: nothing is made or eaten, morale stays put, no newcomers or lambs, and your streaks wait. The day you leave and the day you're back count as usual only if you finish 60 points of their tasks.</p>
         </details>
 
         <details>

@@ -172,6 +172,12 @@ input { -webkit-user-select: text; user-select: text; }
 .pip.half { background: linear-gradient(90deg, var(--half) 50%, white 50%); }
 .pip.full { background: var(--good); }
 .pip.frozen { outline: 2px dashed #58a8f8; outline-offset: 1px; }
+.pip.off { border-style: dashed; opacity: 0.5; }
+.slot.off .size, .slot.off input { opacity: 0.45; }
+.slot.plan.offable { grid-template-columns: 46px 1fr auto; }
+.slot .offnote { font-style: italic; }
+.btn.offbtn { padding: 4px 8px; opacity: 0.5; }
+.btn.offbtn.on { opacity: 1; background: var(--paper-2); }
 
 .log p { margin: 4px 0; }
 .log .monster { color: var(--danger); } .log .good { color: #287828; } .log .bad { color: var(--danger); }
@@ -417,3 +423,11 @@ button.good:hover { background: rgba(0, 0, 0, 0.06); }
 .journal-text { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: Georgia, 'Iowan Old Style', serif; font-size: 16px; word-spacing: normal; letter-spacing: normal; line-height: 1.45; -webkit-user-select: text; user-select: text; }
 .journal-sign .tear { background: none; border: none; box-shadow: none; color: var(--ink-soft); text-decoration: underline; font-style: normal; padding: 0 2px; cursor: pointer; }
 .journal-sign { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; font-style: italic; }
+
+/* a neighbour calling for aid */
+.chip.aid-chip { background: #f4d6c8; border-color: #b4462e; font-weight: bold; }
+
+/* gossip */
+.card.gossip .rumour { font-size: 1.1em; font-style: italic; margin: 8px 0; }
+.gossiplog { list-style: none; padding: 0; margin: 6px 0; }
+.gossiplog li { padding: 6px 0; border-bottom: 1px dashed var(--paper-2); }
