@@ -112,8 +112,9 @@ export function placeAt(world: World, i: number): Place | null {
   return world.nomad?.places.find((p) => p.i === i || !!p.hexes?.includes(i)) ?? null
 }
 
-/** The camp's wagons: the hearth and everything that rolls with it. */
-export const wagonsOf = (v: Village) => 1 + v.buildings.filter((b) => isMobile(v, b)).length
+/** The camp's wagons: the hearth and the wagons that roll with it, each wanting a yoke of oxen (and a fare on a
+ *  ferry). Its flocks go too, but they're driven along on foot, not pulled. */
+export const wagonsOf = (v: Village) => 1 + v.buildings.filter((b) => !!BUILDINGS[b.type].wagon).length
 
 const inMap = (world: World, c: number, r: number) => c >= 0 && r >= 0 && c < world.width && r < world.height
 const idx = (world: World, c: number, r: number) => r * world.width + c

@@ -16,6 +16,12 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-14',
+    title: 'Flocks walk',
+    items: [],
+    fixes: ['Nomad camps: sheep pens were counted as wagons needing a yoke of oxen (and a ferry fare) to break camp. A flock is driven along on foot: only the hearth wagon and the wagons you build need oxen.'],
+  },
+  {
     date: '2026-12-10',
     title: 'Fill in the week so far',
     items: ['Keep track on paper and check in a few times a week? Any day since Sunday can be filled in until Friday: tick off its tasks, keep its habits and add its water from the row of days at the top of the Today tab. It earns its actions, and the village works those nights out again, with the extra harvest, morale, perfect-day streak and progress to a new habit slot. Friday is the last chance: Saturday night counts the week as it stands.'],

@@ -9,7 +9,7 @@ import { BUILDINGS } from './data'
 import { apply, buildSiteError, foundingProblem, landFn, newGame, popCap, setWork, storageCap, territory, validate } from './reducer'
 import { CAMP_RADIUS, GOAL_REACH, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
 import { GRAZE_DAYS, grassLeft, grazeNight, HAY_SHEEP_DAYS, OXEN_PER_WAGON, OX_SHEEP } from './graze'
-import type { GameEvent, GameState, Token } from './types'
+import type { Building, GameEvent, GameState, Token } from './types'
 
 const world = generateWorld('nomad-test')
 const MON = '2026-12-07T10:00:00.000Z'
@@ -640,6 +640,9 @@ describe('wagons, fittings and oxen', () => {
     v.goods.ox = 4
     expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toMatch(/6 oxen/)
     v.goods.ox = 6
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toBeNull()
+    // a flock is driven along on foot: its pen needs no oxen
+    v.buildings.push({ id: 'pen1', type: 'pen', col: v.col + 1, row: v.row, progress: 1, herd: [2, 0, 3, 2, 0] } as Building)
     expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: to.col, row: to.row }))).toBeNull()
   })
 })
