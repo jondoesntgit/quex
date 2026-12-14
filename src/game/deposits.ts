@@ -45,9 +45,20 @@ const RANGES: Record<Ore, { surface: [number, number]; deep: [number, number] }>
   coal: { surface: [8, 14], deep: [100, 160] },
 }
 
+/** A deposit set on a hex by hand (GameState.placed), in place of whatever the world was made with there. */
+export interface Placed { ore: Ore; surface: number; deep: number }
+/** The placed deposits of the state a world was last put in step with (see levelWorld in city.ts). */
+const placedIn = new WeakMap<World, Record<number, Placed>>()
+export function setPlaced(world: World, placed: Record<number, Placed> | undefined) {
+  if (placed && Object.keys(placed).length) placedIn.set(world, placed)
+  else placedIn.delete(world)
+}
+
 export function reserveAt(world: World, i: number): Reserve | null {
   const c = world.cells[i]
   if (!c || c.tier === 0) return null
+  const placed = placedIn.get(world)?.[i]
+  if (placed) return { ore: placed.ore, good: ORE_GOOD[placed.ore], surface: placed.surface, deep: placed.deep }
   const rng = rngFor(world.seed, 'reserve', i)
   const pick = ([a, b]: [number, number]) => Math.round(a + rng() * (b - a))
   const r = c.resource

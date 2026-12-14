@@ -131,7 +131,7 @@ export class Game {
   replay() {
     this.events.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1))
     this.state = newGame(this.world, this.meta.seasonStart)
-    levelWorld(this.world, this.state.levelled, this.state.coal)
+    levelWorld(this.world, this.state.levelled, this.state.coal, this.state.placed)
     for (const ev of this.events) apply(this.state, this.world, ev)
   }
 
@@ -158,7 +158,7 @@ export class Game {
     linkCamps(this.state)
     // a state saved before a rename (until the server's next action brings it up to date)
     upgradeState(this.state, this.world, new Date().toISOString())
-    levelWorld(this.world, this.state.levelled, this.state.coal)
+    levelWorld(this.world, this.state.levelled, this.state.coal, this.state.placed)
     for (const ev of this.pending) apply(this.state, this.world, ev)
     this.emit()
   }

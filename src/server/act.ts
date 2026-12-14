@@ -45,7 +45,7 @@ export function act(state: GameState, world: World, proposed: GameEvent, now: Da
   // (and its rules: a client on others takes the state from the server rather than working it out, Game.stale)
   const ev = { ...proposed, at: now.toISOString(), rules: RULES } as GameEvent
   // the ground as this world's state has levelled it (squares on one level)
-  levelWorld(world, state.levelled, state.coal)
+  levelWorld(world, state.levelled, state.coal, state.placed)
   // a state saved before a rename is brought up to date first (see upgradeState)
   const next = structuredClone(state)
   upgradeState(next, world, ev.at)

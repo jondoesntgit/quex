@@ -1344,7 +1344,7 @@ export function setWork(world: World, s: GameState) {
 function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
   const ev = currentNames(ev0)
   linkCamps(s)
-  levelWorld(world, s.levelled, s.coal)
+  levelWorld(world, s.levelled, s.coal, s.placed)
   upgradeState(s, world, ev.at)
   const err = validate(s, world, ev)
   s.version++
@@ -1879,7 +1879,7 @@ function levelCity(s: GameState, world: World, v: Village) {
   const change = levelling(world, v)
   if (!Object.keys(change).length) return
   s.levelled = { ...(s.levelled ?? {}), ...change }
-  levelWorld(world, s.levelled, s.coal)
+  levelWorld(world, s.levelled, s.coal, s.placed)
 }
 function moveWells(s: GameState, world: World, at: string) {
   if (s.wellsMoved || at < SQUARE_FROM) return
@@ -1912,7 +1912,7 @@ function moveWells(s: GameState, world: World, at: string) {
         if (r) { done = { r, withHouses, withBarns }; break }
         // no room: the ground goes back as it was too
         s.levelled = was
-        levelWorld(world, s.levelled, s.coal)
+        levelWorld(world, s.levelled, s.coal, s.placed)
       }
       if (!done) continue
       const { r, withHouses, withBarns } = done
@@ -1932,7 +1932,7 @@ function moveWells(s: GameState, world: World, at: string) {
     s.wellsMoved = true
   } catch (e) {
     s.levelled = before
-    levelWorld(world, s.levelled, s.coal)
+    levelWorld(world, s.levelled, s.coal, s.placed)
     console.error('moving the wells could not run yet:', e)
   }
 }
@@ -2884,7 +2884,7 @@ function seamCoal(s: GameState, world: World) {
   const used = new Set<number>()
   for (const v of Object.values(s.villages)) for (const b of v.buildings) { used.add(cellIndex(world, b.col, b.row)); if (b.dig !== undefined) used.add(b.dig) }
   s.coal = world.cells.flatMap((c, i) => (c.resource === 'stone' && c.tier > 0 && !used.has(i) && rngFor(world.seed, 'coal', i)() < COAL_SHARE ? [i] : []))
-  levelWorld(world, s.levelled, s.coal)
+  levelWorld(world, s.levelled, s.coal, s.placed)
 }
 
 /** The copper, iron and silver mines became one Mine: every one standing is renamed (its depth is kept). */

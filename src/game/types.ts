@@ -306,6 +306,9 @@ export interface GameState {
   levelled?: Record<number, number>
   /** stone deposits turned to coal seams, once (see seamCoal): applied to the world with levelWorld */
   coal?: number[]
+  /** deposits set on a hex by hand, by hex (a game master's change to one world's map, written straight into its
+   *  state): applied to the world with levelWorld, and their amounts read by reserveAt */
+  placed?: Record<number, import('./deposits').Placed>
   /** dirt road dug so far on each hex being dug (0..1), shared by every road team digging it (see digRoads) */
   roadWork?: Record<number, number>
   /** what's known and what's happened at each monster camp, by index into `lairs` (see camps.ts) */
