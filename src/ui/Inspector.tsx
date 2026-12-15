@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods } from '../game/data'
+import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
 import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
@@ -379,7 +379,8 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
         </div>
       )}
       {here && here.village.id === v.id && BUILDINGS[here.building.type].crops && (() => {
-        const b = here.building, crops = BUILDINGS[b.type].crops!
+        // maize and barley only in a nomad world, from the islands' traders
+        const b = here.building, crops = BUILDINGS[b.type].crops!.filter((c) => !c.nomad || world.nomad)
         const now = crops.find((c) => c.id === b.order) ?? crops[0]
         const pick = (id: string) => ({ t: 'order' as const, id: eventId(), at: game.now().toISOString(), playerId: p.id, building: b.id, recipe: id })
         const open = !validate(game.state, game.world, pick(crops.find((c) => c.id !== now.id)!.id))
@@ -387,7 +388,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '4px 0' }}>
             <span className="muted">Growing:</span>
             {crops.map((c) => <button key={c.id} className={`btn ${c.id === now.id ? 'primary' : ''}`} disabled={c.id !== now.id && !open}
-              title={`A full crew reaps ${fmtGoods(c.produces)} a night at harvest`}
+              title={`A full crew reaps ${fmtGoods(c.produces)} a night at harvest; sown with ${seedPerField(c.id)} ${GOOD_LABEL[seedOf(c.id)].toLowerCase()}`}
               onClick={() => c.id !== now.id && void game.dispatch(pick(c.id))}>{c.name}</button>)}
             {!open && <span className="muted">The crop is in: pick again once winter clears the field.</span>}
           </div>

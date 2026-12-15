@@ -3,7 +3,7 @@
 import { distance } from '../world/hex'
 import type { World } from '../world/types'
 import { isSabbath, weekSeason, weekday } from './calendar'
-import { BUILDINGS, EAT, SEED_PER_FIELD, seedOf } from './data'
+import { BUILDINGS, EAT, GOOD_LABEL, seedOf, seedPerField, type Good } from './data'
 import { CAMP_RAID_REACH } from './nomad'
 import { LEAN_DAYS, sheepOf } from './herds'
 import { RAIDS_FROM, foodStock, raidChance, winterOutlook } from './reducer'
@@ -41,10 +41,11 @@ export function dangers(s: GameState, world: World, p: Player, now: Date): Dange
   // seed for the spring sowing (once the harvest is in: Thursday to Saturday)
   if (weekday(today) >= 4 || isSabbath(today)) {
     const fields = v.buildings.filter((b) => b.progress >= 1 && BUILDINGS[b.type].crops)
-    for (const g of ['grain', 'linseed'] as const) {
-      const want = fields.filter((b) => seedOf(b.order) === g).length * SEED_PER_FIELD
+    const want = new Map<Good, number>()
+    for (const b of fields) want.set(seedOf(b.order), (want.get(seedOf(b.order)) ?? 0) + seedPerField(b.order))
+    for (const [g, n] of want) {
       if (g === 'linseed' && v.goods.linseed === undefined && !v.flaxSeed) continue // the first sowing's seed is given
-      if (want > 0 && (v.goods[g] ?? 0) < want) out.push({ id: `seed:${g}`, icon: '🌱', title: g === 'grain' ? 'Not enough seed grain for spring' : 'Not enough linseed for the flax', detail: `Your fields take ${want} ${g === 'grain' ? 'loads of grain' : 'linseed'} to sow on Sunday and Monday; you have ${Math.floor((v.goods[g] ?? 0) * 10) / 10}. Unsown, a field gives only a quarter. Keep it back, or buy it from merchants or a neighbour.`, page: 'goods' })
+      if ((v.goods[g] ?? 0) < n - 1e-9) out.push({ id: `seed:${g}`, icon: '🌱', title: g === 'grain' ? 'Not enough seed grain for spring' : `Not enough ${GOOD_LABEL[g].toLowerCase()} for spring`, detail: `Your fields take ${Math.round(n * 100) / 100} ${g === 'grain' ? 'loads of grain' : GOOD_LABEL[g].toLowerCase()} to sow on Sunday and Monday; you have ${Math.floor((v.goods[g] ?? 0) * 100) / 100}. Unsown, a field gives only a quarter. Keep it back, or buy it from merchants or a neighbour.`, page: 'goods' })
     }
   }
 

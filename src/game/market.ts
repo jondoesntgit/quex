@@ -11,6 +11,7 @@
  *
  *  Everything here is a pure function of the world, the state and the day, so
  *  every client agrees on what's for sale. */
+import { islandOf } from '../world/modes'
 import { spiral } from '../world/hex'
 import { COPPER_PER_SILVER, priced } from './prices'
 import { treeCount } from '../world/land'
@@ -26,7 +27,7 @@ import { herdLeft, herdersNear, nearOf, onShore, postNear } from './nomad'
  *  trophies, livestock) keeps it; everything made is worked out from the work that goes into it (see prices.ts),
  *  and these only share a workshop's worth among the things it makes at once. */
 export const BASE_VALUE: Record<Good, number> = {
-  grain: 1, linseed: 1.2, flour: 1.1, quern: 3, hay: 0.6, fish: 1, timber: 1, peat: 1, rice: 1, stone: 1, clay: 1, berries: 1.5, game: 1.5, wool: 1.5, herbs: 2, worts: 1, turnips: 1.3, salt: 0.0267,
+  grain: 1, linseed: 1.2, seed_corn: 4, seed_barley: 1.3, flour: 1.1, quern: 3, hay: 0.6, fish: 1, timber: 1, peat: 1, rice: 1, stone: 1, clay: 1, berries: 1.5, game: 1.5, wool: 1.5, herbs: 2, worts: 1, turnips: 1.3, salt: 0.0267,
   copper_ore: 2, chalcopyrite: 1.5, limonite: 2, iron_ore: 2.5, magnetite: 3, silver_ore: 4, tin: 6,
   bread: 2, smoked_fish: 2.5, cheese: 0.2, milk: 0.1, cured_meat: 0.22, biscuit: 2, dried_peas: 1.5, honey: 4, bricks: 2, charcoal: 1.5, coal: 1.2, coke: 2.2, planks: 2, leather: 3, cloth: 4,
   copper: 5, iron: 7, pig_iron: 5, bronze: 10, steel: 15, silver: 50,
@@ -53,7 +54,7 @@ export { COPPER_PER_SILVER }
  *  offcuts or sap: half the weight of the green logs they were sawn from, so they travel twice as far a wagon. Cheese and cured meat are counted in rations, and salt in pinches (one a ration). */
 export const WAGON_LB = 1000
 export const WEIGHT: Record<Good, number> = {
-  grain: 20, flour: 20, linseed: 20, quern: 60, hay: 1000, fish: 40, timber: 1000, peat: 800, rice: 20, stone: 1000, clay: 1000, berries: 40, game: 30, wool: 400, herbs: 100, worts: 30, turnips: 50, salt: 0.05,
+  grain: 20, flour: 20, linseed: 20, seed_corn: 20, seed_barley: 20, quern: 60, hay: 1000, fish: 40, timber: 1000, peat: 800, rice: 20, stone: 1000, clay: 1000, berries: 40, game: 30, wool: 400, herbs: 100, worts: 30, turnips: 50, salt: 0.05,
   copper_ore: 1000, chalcopyrite: 1000, limonite: 1000, iron_ore: 1000, magnetite: 1000, silver_ore: 1000, tin: 25,
   bread: 22, smoked_fish: 18, cheese: 1.6, milk: 3, cured_meat: 1.2, biscuit: 12, dried_peas: 15, honey: 14, bricks: 1000, charcoal: 500, coal: 600, coke: 300, planks: 500, leather: 200, cloth: 200,
   copper: 50, iron: 50, pig_iron: 50, bronze: 50, steel: 50, silver: 12,
@@ -236,6 +237,14 @@ export function lacks(world: World, s: GameState, v: Village): Good[] {
 /** What merchants carry for nomad camps, besides their usual wares. */
 const CAMP_WARES: Partial<Record<MerchantKind, Good[]>> = { caravan: ['iron', 'planks', 'charcoal', 'grain', 'tent', 'loom', 'field_oven', 'forge_kit', 'smoking_rack', 'workbench'], pedlar: ['hay'], ship: ['grain', 'iron', 'cloth'] }
 
+/** The seed the traders of an island have (a trading post's caravans always carry some): maize on the settled island
+ *  (the second), barley in the marches (the third). The home island has neither. */
+function islandSeed(world: World, post: import('../world/types').Place | null): Goods {
+  if (!post) return {}
+  const k = islandOf(post.col, world.width)
+  return k === 1 ? { seed_corn: 2 } : k === 2 ? { seed_barley: 12 } : {}
+}
+
 /** A nomad camp's reach: what calls at the trading post it is camped by (the goal town best), or nothing but a pedlar. */
 export function campReach(world: World, post: import('../world/types').Place | null): Reach {
   const none: Reach = { score: 0, coast: false, river: false, roads: 0, market: false, docks: false, harbour: false, shipyard: false }
@@ -279,7 +288,7 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
     const staples: Goods = kind === 'pedlar' ? Object.fromEntries(lacks(world, s, v).map((g) => [g, STAPLES[g]]))
       // the caravans at a trading post always have an anvil or two, and hay
       // the caravans at a trading post always have anvils, hay, oxen and wheels
-      : kind === 'caravan' && v.nomad ? { anvil: 1 + Math.floor(rng() * 2), hay: 4, ox: 2 + Math.floor(rng() * 3), wheel: 4 + Math.floor(rng() * 5) }
+      : kind === 'caravan' && v.nomad ? { anvil: 1 + Math.floor(rng() * 2), hay: 4, ox: 2 + Math.floor(rng() * 3), wheel: 4 + Math.floor(rng() * 5), ...islandSeed(world, post) }
       : kind === 'woodsman' ? { wheel: 2 + Math.floor(rng() * 4) }
       : kind === 'herder' && herders ? { ox: 1 + Math.floor(rng() * 2), ...(herdLeft(s, world.nomad!.places.indexOf(herders)) > 0 ? { sheep: Math.min(6, herdLeft(s, world.nomad!.places.indexOf(herders))) } : {}) } : {}
     for (let j = 0; j < n; j++) {

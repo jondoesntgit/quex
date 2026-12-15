@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  ACTIONS, BUILDINGS, SEED_PER_FIELD, seedOf, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  ACTIONS, BUILDINGS, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -854,7 +854,8 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (!b) return 'No such building'
       const crops = BUILDINGS[b.type].crops
       if (crops) {
-        if (!crops.some((c) => c.id === ev.recipe)) return "It can't grow that"
+        const c = crops.find((x) => x.id === ev.recipe)
+        if (!c || (c.nomad && !world.nomad)) return "It can't grow that"
         // the crop is picked before the spring sowing (or the day the field goes in), and kept till winter clears it
         if ((b.sown ?? 1) > 0 && b.builtOn !== playerDate(ev.at, p.resetHour, p.tz)) return 'The crop is in: pick another once winter clears the field'
         return null
@@ -3555,8 +3556,9 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
         v.flaxSeed = true
         addGoods(v, { linseed: SEED_PER_FIELD * v.buildings.filter((x) => x.order === 'flax').length })
       }
-      const add = Math.max(0, Math.min(1 - before, 0.5 * st, (v.goods[seed] ?? 0) / SEED_PER_FIELD))
-      if (add > 0) addGoods(v, { [seed]: -add * SEED_PER_FIELD })
+      const per = seedPerField(crop?.id)
+      const add = Math.max(0, Math.min(1 - before, 0.5 * st, (v.goods[seed] ?? 0) / per))
+      if (add > 0) addGoods(v, { [seed]: -add * per })
       if (add < Math.min(1 - before, 0.5 * st) - 1e-9) why(`Short of ${GOOD_LABEL[seed].toLowerCase()} to sow`, `${round2(add * 100)}% sown today`)
       b.sown = before + add
       // seed sown in the rain comes up better
@@ -3639,6 +3641,12 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     const sown = 0.25 + 0.75 * (b.sown ?? 1), wet = fieldRain(b), reapRain = opts.rain ? 1 + RAIN_BONUS : 1
     mul(`Sown: ${Math.round((b.sown ?? 1) * 100)}%`, sown); mul('Sown in spring rain', wet); mul('Rain at the reaping', reapRain)
     k *= sown * wet * reapRain
+    // a nomad world's islands: each crop does better or worse in the climate (wheat struggles on the waste)
+    if (world.nomad && crop?.climate) {
+      const isl = islandOf(b.col, world.width)
+      const c = crop.climate[isl] ?? 1
+      if (c !== 1) { mul(`${crop.name} on ${ISLANDS[isl].name}`, c); k *= c }
+    }
   }
   if (def.crop && !def.harvest) { mul(`Season: ${weekSeason(date)}`, CROP_SEASON[weekSeason(date)]); if (opts.rain) mul('Rain habit', 1.2) }
   if (def.crop && !def.harvest) k *= CROP_SEASON[weekSeason(date)] * (opts.rain ? 1.2 : 1)
