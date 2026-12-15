@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  ACTIONS, BUILDINGS, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -3319,7 +3319,7 @@ function eatFood(v: Village, at: string): { need: number; eaten: Set<Good>; pott
   let need = people(v) * EAT
   const eaten = new Set<Good>()
   // grain is ground before it's eaten (see QUERNS): only what's left over after everything else is boiled whole
-  const foods = (Object.entries(FOOD) as [Good, { value: number; keeps: boolean }][]).filter(([g]) => g !== 'grain' && (v.goods[g] ?? 0) > 0)
+  const foods = (Object.entries(FOOD) as [Good, { value: number; keeps: boolean }][]).filter(([g]) => !isGrain(g) && (v.goods[g] ?? 0) > 0)
   const take = (g: Good, value: number, rations: number) => {
     const n = Math.min(v.goods[g] ?? 0, rations / value)
     if (n <= 0) return
@@ -3341,7 +3341,11 @@ function eatFood(v: Village, at: string): { need: number; eaten: Set<Good>; pott
   }
   // nothing else left: the grain nobody ground, boiled whole as pottage (it feeds, but it's poor fare: see moraleParts)
   const before = need
-  if (need > 1e-9 && (v.goods.grain ?? 0) > 0) take('grain', FOOD.grain!.value, need)
+  const whole = GRAINS.reduce((a, g) => a + (v.goods[g] ?? 0), 0)
+  if (need > 1e-9 && whole > 0) {
+    const k = need / FOOD.grain!.value / whole
+    for (const g of GRAINS) if (v.goods[g]) take(g, FOOD[g]!.value, Math.min(1, k) * v.goods[g]! * FOOD[g]!.value)
+  }
   return { need: Math.max(0, need), eaten, pottage: round2(before - Math.max(0, need)) }
 }
 
@@ -3731,11 +3735,20 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
     const season = weekSeason(date)
     const n = jobs(v, season)[QUERNS] ?? 0
     const q = toolsAtWork(v, season, 'grinding')
-    const loads = round2(Math.min(v.goods.grain ?? 0, n * GRIND_LOAD * q.efficiency))
+    // each grain in proportion to what's in store, into its own flour
+    const whole = GRAINS.reduce((a, g) => a + (v.goods[g] ?? 0), 0)
+    const loads = round2(Math.min(whole, n * GRIND_LOAD * q.efficiency))
     if (loads > 0) {
-      addGoods(v, { grain: -loads, flour: loads })
-      made.flour = round2((made.flour ?? 0) + loads)
-      if (trace) trace.push({ label: 'At the querns', delta: { grain: -loads, flour: loads }, makes: ['flour'], factors: [
+      const delta: Goods = {}
+      for (const g of GRAINS) {
+        const x = round2(loads * (v.goods[g] ?? 0) / whole)
+        if (x <= 0) continue
+        delta[g] = -x
+        delta[MILLED[g].flour] = x
+        made[MILLED[g].flour] = round2((made[MILLED[g].flour] ?? 0) + x)
+      }
+      addGoods(v, delta)
+      if (trace) trace.push({ label: 'At the querns', delta, makes: GRAINS.map((g) => MILLED[g].flour), factors: [
         { label: `${n} grinding grain at home`, value: `${GRIND_LOAD} load each` },
         ...(q.equipped ? [{ label: `Querns for ${Math.floor(q.equipped)}`, value: times(q.efficiency) }] : []),
       ] })

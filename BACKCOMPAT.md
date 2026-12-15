@@ -83,6 +83,7 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
 ## Kept ids and buildings
 
 - Ore ids `copper_ore`, `iron_ore`, `silver_ore` stand for malachite, hematite and galena (the ids predate the minerals).
+- Grain ids (2026-12-14): `grain` is wheat, `flour` wheat flour, `bread` wheat bread, and `biscuit` hardtack (shown as Hardtack); barley and maize came later with their own flour and bread. The world's `'grain'` deposit (`Resource`) is wild wheat.
 - `BuildingDef.legacy` (the House): not offered any more except to a village with no room for a city; old ones still stand.
 - `ram` and `siege_tower` stay goods (2026-12-02): a siege party now builds its engines on site (`siegeEngines`), but stored ones from before still count, and rams still go along on camp raids. The Siege workshop's old `ram` / `siege_tower` orders fall back to its first recipe.
 - The Granary is `legacy` too since 2026-11-27 (the Barn, on the cobbles, replaced it): old ones that didn't fit as barns still stand and store food.

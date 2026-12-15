@@ -8,7 +8,7 @@
  *
  *  More people come once a week, on the Saturday winter night, when there's room
  *  in the homes, morale is reasonable, and nobody went hungry on the winter night (see tick). */
-import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, WORKERS, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
+import { BUILDINGS, EAT, FOOD, FOOD_SCALE, GRAINS, HEADS, isGrain, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, WORKERS, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
 import type { WeekSeason } from './calendar'
 import { penCrew } from './herds'
 import { builderOf, reaches, sharedFor, sharersOf } from './nomad'
@@ -42,11 +42,13 @@ export const hands = (v: Village) => Math.max(0, people(v) - (v.roadCrew ?? 0) -
  *  Grain nobody ground is boiled whole as pottage if there's nothing else: it feeds, but it's poor fare (morale). */
 export const QUERNS = 'querns'
 export const GRIND_LOAD = 1
+/** Whole grain in store (wheat, barley, maize), in loads. */
+export const wholeGrain = (v: Village) => GRAINS.reduce((a, g) => a + (v.goods[g] ?? 0), 0)
 /** Flour wanted tonight, in loads: what the other food in store won't cover, as far as the grain goes. */
 export function grindWanted(v: Village): number {
-  const grain = v.goods.grain ?? 0
+  const grain = wholeGrain(v)
   if (grain <= 0) return 0
-  const other = Object.entries(FOOD).reduce((a, [g, f]) => (g === 'grain' ? a : a + (v.goods[g as Good] ?? 0) * f!.value), 0)
+  const other = Object.entries(FOOD).reduce((a, [g, f]) => (isGrain(g) ? a : a + (v.goods[g as Good] ?? 0) * f!.value), 0)
   const need = people(v) * EAT - other
   return need > 0 ? Math.min(grain, need / (FOOD.flour?.value ?? 10)) : 0
 }

@@ -42,6 +42,14 @@ describe('grinding grain', () => {
     expect(v.goods.flour).toBe(2)
     expect(v.goods.grain).toBe(18)
   })
+  it('each grain grinds into its own flour, in proportion to what is in store', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods = { grain: 10, barley: 10 }
+    night(s)
+    expect(v.goods.flour).toBe(1)
+    expect(v.goods.barley_flour).toBe(1)
+  })
   it('by hand, as many at the querns as the player likes; the surplus keeps', () => {
     const s = setup()
     const v = s.villages.v_ann

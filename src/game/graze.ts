@@ -144,13 +144,14 @@ export function grazeNight(world: World, s: GameState, land: LandFn, v: Village,
     need -= loads * HAY_SHEEP_DAYS
     out.hay = r2(loads)
   }
-  if (need > 1e-9 && (v.goods.grain ?? 0) > 0) {
-    // a sheep-day of feed is FEED_PER_HEAD rations of grain
-    const rations = Math.min((v.goods.grain ?? 0) * FOOD.grain!.value, need * FEED_PER_HEAD)
-    v.goods.grain = r2((v.goods.grain ?? 0) - rations / FOOD.grain!.value)
-    if ((v.goods.grain ?? 0) <= 1e-6) delete v.goods.grain
+  // then grain: barley first (the beasts' feed), then maize, then wheat. A sheep-day of feed is FEED_PER_HEAD rations
+  for (const g of ['barley', 'maize', 'grain'] as const) {
+    if (need <= 1e-9 || (v.goods[g] ?? 0) <= 0) continue
+    const rations = Math.min((v.goods[g] ?? 0) * FOOD[g]!.value, need * FEED_PER_HEAD)
+    v.goods[g] = r2((v.goods[g] ?? 0) - rations / FOOD[g]!.value)
+    if ((v.goods[g] ?? 0) <= 1e-6) delete v.goods[g]
     need -= rations / FEED_PER_HEAD
-    out.grain = r2(rations / FOOD.grain!.value)
+    out.grain = r2(out.grain + rations / FOOD[g]!.value)
   }
   if (need > 1e-6) {
     // the oxen are fed before the sheep

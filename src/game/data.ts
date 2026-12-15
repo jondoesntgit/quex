@@ -45,11 +45,12 @@ export const GOODS = [
   // flax, pulled in autumn and retted: the weaver spins and weaves it into linen (cloth); linseed, its seed, sows the
   // next flax crop
   'flax', 'linen', 'linseed',
-  // seed for the crops a nomad world's islands have (see CROPS): maize from the settled island, barley from the marches
-  'seed_corn', 'seed_barley',
-  // flour, ground at a mill (it keeps, and nobody grinds it at home), and querns, hand mills for the households
-  // that have no mill (see GRIND_PER)
-  'flour', 'quern',
+  // barley and maize, the grains a nomad world's islands have besides wheat ('grain' is wheat: a kept id), each its
+  // own seed: maize from the settled island, barley from the marches
+  'barley', 'maize',
+  // flour, ground from each grain at home or at a mill (it keeps); bread baked from each (it goes stale); querns, hand
+  // mills for grinding at home (see QUERNS). 'flour' is wheat flour and 'bread' wheat bread (kept ids)
+  'flour', 'barley_flour', 'cornmeal', 'barley_bread', 'cornbread', 'quern',
   // what people wear out (see clothes.ts): a set of clothes (linen and wool, from cloth) and a pair of shoes (leather),
   // both from the tailor
   'clothes', 'shoes',
@@ -63,12 +64,12 @@ export const kitCount = (g: Good, n: number) => `${n} ${n === 1 ? GOOD_LABEL[g].
 const KIT_PLURAL: Partial<Record<Good, string>> = { jerkin: 'leather jerkins', mail: 'mail shirts', ladder: 'scaling ladders', ram: 'battering rams' }
 
 export const GOOD_LABEL: Record<Good, string> = {
-  grain: 'Grain', fish: 'Fish', timber: 'Timber', peat: 'Peat', hay: 'Hay', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
+  grain: 'Wheat', barley: 'Barley', maize: 'Maize', fish: 'Fish', timber: 'Timber', peat: 'Peat', hay: 'Hay', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
   wool: 'Wool', berries: 'Berries', herbs: 'Herbs', salt: 'Salt', game: 'Game', worts: 'Worts', turnips: 'Turnips',
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
-  cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
+  cured_meat: 'Cured meat', biscuit: 'Hardtack', dried_peas: 'Dried peas', honey: 'Honey',
   cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
-  cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', linseed: 'Linseed', seed_corn: 'Seed corn', seed_barley: 'Seed barley', flour: 'Flour', quern: 'Quern', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
+  cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', linseed: 'Linseed', flour: 'Wheat flour', barley_flour: 'Barley flour', cornmeal: 'Cornmeal', barley_bread: 'Barley bread', cornbread: 'Cornbread', quern: 'Quern', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
   tusk_ivory: 'Tusk ivory', warg_pelt: 'Warg pelt', war_banner: 'Orc war banner', black_iron: 'Orc black iron', amber: 'Amber',
   chieftain_torc: "Chieftain's torc", war_horn: 'Bronze war horn', troll_pearl: 'Troll pearl', goblin_gold: 'Goblin gold',
@@ -88,6 +89,12 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
   rice: { value: 1 * FOOD_SCALE, keeps: true }, // wild rice from the marshes
   milk: { value: 1, keeps: false }, // rations, like cheese: the milk no salt was left for, gone off in a day or two
   bread: { value: 1.5 * FOOD_SCALE, keeps: false },
+  barley_bread: { value: 1.5 * FOOD_SCALE, keeps: false },
+  cornbread: { value: 1.5 * FOOD_SCALE, keeps: false },
+  barley: { value: 1 * FOOD_SCALE, keeps: true },
+  maize: { value: 1 * FOOD_SCALE, keeps: true },
+  barley_flour: { value: 1 * FOOD_SCALE, keeps: true },
+  cornmeal: { value: 1 * FOOD_SCALE, keeps: true },
   fish: { value: 1 * FOOD_SCALE, keeps: false },
   smoked_fish: { value: 1.2 * FOOD_SCALE, keeps: true },
   cheese: { value: 1, keeps: true }, // counted in rations: one unit is one person's cheese for a day
@@ -104,7 +111,7 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
 /** Trophies from monster camps, loot, and trinkets travellers leave: kept for show, or traded. */
 export const TREASURES: readonly Good[] = ['relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
 /** What comes out of the ground, the woods and the flocks as it is (food apart). */
-const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'seed_corn', 'seed_barley', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'sheep', 'ox']
+const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'sheep', 'ox']
 /** How the stores sort a good: food, raw materials, things made, or treasures. */
 export type GoodKind = 'food' | 'raw' | 'made' | 'treasure'
 export function goodKind(g: Good): GoodKind {
@@ -127,7 +134,7 @@ export const foodUnit = (g: Good) => FOOD_UNIT[g] ?? 1
 
 /** Goods counted in wagon loads (what one wagon carries), so the numbers mean something. Metals, cloth and
  *  the like are counted in pieces. */
-export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax', 'flour', 'linseed', 'seed_corn', 'seed_barley']
+export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax', 'flour', 'linseed', 'barley', 'maize', 'barley_flour', 'cornmeal', 'barley_bread', 'cornbread']
 export const isBulk = (g: Good) => BULK.includes(g)
 export const BULK_UNIT = 'wagon loads'
 
@@ -290,17 +297,25 @@ const CROPS = (grain: number): Crop[] => [
   // flax gives its seed too: linseed, about three times what sows the field again
   { id: 'flax', name: 'Flax', produces: { flax: Math.round(grain * FLAX_PER_GRAIN * 100) / 100, linseed: Math.round((grain * 3 / 7) * 100) / 100 }, climate: [1, 1, 0.8, 0.5, 1] },
   // maize: from the settled island's traders; a heavy yielder in mild, warm land, killed by the cold of the waste. A
-  // handful of seed corn sows a field (a hundredfold back)
-  { id: 'maize', name: 'Maize', nomad: true, produces: { grain: Math.round(grain * 1.3 * 100) / 100, seed_corn: Math.round(grain * 0.04 * 100) / 100 }, climate: [1, 1, 0.85, 0.3, 1] },
+  // handful of it sows a field (a hundredfold back)
+  { id: 'maize', name: 'Maize', nomad: true, produces: { maize: Math.round(grain * 1.3 * 100) / 100 }, climate: [1, 1, 0.85, 0.3, 1] },
   // barley: from the marches; a little less than wheat on good land, but it stands the dry and the cold of the waste
-  { id: 'barley', name: 'Barley', nomad: true, produces: { grain: Math.round(grain * 0.85 * 100) / 100, seed_barley: Math.round((grain * 3 / 7) * 100) / 100 }, climate: [1, 1, 1, 1, 1] },
+  { id: 'barley', name: 'Barley', nomad: true, produces: { barley: Math.round(grain * 0.85 * 100) / 100 }, climate: [1, 1, 1, 1, 1] },
 ]
-/** Seed a field takes to sow it all in spring: grain held back for wheat (about a seventh of a full harvest), linseed
- *  for flax, seed corn for maize (a handful), seed barley for barley. With none, it isn't sown, and gives only its
- *  volunteer quarter. */
+/** Seed a field takes to sow it all in spring: the grain itself, held back (about a seventh of a full harvest of wheat
+ *  or barley; a handful of maize), or linseed for flax. With none, it isn't sown, and gives only its volunteer quarter. */
 export const SEED_PER_FIELD = 2
 export const seedOf = (crop: string | undefined): Good =>
-  crop === 'flax' ? 'linseed' : crop === 'maize' ? 'seed_corn' : crop === 'barley' ? 'seed_barley' : 'grain'
+  crop === 'flax' ? 'linseed' : crop === 'maize' ? 'maize' : crop === 'barley' ? 'barley' : 'grain'
+/** The whole grains (wheat is 'grain'), each with its flour and its bread. Whole grain is ground before it's eaten. */
+export const GRAINS = ['grain', 'barley', 'maize'] as const
+export type Grain = (typeof GRAINS)[number]
+export const MILLED: Record<Grain, { flour: Good; bread: Good }> = {
+  grain: { flour: 'flour', bread: 'bread' },
+  barley: { flour: 'barley_flour', bread: 'barley_bread' },
+  maize: { flour: 'cornmeal', bread: 'cornbread' },
+}
+export const isGrain = (g: string): g is Grain => (GRAINS as readonly string[]).includes(g)
 export const seedPerField = (crop: string | undefined) => (crop === 'maize' ? 0.15 : SEED_PER_FIELD)
 /** What a building makes in a season, by the crop it's growing (fields) or as listed. */
 export function cropYield(def: BuildingDef, order: string | undefined, season: WeekSeason): Goods | undefined {
@@ -370,8 +385,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   field: B({ id: 'field', name: 'Wheat field', role: 'farm', size: 'medium', cost: { timber: 2 }, terrain: ['grass', 'meadow'], produces: { grain: 7 }, crops: CROPS(7), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Wheat (or flax, for linen; in a nomad world, maize or barley too, bought from island traders: pick the crop before the spring sowing, and have the seed): sow it in spring (half a crew), leave it in summer, reap it in autumn (a full crew). Reaped well, 7 rations a worker, and half the village on the harvest feeds all of it. Unsown, it still gives a quarter in volunteer grain.' }),
   mill: B({ id: 'mill', name: 'Mill & bakery', role: 'farm', size: 'big', cost: { stone: 6, timber: 6 }, consumes: { grain: 30 }, produces: { flour: 30 }, blurb: 'The millstones grind 30 loads of grain a day into flour (it keeps like the grain): bread for three hundred, where a person at a quern grinds for ten or twenty. Or bake bread (a kind of food more on the table, a quarter lighter, but it goes stale), or dress querns from stone for villages without a mill.',
     recipes: [
-      { id: 'flour', name: 'Flour', consumes: { grain: 30 }, produces: { flour: 30 } },
+      { id: 'flour', name: 'Wheat flour', consumes: { grain: 30 }, produces: { flour: 30 } },
+      { id: 'barley_flour', name: 'Barley flour', consumes: { barley: 30 }, produces: { barley_flour: 30 } },
+      { id: 'cornmeal', name: 'Cornmeal', consumes: { maize: 30 }, produces: { cornmeal: 30 } },
       { id: 'bread', name: 'Bread', consumes: { grain: 6 }, produces: { bread: 4 } },
+      { id: 'barley_bread', name: 'Barley bread', consumes: { barley: 6 }, produces: { barley_bread: 4 } },
+      { id: 'cornbread', name: 'Cornbread', consumes: { maize: 6 }, produces: { cornbread: 4 } },
       { id: 'quern', name: 'Querns', consumes: { stone: 1 }, produces: { quern: 3 } },
     ] }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
@@ -508,7 +527,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'smoke', name: 'Smoked fish', consumes: { fish: 2, timber: 0.5 }, produces: { smoked_fish: 1.6 }, fitting: 'smoking_rack' },
       // the field oven: bread for now, biscuit for the road (it keeps, and weighs little)
       { id: 'bread', name: 'Bread', consumes: { grain: 3, timber: 0.25 }, produces: { bread: 2 }, fitting: 'field_oven' },
-      { id: 'biscuit', name: 'Biscuit', consumes: { grain: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
+      { id: 'barley_bread', name: 'Barley bread', consumes: { barley: 3, timber: 0.25 }, produces: { barley_bread: 2 }, fitting: 'field_oven' },
+      { id: 'cornbread', name: 'Cornbread', consumes: { maize: 3, timber: 0.25 }, produces: { cornbread: 2 }, fitting: 'field_oven' },
+      // hardtack is hardtack, whatever grain it's baked from
+      { id: 'biscuit', name: 'Hardtack (wheat)', consumes: { grain: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
+      { id: 'biscuit_barley', name: 'Hardtack (barley)', consumes: { barley: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
+      { id: 'biscuit_maize', name: 'Hardtack (maize)', consumes: { maize: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
     ] }),
 }
 

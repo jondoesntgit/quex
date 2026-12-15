@@ -37,9 +37,10 @@ describe('island crops', () => {
     c.sown = 0
     expect(validate(n.s, nomad, { ...order('maize'), building: c.id } as GameEvent)).toBeNull()
   })
-  it('each crop is sown with its own seed: a handful of seed corn, two of barley', () => {
-    expect(seedOf('maize')).toBe('seed_corn')
-    expect(seedOf('barley')).toBe('seed_barley')
+  it('each crop is sown with its own grain: a handful of maize, two loads of barley', () => {
+    expect(seedOf('maize')).toBe('maize')
+    expect(seedOf('barley')).toBe('barley')
+    expect(seedOf('wheat')).toBe('grain')
     expect(seedPerField('maize')).toBeLessThan(seedPerField('barley'))
   })
   it('the waste: wheat gives half, barley holds up, maize fails', () => {
@@ -57,14 +58,15 @@ describe('island crops', () => {
       v.autoJobs = false
       v.jobs = { [b.id]: 100 }
       v.population = 200
-      return shift(s, nomad, v, b, 1, THU, `${THU}T20:00:00Z`).grain ?? 0
+      const got = shift(s, nomad, v, b, 1, THU, `${THU}T20:00:00Z`)
+      return (got.grain ?? 0) + (got.barley ?? 0) + (got.maize ?? 0)
     }
     const wheatHome = reap('wheat', home), wheatWaste = reap('wheat', waste), barleyWaste = reap('barley', waste), maizeWaste = reap('maize', waste)
     expect(wheatWaste).toBeCloseTo(wheatHome * 0.5, 1)
     expect(barleyWaste).toBeGreaterThan(wheatWaste)
     expect(maizeWaste).toBeLessThan(wheatWaste)
   })
-  it('the settled island\'s traders sell seed corn, the marches\' seed barley; the home island neither', () => {
+  it('the settled island\'s traders sell maize, the marches\' barley; the home island neither', () => {
     const posts = nomad.nomad!.places.filter((p) => tradesAt(p))
     const sells = (k: number) => posts.filter((p) => islandOf(p.col, nomad.width) === k).flatMap((post) => {
       const s = newGame(nomad, '2026-12-06')
@@ -72,9 +74,9 @@ describe('island crops', () => {
       s.villages.v = v
       return merchants(nomad, s, v, '2026-12-08').flatMap((m) => Object.keys(m.wares))
     })
-    expect(sells(0)).not.toContain('seed_corn')
-    if (posts.some((p) => islandOf(p.col, nomad.width) === 1)) expect(sells(1)).toContain('seed_corn')
-    if (posts.some((p) => islandOf(p.col, nomad.width) === 2)) expect(sells(2)).toContain('seed_barley')
+    expect(sells(0)).not.toContain('maize')
+    if (posts.some((p) => islandOf(p.col, nomad.width) === 1)) expect(sells(1)).toContain('maize')
+    if (posts.some((p) => islandOf(p.col, nomad.width) === 2)) expect(sells(2)).toContain('barley')
     expect(BUILDINGS.field.crops!.map((c) => c.id)).toEqual(['wheat', 'flax', 'maize', 'barley'])
   })
 })
