@@ -1294,8 +1294,10 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (staffing(v, here.building, seasonAt(p, ev.at)) <= 0) return 'Nobody works there: give it workers (Village tab)'
       // a dry run: does it have what it needs?
       const test = structuredClone(s)
+      linkCamps(test) // (another camp's building, in a nomad world: the copy has to know the other camps)
       const tv = test.villages[v.id]
-      const got = shift(test, world, tv, tv.buildings.find((b) => b.id === here.building.id)!, 1, playerDate(ev.at, p.resetHour, p.tz), ev.at, { roll: ev.id })
+      const tb = [...tv.buildings, ...sharedFor(tv)].find((b) => b.id === here.building.id)!
+      const got = shift(test, world, tv, tb, 1, playerDate(ev.at, p.resetHour, p.tz), ev.at, { roll: ev.id })
       if (!Object.values(got).some((n) => (n ?? 0) > 0.005)) {
         if (def.mine) return 'Nothing left to dig at this level: sink the shaft deeper'
         if (def.smelts) return `It needs ore and charcoal (${stationOres(here.building.type).map((g) => GOOD_LABEL[g].toLowerCase()).join(', ')})`
@@ -3404,6 +3406,8 @@ export function tonight(s: GameState, world: World, p: Player, now: Date) {
   const date = playerDate(now, p.resetHour, p.tz)
   const at = now.toISOString()
   const test = structuredClone(s)
+  // a nomad camp's people in other camps' buildings: the copy has to know the other camps (see sharedFor)
+  linkCamps(test)
   const tp = test.players[p.id]
   const tv = test.villages[p.villageId]
   const d = ensureDay(tp, date)
@@ -3475,6 +3479,7 @@ function harvestCrew(v: Village, season: WeekSeason): Record<string, number> {
 export function winterOutlook(s: GameState, world: World, p: Player, now: Date) {
   const today = playerDate(now, p.resetHour, p.tz)
   const test = structuredClone(s)
+  linkCamps(test) // (other camps' buildings this camp works: see sharedFor)
   const tp = test.players[p.id]
   const tv = test.villages[p.villageId]
   const usual = usualScore(p, today)

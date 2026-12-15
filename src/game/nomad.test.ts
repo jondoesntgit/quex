@@ -384,6 +384,23 @@ describe('shared buildings', () => {
     expect(jobs(bob, 'summer').lumber).toBe(10)
   })
 
+  it("tonight's forecast counts what a camp's people make in another camp's building, on a fresh copy of the state", async () => {
+    const { tonight } = await import('./reducer')
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    const bob = s.villages.v_bob
+    v.buildings.push({ id: 'lumber', type: 'lumber_camp', col: v.col, row: v.row + 2, progress: 1 })
+    v.population = 4
+    bob.population = 30
+    apply(s, world, ev('jobs', 'bob', MON, { auto: false, jobs: { lumber: 6 } }))
+    const fresh = structuredClone(s) // as the app holds it: nothing linked
+    const t = tonight(fresh, world, fresh.players.bob, new Date('2026-12-08T12:00:00.000Z'))
+    expect(t.sources.find((x) => x.id === 'lumber')?.delta.timber ?? 0).toBeGreaterThan(0)
+    // working a shift there (an action) is checked without falling over
+    const tok = token(s, 'bob', 'small')
+    expect(() => validate(fresh, world, ev('act', 'bob', MON, { tokenId: tok, action: 'work', col: v.col, row: v.row + 2 }))).not.toThrow()
+  })
+
   it('its owner can keep a building to their own camp, and open it again', async () => {
     const { jobs } = await import('./workers')
     const { s, v } = setup()
