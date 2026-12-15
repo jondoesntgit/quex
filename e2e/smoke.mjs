@@ -26,7 +26,7 @@ await page.screenshot({ path: `${out}/02-pick.png` })
 
 // tap land until the map says it can be settled
 const found = page.locator('button', { hasText: 'Found village' })
-const box = await page.locator('.map canvas').boundingBox()
+const box = await page.locator('.map').boundingBox()
 let settled = false
 for (const [fx, fy] of [[0.33, 0.41], [0.45, 0.35], [0.55, 0.5], [0.4, 0.6], [0.3, 0.3], [0.6, 0.3], [0.5, 0.65], [0.7, 0.45]]) {
   await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy)

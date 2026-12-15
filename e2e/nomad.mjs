@@ -24,7 +24,7 @@ check(/far west/.test(await text('.placebar')), 'the site picker points to the f
 await page.screenshot({ path: `${out}/n01-pick.png` })
 
 const draw = page.locator('button', { hasText: 'Draw up the wagons' })
-const box = await page.locator('.map canvas').boundingBox()
+const box = await page.locator('.map').boundingBox()
 let ok = false
 for (const [fx, fy] of [[0.5, 0.5], [0.52, 0.48], [0.48, 0.53], [0.55, 0.5], [0.45, 0.45], [0.5, 0.58], [0.58, 0.55], [0.42, 0.52]]) {
   await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy)

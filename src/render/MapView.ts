@@ -218,8 +218,11 @@ export class MapView {
       return this.startRenderer()
     }
     const c = this.app.canvas
-    c.style.width = '100%'
-    c.style.height = '100%'
+    // one art pixel spare on every side: the camera's fraction of a pixel is a CSS shift (see applyCamera)
+    c.style.position = 'absolute'
+    c.style.left = '0'
+    c.style.top = '0'
+    c.style.willChange = 'transform'
     c.style.imageRendering = 'pixelated'
     c.style.touchAction = 'none'
     c.style.display = 'block'
@@ -231,6 +234,8 @@ export class MapView {
     })
     c.addEventListener('webglcontextrestored', () => clearTimeout(this.lostTimer))
     this.app.ticker.add((t) => {
+      // while a finger drags the map, everything holds still: the frame goes to moving the picture
+      if (this.dragging) return
       if (this.unsettlable.length) {
         const k = (1 - Math.cos((performance.now() / 1000) * (2 * Math.PI / UNSETTLABLE.period))) / 2
         const a = UNSETTLABLE.lo + (UNSETTLABLE.hi - UNSETTLABLE.lo) * k
@@ -401,9 +406,13 @@ export class MapView {
   }
 
   resize() {
-    const w = Math.max(1, Math.ceil(this.host.clientWidth / this.cssScale))
-    const h = Math.max(1, Math.ceil(this.host.clientHeight / this.cssScale))
+    const z = this.cssScale
+    const w = Math.max(1, Math.ceil(this.host.clientWidth / z)) + 2 * PAD
+    const h = Math.max(1, Math.ceil(this.host.clientHeight / z)) + 2 * PAD
     this.app.renderer.resize(w, h)
+    const c = this.app.canvas
+    c.style.width = `${w * z}px`
+    c.style.height = `${h * z}px`
     this.applyCamera()
   }
 
@@ -437,12 +446,25 @@ export class MapView {
     this.applyCamera()
   }
 
+  /** The scene is drawn at whole canvas pixels (crisp pixel art), and the canvas is a little larger than the map
+   *  (PAD canvas pixels each side). The camera's fraction of a canvas pixel moves the canvas itself, by a CSS
+   *  transform the browser does for free, so a drag glides instead of jumping a whole (zoom-sized) pixel at a time. */
   private applyCamera() {
-    const s = this.sceneScale
+    const s = this.sceneScale, z = this.cssScale
+    const px = this.camX * s, py = this.camY * s
+    const fx = Math.floor(px), fy = Math.floor(py)
     this.root.scale.set(s)
-    this.root.x = -Math.round(this.camX * s)
-    this.root.y = -Math.round(this.camY * s)
+    this.root.x = PAD - fx
+    this.root.y = PAD - fy
+    // snap the shift to device pixels, so the art's pixels keep their size
+    const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1
+    const tx = Math.round(-(PAD + px - fx) * z * dpr) / dpr
+    const ty = Math.round(-(PAD + py - fy) * z * dpr) / dpr
+    const c = this.app?.canvas
+    if (c) c.style.transform = `translate(${tx}px, ${ty}px)`
   }
+  /** a finger is dragging the map (see bindInput) */
+  private dragging = false
 
   // ---------------------------------------------------------------- scene
 
@@ -1457,7 +1479,7 @@ export class MapView {
     let moved = 0
     let pinch0 = 0, zoom0 = this.zoom
     const rel = (e: PointerEvent) => {
-      const r = c.getBoundingClientRect()
+      const r = this.host.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
     c.addEventListener('pointerdown', (e) => {
@@ -1478,6 +1500,7 @@ export class MapView {
       if (pts.size === 1) {
         const dx = p.x - prev.x, dy = p.y - prev.y
         moved += Math.abs(dx) + Math.abs(dy)
+        if (moved >= 8) this.dragging = true
         this.camX -= dx / this.zoom
         this.camY -= dy / this.zoom
         this.applyCamera()
@@ -1492,6 +1515,7 @@ export class MapView {
       const p = pts.get(e.pointerId)
       pts.delete(e.pointerId)
       if (pts.size < 2) pinch0 = 0
+      if (pts.size === 0) this.dragging = false
       if (p && moved < 8 && pts.size === 0) {
         const h = this.pick(p.x, p.y)
         if (h) this.onSelect(h.col, h.row, h.x, h.y)
@@ -1511,7 +1535,7 @@ export class MapView {
       wheelAcc += px
       const now = performance.now()
       if (Math.abs(wheelAcc) < NOTCH || now - lastStep < 260) return
-      const r = c.getBoundingClientRect()
+      const r = this.host.getBoundingClientRect()
       this.zoomStep(wheelAcc < 0 ? 1 : -1, { x: e.clientX - r.left, y: e.clientY - r.top })
       wheelAcc = 0
       lastStep = now
@@ -1562,6 +1586,9 @@ function dashed(g: Graphics, x0: number, y0: number, x1: number, y1: number, col
 extensions.add(CullerPlugin)
 
 /** Zoom levels: below 1 shrinks the scene to see the whole continent. */
+/** spare canvas pixels round the map on each side (see applyCamera) */
+const PAD = 1
+
 export const ZOOMS = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6]
 
 /** Corners of the projected top face (flat-top hex squashed to W x W/2),

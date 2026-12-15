@@ -17,7 +17,7 @@ await page.waitForSelector('.placebar')
 await page.click('.zoom button:has-text("－")')
 await page.waitForTimeout(200)
 await shot('f1-place')
-const box = await page.locator('.map canvas').boundingBox()
+const box = await page.locator('.map').boundingBox()
 const cx = box.x + box.width / 2, cy = box.y + box.height / 2
 const bar = () => page.locator('.placebar').innerText()
 async function settleNear(offsets) {

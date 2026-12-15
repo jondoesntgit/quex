@@ -19,7 +19,7 @@ const slots = page.locator('.slot')
 for (const i of [0, 1, 2, 3, 4]) await slots.nth(i).locator('button[title=full]').click()
 await page.waitForTimeout(200)
 // find a buildable neighbour hex by probing around the centre
-const box = await page.locator('.map canvas').boundingBox()
+const box = await page.locator('.map').boundingBox()
 const cx = box.x + box.width / 2, cy = box.y + box.height / 2
 let built = false
 for (const [dx, dy] of [[96, 32], [-96, 32], [0, 64], [96, -32], [-96, -32], [0, -64], [192, 0], [-192, 0]]) {
