@@ -21,6 +21,7 @@ import { GOSSIPS, direction, heardToday, rumourAt } from '../game/gossip'
 import { createPortal } from 'react-dom'
 import { dayName } from './NightReport'
 import { weekSeason } from '../game/calendar'
+import { useBack } from './back'
 
 const PLACE_NOTE: Record<import('../world/types').Place['kind'], string> = {
   town: `A big trading town: the best market on the journey (ships, barges, caravans and pedlars, at good prices) for camps within ${SHELTER_RADIUS} hexes, and its watch keeps raiders off.`,
@@ -176,6 +177,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
 /** The journey so far, for the village panel: how far to go, and who has got there. */
 /** What the folk said, the moment you listen. */
 function Heard({ place, text, onClose }: { place: string; text: string; onClose: () => void }) {
+  useBack(true, onClose)
   return createPortal(
     <div className="modal account" onClick={onClose}>
       <div className="card gossip" onClick={(e) => e.stopPropagation()}>
@@ -191,6 +193,7 @@ function Heard({ place, text, onClose }: { place: string; text: string; onClose:
 
 /** Every rumour the camp has heard, newest first: where, when, what, and which way it lies from the camp now. */
 export function GossipLog({ game, p, onClose }: { game: Game; p: Player; onClose: () => void }) {
+  useBack(true, onClose)
   const v = game.state.villages[p.villageId]
   const all = [...(v?.rumours ?? [])].reverse()
   return (

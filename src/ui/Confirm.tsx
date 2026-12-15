@@ -3,6 +3,7 @@
  *  mistaken for paying for it. Used for building, gathering and splitting actions. */
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { useBack } from './back'
 
 export interface ConfirmProps {
   title: string
@@ -23,6 +24,7 @@ export interface ConfirmProps {
 }
 
 export function Confirm({ title, spends, gets, notes = [], warn, yes = 'Yes, do it', no = 'No', onYes, onNo, extra }: ConfirmProps) {
+  useBack(true, onNo)
   // Escape is "no"; Enter is deliberately not "yes" (a held key shouldn't spend anything)
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onNo() }

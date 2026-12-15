@@ -17,6 +17,21 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-14',
+    title: 'Weekly goals, to-dos and a tidier screen',
+    items: [
+      'A tidier screen: four tabs at the bottom (Today, Village, Party, More), and a 🔔 inbox at the top for what\'s waiting (a neighbour calling for aid, last night\'s report, what\'s new, caravans). Drag the grip on the panel, or tap it, to make it bigger or smaller.',
+      'The Village tab fits on a screen: a row each for goods, food and winter, workers, defence, tools, roads and trade, each opening its own page. Your goods are sorted into food, raw materials, made goods and treasures (trophies and trinkets). Start over has moved to More.',
+      'Your phone\'s Back button (or swiping back) closes whatever is open, one step at a time: a window, a page, a hex you tapped.',
+      'On a phone, a hex you tap opens in the bottom panel, not in a second card on top of it.',
+      'Habits on chosen days: tap ✎ by a habit to pick the days it\'s due (leg day on Sunday, Tuesday and Thursday, say), or add one of your own and pick what it does for your village. A habit helps on the days you keep it, and a day counts toward a new habit slot when you keep every habit due that day.',
+      'Weekly goals: pick one under This week on the Today tab (eat berries, eat fish, write, or call your family) and how many days a week. On Friday night it pays, in full if you met it, half if you got halfway: fresh berries or fish for the stores, a trinket left by a visitor from far off, or a peddler who carries a greeting and some goods to any village for free. The goal is this world\'s own.',
+      'Recurring tasks: make supper every day, take the trash out on Mondays, the family budget on the 1st Sunday of the month. They fill your task slots by themselves; tap ↻ in a slot to skip that day or move it. You\'re warned when too many land on one day.',
+      'A to-do list: add things to do with a size and a priority, and each day your free slots fill with the most important ones. A to-do keeps coming back until you tick it fully done. Drag one onto a day of the calendar to do it then.',
+      'Dragging the map glides now, at every zoom, and the villagers, flocks and smoke hold still while your finger is on the map, so phones keep up.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Sheep change pens',
     items: ['Build over a sheep pen (or pull one down in a nomad camp) and its sheep are driven into your other pens, shared out so the flocks even up. If it\'s your last pen, you\'re warned before you say yes: with nowhere to go, the flock is slaughtered for mutton.'],
     fixes: ['Building over a sheep pen lost its whole flock without a word, not even the mutton.', 'Nomad camps: putting your people to work in another camp\'s building (a shared quarry, field or mine) was turned down with "No such building". It works now.'],

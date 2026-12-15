@@ -1,6 +1,7 @@
 import { SEASON_ICON, SEASON_WEEKS, seasonDaysLeft, seasonLastDay, seasonWeek, weekSeason, type WeekSeason } from '../game/calendar'
 import type { Game } from '../app/store'
 import { useGame } from './helpers'
+import { useBack } from './back'
 
 const longDate = (d: string) =>
   new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
@@ -14,6 +15,7 @@ const WEEK: { s: WeekSeason; days: string }[] = [
 
 /** The calendar: how far through the world's season we are and how long it has left. */
 export function Season({ game, onClose }: { game: Game; onClose: () => void }) {
+  useBack(true, onClose)
   useGame(game)
   const today = game.today()
   const start = game.state.seasonStart

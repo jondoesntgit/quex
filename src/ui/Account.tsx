@@ -9,6 +9,7 @@ import { TodayPanel } from './Panels'
 import { Help } from './Help'
 import { awayAccount, forgetAccount, reloadAsAccount, rememberAccount, rememberedAccounts, setSignInAs, takeSignInAs } from '../app/accounts'
 import { FAMILY_WORLD, familyPreviewUrl, SANDBOX_WORLD, worldName, worldUrl } from '../app/worlds'
+import { useBack } from './back'
 
 /** Full-screen sign-in in front of the shared world: Google, an emailed
  *  code (or link), or email + password. Every route ends in a reload, which
@@ -173,6 +174,7 @@ async function signOut() {
 /** Your name, your parents/guardians, the children you look after, and
  *  signing out or switching to another account on this device. */
 export function Account({ game, onClose, notify }: { game: Game; onClose: () => void; notify: (s: string) => void }) {
+  useBack(true, onClose)
   const [info, setInfo] = useState<AccountInfo | null>(null)
   const [pw, setPw] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
@@ -331,6 +333,7 @@ async function renamePlayer(game: Game, pid: string, name: string): Promise<stri
 /** A parent/guardian's window onto a child's day: set and check off tasks and
  *  habits, and rename them. */
 export function ManageWard({ game, pid, onClose }: { game: Game; pid: string; onClose: () => void }) {
+  useBack(true, onClose)
   const w = game.state.players[pid]
   const [name, setName] = useState(w.name)
   const [msg, setMsg] = useState<string | null>(null)
@@ -458,6 +461,7 @@ function AssistantLinks({ notify }: { notify: (s: string) => void }) {
 
 /** Pick another account on this device. Nothing changes until you pick one, and Cancel goes back. */
 function AccountPicker({ current, onCancel }: { current: string; onCancel: () => void }) {
+  useBack(true, onCancel)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const others = rememberedAccounts().filter((e) => e !== current)

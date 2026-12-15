@@ -8,6 +8,7 @@ import { siteLink } from '../app/site'
 import type { Player, Village } from '../game/types'
 import { arrivalPending } from './Arrivals'
 import { closeNotice, hadNotice, markNotice, onScreen, useNoticeClosed } from './notices'
+import { useBack } from './back'
 
 /** An update stays news this long: a player back after a long break isn't greeted by an old list. */
 const NEWS_DAYS = 14
@@ -20,6 +21,7 @@ function lastHad(v: Village): string | null {
 }
 
 export function WhatsNewCard({ since, onClose }: { since?: string | null; onClose: () => void }) {
+  useBack(true, onClose)
   const [all, setAll] = useState(false)
   const fresh = since === undefined ? [] : NEWS.filter((e) => !since || e.date > since)
   const list = all ? NEWS : NEWS.slice(0, Math.max(3, fresh.length))

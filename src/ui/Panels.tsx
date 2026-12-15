@@ -1,9 +1,9 @@
 import { WishMatches, WishesEditor, WishesLine } from './Wishes'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
 import { builderOf, carried, carryCap, HEARTH_CAP, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
-import { BUILDINGS, FOOD, GOOD_LABEL, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
+import { BUILDINGS, FOOD, GOOD_KIND_LABEL, GOOD_LABEL, goodKind, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
 import { validate, canFillIn, catchUpDays, localHour, offPoints, SICK_BY_HOUR, onVacation, vacationDay, vacationOf, REST_SCORE, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
@@ -19,7 +19,23 @@ import { FAMILY_WORLD, SANDBOX_WORLD, worldUrl } from '../app/worlds'
 import { winterPrep } from '../game/winter'
 import { Icon } from './Icon'
 import { Focus, GettingStarted, useStep } from './Advisor'
+import { NEED_NAME, shortfalls } from '../game/advisor'
 import { NEED_LABEL, aidFrom, callForAid, type NeedKind, type Needs } from '../game/clothes'
+import { useBack } from './back'
+import { GoalCard, Habits, PeddlerForm } from './Goals'
+import { RepeatMenu, RepeatsPage } from './Repeats'
+import { TodosPage } from './Todos'
+import { ticked } from '../app/todos'
+
+/** A page's heading inside a tab, with the way back. */
+export function PageHead({ title, back, onBack }: { title: string; back: string; onBack: () => void }) {
+  return (
+    <div className="page-head">
+      <button className="btn mini back" onClick={onBack}>‹ {back}</button>
+      <h3>{title}</h3>
+    </div>
+  )
+}
 
 /** The days of this week that can still be filled in, today, and the days ahead to plan: a strip to pick which day
  *  you're looking at (k: days from today). */
@@ -215,17 +231,36 @@ export function TodayPanel({ game, p }: { game: Game; p: Player }) {
   const date = today
   const day = p.days[date]
   const slots = day?.slots ?? ['big', 'medium', 'medium', 'small', 'small', 'small'].map((size) => ({ size, status: 'none' as TaskStatus }))
-  const set = (slot: number, status: TaskStatus) =>
-    game.dispatch({ t: 'progress', id: eventId(), at: game.now().toISOString(), playerId: p.id, date, slot, status })
-  const toggleHabit = (habitId: string, done: boolean) =>
-    game.dispatch({ t: 'habit', id: eventId(), at: game.now().toISOString(), playerId: p.id, date, habitId, done })
-  const [adding, setAdding] = useState(false)
-  const free = p.habitSlots - p.habits.length
+  const set = (slot: number, status: TaskStatus) => {
+    // a to-do filling the slot: its name is written in for the day, and it's worked on (done when ticked in full)
+    const todo = game.todoAt(p.id, date, slot) ?? game.todos.find((t) => t.worked?.includes(date) && t.text === game.typedLabel(p.id, date, slot))
+    if (todo) {
+      if (!game.typedLabel(p.id, date, slot)) game.setLabel(p.id, date, slot, todo.text, true)
+      void game.setTodos(game.todos.map((t) => (t.id === todo.id ? ticked(t, date, status) : t)))
+    }
+    return game.dispatch({ t: 'progress', id: eventId(), at: game.now().toISOString(), playerId: p.id, date, slot, status })
+  }
+  const [page, setPage] = useState<'repeats' | 'todos' | null>(null)
+  const [menu, setMenu] = useState<number | null>(null)
+  useBack(page !== null, () => setPage(null))
   // supervised players see their tasks; their parents/guardians set and check them off
   const editable = game.canEditTasks(p.id)
   const guardians = game.guardianNames(p.id)
   const mine = game.meta.localPlayers.includes(p.id)
   const rest = isSabbath(date)
+
+  if (page === 'todos') return (
+    <div>
+      <PageHead title="To-do list" back="Today" onBack={() => setPage(null)} />
+      <TodosPage game={game} today={today} />
+    </div>
+  )
+  if (page === 'repeats') return (
+    <div>
+      <PageHead title="Recurring tasks" back="Today" onBack={() => setPage(null)} />
+      <RepeatsPage game={game} today={today} />
+    </div>
+  )
 
   if (ahead !== 0) return (
     <div>
@@ -258,10 +293,10 @@ export function TodayPanel({ game, p }: { game: Game; p: Player }) {
       {mine && !editable && (
         <p className="supervised">👪 Your tasks are set and checked off by {guardians.join(' & ') || 'your parent'}. Spend the actions you earn on the map!</p>
       )}
-      {!rest && slots.map((s, i) => (
-        <div className="slot" key={i}>
+      {!rest && slots.map((s, i) => (<Fragment key={i}>
+        <div className="slot">
           <span className={`size ${s.size}`}>{SIZE_LABEL[s.size as keyof typeof SIZE_LABEL]} {SIZE_POINTS[s.size as keyof typeof SIZE_POINTS]}</span>
-          <LabelInput game={game} pid={p.id} date={date} slot={i} readOnly={!editable}
+          <LabelInput game={game} pid={p.id} date={date} slot={i} readOnly={!editable} onRepeat={editable ? () => setMenu(menu === i ? null : i) : undefined}
             placeholder={!editable ? '—' : s.size === 'big' ? 'The one big thing…' : s.size === 'medium' ? 'A medium task…' : 'A small task…'} />
           <div className="tri" role="group" aria-label="progress">
             {(['none', 'half', 'full'] as TaskStatus[]).map((st) => (
@@ -271,33 +306,23 @@ export function TodayPanel({ game, p }: { game: Game; p: Player }) {
             ))}
           </div>
         </div>
-      ))}
+        {menu === i && game.repeatAt(p.id, date, i) && <RepeatMenu game={game} r={game.repeatAt(p.id, date, i)!} date={date} onClose={() => setMenu(null)} onEdit={() => { setMenu(null); setPage('repeats') }} />}
+      </Fragment>))}
+      {mine && editable && !rest && (
+        <div className="row" style={{ marginTop: 6 }}>
+          <button className="btn mini" onClick={() => setPage('todos')}>📝 To-do list{game.todos.some((t) => !t.done) ? ` (${game.todos.filter((t) => !t.done).length})` : ''}…</button>
+          <button className="btn mini" onClick={() => setPage('repeats')}>↻ Recurring{game.repeats.length ? ` (${game.repeats.length})` : ''}…</button>
+        </div>
+      )}
 
       <h3>Habits · slot {p.habits.length}/{p.habitSlots}</h3>
       <p className="muted" style={{ margin: '0 0 4px' }}>
         Perfect days: {p.perfectStreak}/{PERFECT_DAYS_PER_SLOT} to unlock slot {Math.min(MAX_HABIT_SLOTS, p.habitSlots + 1)}. Missing a day never loses a slot.
       </p>
-      {p.habits.map((h) => h.id === 'water' ? (
-        <WaterTracker key={h.id} game={game} p={p} habit={h} date={date} editable={editable} />
-      ) : (
-        <label className="habit" key={h.id}>
-          <input type="checkbox" disabled={!editable} checked={!!day?.habitsDone.includes(h.id)} onChange={(e) => toggleHabit(h.id, e.target.checked)} />
-          {h.effect === 'rain' && <Icon name="water" size={16} />}
-          <span>{h.name}</span>
-          <span className="muted">{HABIT_PRESETS.find((x) => x.id === h.id)?.blurb}</span>
-        </label>
-      ))}
-      {editable && free > 0 && !adding && <button className="btn" onClick={() => setAdding(true)}>+ Add habit</button>}
-      {adding && (
-        <div className="row">
-          {HABIT_PRESETS.filter((h) => !p.habits.some((x) => x.id === h.id)).map((h) => (
-            <button key={h.id} className="btn" onClick={() => {
-              setAdding(false)
-              game.dispatch({ t: 'habitAdd', id: eventId(), at: game.now().toISOString(), playerId: p.id, habit: { id: h.id, name: h.name, effect: h.effect } })
-            }}>{h.name}</button>
-          ))}
-        </div>
-      )}
+      <Habits game={game} p={p} date={date} editable={editable} water={(h) => <WaterTracker game={game} p={p} habit={h} date={date} editable={editable} />} />
+
+      <h3>This week</h3>
+      <GoalCard game={game} p={p} date={date} editable={editable} />
 
       {!rest && !leaving && <>
       <h3><Icon name="freeze" size={16} /> Freezes</h3>
@@ -415,56 +440,102 @@ function WaterTracker({ game, p, habit, date, editable, past }: { game: Game; p:
 }
 
 /** Task name box with a save indicator: … saving, ✓ saved, ! failed (retries on blur). */
-function LabelInput({ game, pid, date, slot, placeholder, readOnly }: { game: Game; pid: string; date: string; slot: number; placeholder: string; readOnly?: boolean }) {
-  const text = game.label(pid, date, slot)
+function LabelInput({ game, pid, date, slot, placeholder, readOnly, onRepeat }: { game: Game; pid: string; date: string; slot: number; placeholder: string; readOnly?: boolean; onRepeat?: () => void }) {
+  // a recurring task shows as the slot's name until something else is typed for the day
+  const typed = game.typedLabel(pid, date, slot)
+  const repeat = game.repeatAt(pid, date, slot)
+  const todo = !typed && !repeat ? game.todoAt(pid, date, slot) : null
+  const text = typed
   const st = game.labelStatus(pid, date, slot)
   const mark = readOnly ? '' : st === 'saving' ? '…' : st === 'error' ? '!' : st === 'saved' && text ? '✓' : ''
   const title = st === 'saving' ? 'Saving…' : st === 'error' ? 'Not saved: tap away to retry' : mark ? 'Saved' : undefined
   return (
     <span className="labelbox">
-      <input placeholder={placeholder} value={text} maxLength={200} readOnly={readOnly}
+      <input placeholder={repeat ? `↻ ${repeat.text}` : todo ? `📝 ${todo.text}` : placeholder} className={(repeat || todo) && !typed ? 'from-repeat' : undefined} value={text} maxLength={200} readOnly={readOnly}
         onChange={(e) => game.setLabel(pid, date, slot, e.target.value)}
         onBlur={(e) => game.setLabel(pid, date, slot, e.target.value, true)} />
       {mark && <span className={`labelmark ${st}`} title={title} aria-label={title}>{mark}</span>}
+      {repeat && !typed && !mark && onRepeat && <button type="button" className="labelmark repeat-btn" onClick={onRepeat} aria-label="Skip or move this recurring task" title="Skip or move it">↻</button>}
     </span>
   )
 }
 
-export function VillagePanel({ game, p, onAbandon, notify }: { game: Game; p: Player; onAbandon: () => void; notify: (s: string) => void }) {
+type VillagePage = 'advice' | 'goods' | 'food' | 'workers' | 'defence' | 'tools' | 'roads' | 'trade'
+const VILLAGE_PAGES: Record<VillagePage, string> = { advice: 'What to focus on', goods: 'Goods', food: 'Food & winter', workers: 'Workers', defence: 'Defence', tools: 'Tools', roads: 'Roads', trade: 'Trade & neighbours' }
+
+/** The Village tab: a summary and a row for each part of the village, each opening its own page. */
+export function VillagePanel({ game, p, notify }: { game: Game; p: Player; notify: (s: string) => void }) {
   const v = game.state.villages[p.villageId]
-  const [confirm, setConfirm] = useState(false)
+  const [page, setPage] = useState<VillagePage | null>(null)
+  useBack(page !== null, () => setPage(null))
   // what's shown as 0 is used up (see shownStock)
   const goods = Object.entries(v.goods).filter(([g, n]) => shownStock(g as Good, n ?? 0) > 0) as [Good, number][]
   const outlook = winterOutlook(game.state, game.world, p, game.now())
+  if (page) return (
+    <div>
+      <PageHead title={VILLAGE_PAGES[page]} back={v.name} onBack={() => setPage(null)} />
+      {page === 'advice' && <><Focus game={game} p={p} /><OreHints v={v} /></>}
+      {page === 'goods' && <Stores game={game} p={p} goods={goods} />}
+      {page === 'food' && <><WinterPrepCard game={game} p={p} o={outlook} /><Growth game={game} p={p} o={outlook} /></>}
+      {page === 'workers' && <Workers game={game} p={p} />}
+      {page === 'defence' && <Garrison game={game} p={p} />}
+      {page === 'tools' && <Tools game={game} p={p} />}
+      {page === 'roads' && <RoadPlanner game={game} p={p} />}
+      {page === 'trade' && <>
+        <PeddlerForm game={game} p={p} />
+        <WishesEditor game={game} p={p} />
+        <button className="btn" style={{ marginTop: 8 }} onClick={async () => {
+          const msg = await shareSpot(game, v, `Come settle near ${v.name} in Quex!`)
+          if (msg) notify(msg)
+        }}>🔗 Invite someone to settle nearby</button>
+      </>}
+    </div>
+  )
+  const kinds = new Map<string, number>()
+  for (const [g] of goods) kinds.set(goodKind(g), (kinds.get(goodKind(g)) ?? 0) + 1)
+  const short = shortfalls(v)
+  const troops = troopsAt(game.state, v)
+  const row = (id: VillagePage, status: React.ReactNode, warn = false) => (
+    <button key={id} className={`hub-row ${warn ? 'warn' : ''}`} onClick={() => setPage(id)}>
+      <span>{VILLAGE_PAGES[id]}</span><small className="muted">{status}</small><span className="chev">›</span>
+    </button>
+  )
   return (
     <div>
       <h3 style={{ marginTop: 0 }}>{v.name}</h3>
       <div className="row" style={{ gap: 14 }}>
         <span><Icon name="people" title="Villagers" /> {Math.floor(v.population)}/{popCap(v)}{v.away ? ` (${v.away} away)` : ''}</span>
-        <span><Icon name="defence" title="Defence" /> {defence(v)}{troopsAt(game.state, v) ? ` +${troopsAt(game.state, v)} troops` : ''}</span>
+        <span><Icon name="defence" title="Defence" /> {defence(v)}{troops ? ` +${troops}` : ''}</span>
         <span><Icon name="bread" title="Food stored, in rations (one a person a day)" /> {shown(foodStock(v), 0.01)}/{storageCap(v)}</span>
-        <span>Winter: <b>{outlook.fed ? 'fed' : 'hungry'}</b> <small className="muted">(forecast)</small></span>
       </div>
       <div style={{ margin: '8px 0' }}>
         <span className="muted">Morale {v.morale}%: the buildings make ×{Math.round(v.morale) / 100}</span>
         <div className="bar"><i style={{ width: `${(v.morale / MORALE_MAX) * 100}%`, background: v.morale < GROW_MORALE ? 'var(--danger)' : undefined }} /></div>
       </div>
-      <WinterPrepCard game={game} p={p} o={outlook} />
-      <Focus game={game} p={p} />
-      <WishesEditor game={game} p={p} />
-      <button className="btn" style={{ marginBottom: 4 }} onClick={async () => {
-        const msg = await shareSpot(game, v, `Come settle near ${v.name} in Quex!`)
-        if (msg) notify(msg)
-      }}>🔗 Invite someone to settle nearby</button>
+      {p.peddler && p.peddler.until >= game.today(p.id) && (
+        <button className="hub-row good" onClick={() => setPage('trade')}><span>📞 A peddler is passing through</span><small className="muted">send a greeting, free</small><span className="chev">›</span></button>
+      )}
+      <div className="hub">
+        {row('advice', short.length ? `light on ${short.slice(0, 2).map((f) => NEED_NAME[f.need]).join(', ')}` : 'nothing pressing', short.length > 0)}
+        {row('food', `winter: ${outlook.fed ? 'fed' : 'hungry'} (forecast)`, !outlook.fed)}
+        {row('goods', goods.length ? (['food', 'raw', 'made', 'treasure'] as const).filter((k) => kinds.get(k)).map((k) => `${kinds.get(k)} ${GOOD_KIND_LABEL[k].toLowerCase()}`).join(' · ') : 'nothing in store')}
+        {row('workers', `${people(v)} at home${v.jobs ? ' · by hand' : ''}`)}
+        {row('defence', `${defence(v)}${troops ? ` + ${troops} troops` : ''}`)}
+        {row('tools', 'what your workers work with')}
+        {row('roads', v.roadPlan?.length ? `${v.roadPlan.length} hex${v.roadPlan.length === 1 ? '' : 'es'} planned` : 'no road planned')}
+        {row('trade', `${v.wants?.length ?? 0} wanted · ${v.surplus?.length ?? 0} to spare`)}
+      </div>
       <LastNightButton v={v} />
-      <Stores game={game} p={p} goods={goods} />
-      <OreHints v={v} />
-      <Garrison game={game} p={p} />
-      <Growth game={game} p={p} o={outlook} />
-      <Workers game={game} p={p} />
-      <RoadPlanner game={game} p={p} />
-      <Tools game={game} p={p} />
-      <h3>Start over</h3>
+    </div>
+  )
+}
+
+/** Abandon the village and start over (under More). */
+export function StartOver({ game, p, onAbandon }: { game: Game; p: Player; onAbandon: () => void }) {
+  const v = game.state.villages[p.villageId]
+  const [confirm, setConfirm] = useState(false)
+  return (
+    <div>
       {!confirm ? (
         <>
           <p className="muted" style={{ marginTop: 0 }}>Wrong spot? You can abandon this village and settle somewhere new. Your habits, buildings, goods and streaks are lost; the map stays explored.</p>
@@ -857,17 +928,23 @@ function Stores({ game, p, goods }: { game: Game; p: Player; goods: [Good, numbe
   const [open, setOpen] = useState<Good | null>(null)
   return (
     <>
-      <h3 style={{ marginBottom: 2 }}>Goods <small className="muted">(each with what it weighs and is worth)</small></h3>
       <Load game={game} p={p} />
       <p className="muted" style={{ margin: '0 0 6px' }}>
         Bulk goods are counted in wagon loads (1,000 lb). Food is counted in rations, one person's food for a day (2 lb of grain; other foods weigh what they weigh). Prices are in copper (10 copper to a silver). Tonight, at today's score ({t.score}/100): what your buildings make and use, what the village eats, and what spoils.
         {t.hungry && <span className="deal-no"> Not enough food for tonight!</span>}
       </p>
-      {all.length ? (
-        <div className="goods">{all.map(([g, n]) => (
-          <button key={g} className="good" title="How tonight's number comes about" onClick={() => setOpen(g)}><Icon name={g} title={GOOD_LABEL[g]} /> <span>{GOOD_LABEL[g]}<br /><b>{shownStock(g, n)}</b>{FOOD[g] ? <small className="muted"> rations</small> : isBulk(g) && <small className="muted"> loads</small>} {change(g)}<br /><small className="muted">{unitText(g)}</small></span></button>
-        ))}</div>
-      ) : <p className="muted">Nothing in store.</p>}
+      {all.length ? (['food', 'raw', 'made', 'treasure'] as const).map((k) => {
+        const here = all.filter(([g]) => goodKind(g) === k).sort((a, b) => GOOD_LABEL[a[0]].localeCompare(GOOD_LABEL[b[0]]))
+        if (!here.length) return null
+        return (
+          <div key={k}>
+            <h4 className="goods-kind">{GOOD_KIND_LABEL[k]}{k === 'treasure' && <small className="muted"> · trophies and trinkets: keep them, or trade them to merchants</small>}</h4>
+            <div className="goods">{here.map(([g, n]) => (
+              <button key={g} className="good" title="How tonight's number comes about" onClick={() => setOpen(g)}><Icon name={g} title={GOOD_LABEL[g]} /> <span>{GOOD_LABEL[g]}<br /><b>{shownStock(g, n)}</b>{FOOD[g] ? <small className="muted"> rations</small> : isBulk(g) && <small className="muted"> loads</small>} {change(g)}<br /><small className="muted">{unitText(g)}</small></span></button>
+            ))}</div>
+          </div>
+        )
+      }) : <p className="muted">Nothing in store.</p>}
       {open && <Breakdown good={open} sources={t.sources} net={net.get(open)?.net ?? [0, 0]} score={t.score} onClose={() => setOpen(null)} />}
     </>
   )
@@ -876,6 +953,7 @@ function Stores({ game, p, goods }: { game: Game; p: Player; goods: [Good, numbe
 /** Tap a good: where tonight's change comes from, building by building, with every step that scales it
  *  (the day's score, morale, workers, water, salt...), then what the village eats and what spoils. */
 function Breakdown({ good, sources, net, score, onClose }: { good: Good; sources: Source[]; net: [number, number]; score: number; onClose: () => void }) {
+  useBack(true, onClose)
   const k = rationsOf(good, 1)
   const unit = FOOD[good] ? 'rations' : isBulk(good) ? 'loads' : ''
   // tonight's changes, in hundredths like the stores

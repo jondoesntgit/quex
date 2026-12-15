@@ -8,6 +8,8 @@
  *  Privacy: events never carry task text (labels live only in local
  *  storage), so neighbours can only ever see done/half/missed pips.
  */
+import type { Repeat } from './repeats'
+import type { Todo } from './todos'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GameEvent, GameState } from '../game/types'
 import type { EventStore, Sent, Snapshot } from './store'
@@ -245,6 +247,21 @@ export class SupabaseStore implements EventStore {
     if (error) throw new Error(error.message)
   }
 
+  /** The person's recurring tasks (null: couldn't load). */
+  async loadRepeats(): Promise<{ rules: Repeat[]; todos: Todo[] } | null> {
+    const { data, error } = await this.sb.from('task_repeats').select('rules, todos').maybeSingle()
+    if (error) { console.warn('task_repeats', error.message); return null }
+    return { rules: (data?.rules as Repeat[] | undefined) ?? [], todos: (data?.todos as Todo[] | undefined) ?? [] }
+  }
+  async saveTodos(todos: Todo[]) {
+    const { error } = await this.sb.from('task_repeats').upsert({ todos, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    if (error) throw new Error(error.message)
+  }
+  async saveRepeats(rules: Repeat[]) {
+    const { error } = await this.sb.from('task_repeats').upsert({ rules, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    if (error) throw new Error(error.message)
+  }
+
   /** Player ids in this world owned by the signed-in user (for a new device). */
   /** null = couldn't check (offline): keep what this device already knows. */
   async ownedPlayers(): Promise<string[] | null> {
@@ -353,7 +370,7 @@ export class SupabaseStore implements EventStore {
   }
 
   /** Live task-name edits (from a parent or child) and guardian changes. */
-  watch(onLabel: (r: { player_id: string; date: string; slot: number; text: string }) => void, onAccess: () => void) {
+  watch(onLabel: (r: { player_id: string; date: string; slot: number; text: string }) => void, onAccess: () => void, onRepeats?: () => void) {
     const ch = this.sb.channel(`private:${this.world}:${topicId()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_labels' },
         (msg) => { if (msg.new && 'player_id' in msg.new) onLabel(msg.new as { player_id: string; date: string; slot: number; text: string }) })
@@ -361,6 +378,8 @@ export class SupabaseStore implements EventStore {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_names' },
         (msg) => { if (msg.new && 'date' in msg.new) onLabel({ ...(msg.new as { date: string; slot: number; text: string }), player_id: '' }) })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'player_guardians', filter: `world=eq.${this.world}` }, () => onAccess())
+      // the person's recurring tasks changed on another device
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_repeats' }, () => onRepeats?.())
       .subscribe()
     return () => { this.sb.removeChannel(ch) }
   }

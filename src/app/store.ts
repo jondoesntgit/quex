@@ -12,6 +12,9 @@
  *  Task *labels* are private and never leave the device: they live in
  *  `labels`, not in events.
  */
+import { dayPlan, type Repeat } from './repeats'
+import { tidyTodos, todoPlan, type Todo } from './todos'
+import { PLAN_SIZES } from '../game/data'
 import { generateWorld } from '../world/generate'
 import { linkCamps } from '../game/nomad'
 import type { World } from '../world/types'
@@ -42,6 +45,10 @@ export interface EventStore {
   /** `own`: the person's own villages here (their task names are one list, for all their worlds) */
   loadLabels?(playerIds: string[], own?: string[]): Promise<{ player_id: string; date: string; slot: number; text: string }[]>
   saveLabel?(playerId: string, date: string, slot: number, text: string, own?: boolean): Promise<void>
+  /** the person's recurring tasks (online only; null: couldn't load) */
+  loadRepeats?(): Promise<{ rules: Repeat[]; todos: Todo[] } | null>
+  saveRepeats?(rules: Repeat[]): Promise<void>
+  saveTodos?(todos: Todo[]): Promise<void>
 }
 
 export type LabelStatus = 'saving' | 'saved' | 'error'
@@ -59,6 +66,10 @@ export interface Meta {
   joinedOn: Record<string, ISODate>
   /** players who've hidden the getting-started guide on this device */
   guideDone?: string[]
+  /** the person's recurring tasks (see repeats.ts): kept here, and online in task_repeats */
+  repeats?: Repeat[]
+  /** the person's to-do list (see todos.ts): here, and online beside the recurring tasks */
+  todos?: Todo[]
 }
 
 const META_KEY = 'quex:meta:v1'
@@ -328,8 +339,64 @@ export class Game {
 
   saveMeta() { if (!this.guest) saveMeta(this.meta); this.emit() }
 
+  /** A task's name: the one typed for that day, or else the person's recurring task in that slot. */
   label(pid: string, date: string, slot: number) {
+    return this.meta.labels[pid]?.[date]?.[slot] || this.repeatAt(pid, date, slot)?.text || this.todoAt(pid, date, slot)?.text || ''
+  }
+
+  /** The person's to-do list (their own villages only). */
+  get todos(): Todo[] { return this.meta.todos ?? [] }
+  /** The to-do in a free slot of a day (today: the most important; days ahead: what's pinned to them). */
+  todoAt(pid: string, date: string, slot: number): Todo | null {
+    if (!this.todos.length || !this.ownVillages().includes(pid)) return null
+    const reps = this.repeats.length ? dayPlan(this.repeats, date).slots : []
+    const taken = PLAN_SIZES.map((_, k) => !!this.meta.labels[pid]?.[date]?.[k] || !!reps[k])
+    return todoPlan(this.todos, date, this.today(pid), taken)[slot] ?? null
+  }
+  /** Change the to-do list: here at once, and online. */
+  async setTodos(todos: Todo[]) {
+    this.meta.todos = tidyTodos(todos, this.today())
+    this.saveMeta()
+    if (!this.store.saveTodos) return
+    try { await this.store.saveTodos(this.meta.todos) } catch (e) { console.warn('to-dos not saved', e); this.repeatStatus = 'error'; this.emit() }
+  }
+  /** The name typed for that day only (empty: none). */
+  typedLabel(pid: string, date: string, slot: number) {
     return this.meta.labels[pid]?.[date]?.[slot] ?? ''
+  }
+
+  /** The person's recurring tasks (their own villages only). */
+  get repeats(): Repeat[] { return this.meta.repeats ?? [] }
+  /** The recurring task in a slot of a day, unless a name was typed for that day. */
+  repeatAt(pid: string, date: string, slot: number): Repeat | null {
+    if (!this.repeats.length || !this.ownVillages().includes(pid)) return null
+    return dayPlan(this.repeats, date).slots[slot] ?? null
+  }
+  repeatStatus: LabelStatus | undefined
+  /** Change the recurring tasks: here at once, and online. */
+  async setRepeats(rules: Repeat[]) {
+    this.meta.repeats = rules
+    this.saveMeta()
+    if (!this.store.saveRepeats) return
+    this.repeatStatus = 'saving'
+    this.emit()
+    try {
+      await this.store.saveRepeats(rules)
+      this.repeatStatus = 'saved'
+    } catch (e) {
+      console.warn('repeats not saved', e)
+      this.repeatStatus = 'error'
+    }
+    this.emit()
+  }
+  /** Pull the recurring tasks (online). */
+  async syncRepeats() {
+    if (!this.store.loadRepeats) return
+    const got = await this.store.loadRepeats()
+    if (!got) return
+    this.meta.repeats = got.rules
+    this.meta.todos = got.todos
+    this.saveMeta()
   }
 
   private labelState = new Map<string, LabelStatus>()

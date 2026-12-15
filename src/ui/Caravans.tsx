@@ -9,6 +9,7 @@ import { eventId, type Game } from '../app/store'
 import { Icon } from './Icon'
 import { useGame } from './helpers'
 import { Market } from './Market'
+import { useBack } from './back'
 
 /** How long arrived caravans stay on the page. */
 const RECENT_MS = 3 * 86_400_000
@@ -67,6 +68,7 @@ function SendBack({ game, p, c, onDone }: { game: Game; p: Player; c: Caravan; o
 
 /** Every caravan on the world's roads, and the ones that arrived lately. */
 export function Caravans({ game, onClose }: { game: Game; onClose: () => void }) {
+  useBack(true, onClose)
   useGame(game)
   // keep the countdowns moving
   const [, tick] = useState(0)

@@ -12,6 +12,7 @@ import type { Game } from '../app/store'
 import { Icon } from './Icon'
 import { arrivalPending } from './Arrivals'
 import { hadNotice, markNotice, onScreen, closeNotice } from './notices'
+import { useBack } from './back'
 
 const KEY = (villageId: string) => `quex:night:${villageId}`
 function seenNight(villageId: string): string | null {
@@ -45,6 +46,7 @@ function Deltas({ delta }: { delta: Goods }) {
 }
 
 export function NightReportCard({ r, onClose }: { r: NightReport; onClose: () => void }) {
+  useBack(true, onClose)
   const total: Goods = {}
   for (const s of r.sources) for (const [g, n] of Object.entries(s.delta) as [Good, number][]) total[g] = (total[g] ?? 0) + n
   const season = weekSeason(r.date)

@@ -5,8 +5,7 @@ import { FAMILY_WORLD, familyPreviewUrl, SANDBOX_WORLD, worldUrl } from './app/w
 import { Account, ManageWard, SignIn } from './ui/Account'
 import { Help } from './ui/Help'
 import { Caravans } from './ui/Caravans'
-import { PartyLog, unreadPages } from './ui/PartyLog'
-import { hasPartyLog } from './world/modes'
+import { PartyLog } from './ui/PartyLog'
 import { Season } from './ui/Season'
 import { VillageInfo } from './ui/VillageInfo'
 import { rememberAccount, setAway } from './app/accounts'
@@ -15,24 +14,27 @@ import { loadWorld } from './world/load'
 import { loadHouseArt, type HouseArt } from './render/houseart'
 import { Confirm } from './ui/Confirm'
 import { Arrivals } from './ui/Arrivals'
-import { MorningReport } from './ui/NightReport'
-import { WhatsNewCard, WhatsNewNotice } from './ui/WhatsNew'
+import { MorningReport, NightReportCard } from './ui/NightReport'
+import { WhatsNewCard } from './ui/WhatsNew'
 import { WorldSwitch } from './ui/WorldSwitch'
 import { MapView } from './render/MapView'
 import { SEASON_ICON, SEASON_WEEKS, seasonWeek, weekSeason } from './game/calendar'
 import { dayScore, foundingBlockedCells, landFn } from './game/reducer'
-import { callForAid } from './game/clothes'
 import { GossipLog } from './ui/Camp'
 import { penPasture } from './game/graze'
 import { Inspector } from './ui/Inspector'
 import { Onboarding, type Spot } from './ui/Onboarding'
-import { GuestPanel, LogPanel, PartyPanel, TodayPanel, VillagePanel } from './ui/Panels'
+import { GuestPanel, LogPanel, PartyPanel, StartOver, TodayPanel, VillagePanel } from './ui/Panels'
+import { Inbox, MorePanel, inboxBadge, inboxItems, type Open } from './ui/Inbox'
+import { useBack } from './ui/back'
 import { linkedSpot, SIZE_LABEL, spendables, useGame } from './ui/helpers'
 import { Icon } from './ui/Icon'
 import { StaleChip } from './ui/Update'
 import { useReports } from './ui/Report'
 
-type Tab = 'today' | 'village' | 'party' | 'log'
+type Tab = 'today' | 'village' | 'party' | 'more'
+/** How far up the sheet is: just its tabs, half the screen, or all of it. */
+type Snap = 'peek' | 'half' | 'full'
 
 /** The map's art (tile atlas and house sheet, fetched side by side). Started as the app opens, so it loads while the
  *  game does; the map then finds it ready. The houses are a nicety: without them the map still draws, the older way. */
@@ -129,8 +131,9 @@ export default function App() {
             history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''))
           }
           await g.syncLabels()
+          await g.syncRepeats().catch((e) => console.warn('repeats', e))
           const r = remote
-          r.watch((row) => g!.remoteLabel(row), async () => { g!.setAccess(await r.access()); await g!.syncLabels() })
+          r.watch((row) => g!.remoteLabel(row), async () => { g!.setAccess(await r.access()); await g!.syncLabels() }, () => void g!.syncRepeats())
           const info = await account.info()
           if (info?.email) { rememberAccount(info.email); setAway(null) }
         }
@@ -165,7 +168,13 @@ function Main({ game }: { game: Game }) {
   const viewRef = useRef<MapView | null>(null)
   const [ready, setReady] = useState(false)
   const [tab, setTab] = useState<Tab>('today')
-  const [collapsed, setCollapsed] = useState(false)
+  const [snap, setSnap] = useState<Snap>('half')
+  const collapsed = snap === 'peek'
+  const [partyView, setPartyView] = useState<'people' | 'feed'>('people')
+  const [showInbox, setShowInbox] = useState(false)
+  const [showNight, setShowNight] = useState(false)
+  // phones: a tapped hex opens in the sheet (wider screens: its own card beside it)
+  const phone = useNarrow()
   // a shared link (?at=col,row) centres on that hex, marks it, and opens it for existing players
   const [linked] = useState(() => linkedSpot(game.world))
   const [sel, setSel] = useState<{ col: number; row: number; x?: number; y?: number; welcome?: boolean } | null>(() => (game.meta.activePlayer ? linked : null))
@@ -322,6 +331,22 @@ function Main({ game }: { game: Game }) {
     setTimeout(() => setToast((t) => (t === s ? null : t)), 3500)
   }
 
+  const open = (o: Open) => {
+    if (o === 'account') setShowAccount(true)
+    else if (o === 'help') setShowHelp(true)
+    else if (o === 'news') setShowNews(true)
+    else if (o === 'caravans') setShowCaravans(true)
+    else if (o === 'log') setShowLog(true)
+    else if (o === 'gossip') setShowGossip(true)
+    else if (o === 'season') setShowSeason(true)
+    else if (o === 'night') setShowNight(true)
+    else if (o === 'village') setShowVillage(true)
+  }
+  const goTab = (t: Tab) => { setSel(null); setTab(t); if (snap === 'peek') setSnap('half') }
+  const inbox = inboxItems(game, p, reports.length)
+  // a selected hex: Back closes it
+  useBack(!!sel && !placing, () => setSel(null))
+
   const season = weekSeason(today)
   const week = seasonWeek(game.state.seasonStart, today)
   const score = p ? dayScore(p.days[today]) : 0
@@ -332,49 +357,31 @@ function Main({ game }: { game: Game }) {
       <div className="map" ref={host} />
       {!drawn && !mapError && <div className="modal fixed" style={{ background: 'var(--sky)', zIndex: 50 }}><div className="card"><h1>QUEX</h1><p className="muted">Drawing the map…</p></div></div>}
 
-      <div className="topbar">
-        <span className="chip title">QUEX</span>
-        {!game.guest && game.served && <WorldSwitch seed={game.meta.worldSeed} />}
-        <button className="chip" onClick={() => setShowSeason(true)} title="How long the world has left">{SEASON_ICON[season]} {season} · wk {Math.min(week, SEASON_WEEKS)}/{SEASON_WEEKS}</button>
-        {p && <span className="chip score"><Icon name="star" size={16} /> <b>{score}</b>/100</span>}
-        {v && <button className="chip" onClick={() => setShowVillage(true)} title="What lifts your village's work, morale and numbers"><Icon name="people" size={16} /> {Math.floor(v.population)} · morale {v.morale}%</button>}
+      <div className={`topbar ${p && !game.guest ? "player" : ""}`}>
+        {(game.guest || !p) && <span className="chip title">QUEX</span>}
+        {(game.guest || !p) && !game.guest && game.served && <WorldSwitch seed={game.meta.worldSeed} />}
+        <button className="chip" onClick={() => setShowSeason(true)} title="How long the world has left">{SEASON_ICON[season]} {Math.min(week, SEASON_WEEKS)}/{SEASON_WEEKS}</button>
+        {p && <span className="chip score"><Icon name="star" size={16} /> <b>{score}</b></span>}
+        {v && <button className="chip" onClick={() => setShowVillage(true)} title="What lifts your village's work, morale and numbers"><Icon name="people" size={16} /> {Math.floor(v.population)} · {v.morale}%</button>}
         <span className="spacer" />
         {p && game.meta.localPlayers.length > 1 && <span className="chip">{p.name}</span>}
         {game.store instanceof SupabaseStore && game.store.offline && (
-          <span className="chip" title="No connection: you're playing from this device's copy of the world. Your changes will send when you're back online.">📴 Offline</span>
+          <span className="chip" title="No connection: you're playing from this device's copy of the world. Your changes will send when you're back online.">📴</span>
         )}
         {game.stale && <StaleChip />}
-        {p && !game.guest && (() => {
-          // neighbours calling for aid (ill, and short of food, fuel, clothes or shoes for tonight)
-          const at = game.now().toISOString()
-          const ill = Object.values(game.state.players).filter((o) => o.id !== p.id && callForAid(game.state, o, at))
-          if (!ill.length) return null
-          const names = ill.map((o) => game.state.villages[o.villageId]?.name ?? o.name)
-          return <button className="chip aid-chip" onClick={() => { setTab('party'); setCollapsed(false) }}
-            title={`${names.join(', ')} ${ill.length > 1 ? 'are' : 'is'} ill and short for tonight: tap to send aid from the Party tab`}>🤒 {ill.length > 1 ? `${ill.length} villages need aid` : `${names[0]} needs aid`}</button>
-        })()}
-        {reports.length > 0 && <button className="chip" onClick={() => setShowAccount(true)} title="Players reported to you as this world's admin">⚑ {reports.length} report{reports.length > 1 ? 's' : ''}</button>}
-        <button className="chip" onClick={() => setShowCaravans(true)} title="Caravans on the road and lately arrived">
-          Caravans{game.state.caravans.length > 0 && ` · ${game.state.caravans.length}`}
-        </button>
-        {p && v?.nomad && (
-          <button className="chip" onClick={() => setShowGossip(true)} title="The gossip you've heard on the road" aria-label="Gossip">
-            💬{(v.rumours?.length ?? 0) > 0 && ` ${v.rumours!.length}`}
+        {p && !game.guest && (
+          <button className={`chip ${inboxBadge(inbox) ? 'aid-chip' : ''}`} onClick={() => setShowInbox(true)} aria-label="Inbox" title="What's waiting for you">
+            🔔{inboxBadge(inbox) > 0 && ` ${inboxBadge(inbox)}`}
           </button>
         )}
-        {hasPartyLog(game.meta.worldSeed) && (
-          <button className="chip" onClick={() => setShowLog(true)} title="The party log: pages the party writes about the journey" aria-label="Party log">
-            📜{unreadPages(game) > 0 && ` ${unreadPages(game)}`}
-          </button>
-        )}
-        <button className="chip" onClick={() => setShowHelp(true)} title="How to play" aria-label="How to play">?</button>
+        {(game.guest || !p) && <button className="chip" onClick={() => setShowHelp(true)} title="How to play" aria-label="How to play">?</button>}
         {game.guest && <span className="chip" title="You're looking around: you can't change anything here">👀 Visiting</span>}
         {game.guest && game.meta.worldSeed !== SANDBOX_WORLD && (
           <button className="chip" onClick={() => { account.leaveGuest(false); location.href = worldUrl(SANDBOX_WORLD) }}>Play in the sandbox</button>
         )}
         {game.guest && game.meta.worldSeed === SANDBOX_WORLD && <button className="chip" onClick={() => account.leaveGuest()}>Sign in to play</button>}
-        {account.enabled && !game.guest && <button className="chip" onClick={() => setShowAccount(true)}>Account</button>}
-        {game.meta.worldSeed === SANDBOX_WORLD && <SandboxNote />}
+        {!p && account.enabled && !game.guest && <button className="chip" onClick={() => setShowAccount(true)}>Account</button>}
+        {(game.guest || !p) && game.meta.worldSeed === SANDBOX_WORLD && <SandboxNote />}
       </div>
 
       <div className="zoom">
@@ -390,7 +397,7 @@ function Main({ game }: { game: Game }) {
       </div>
 
       {p && p.tokens.length > 0 && !sel && (
-        <div className="tray" style={{ bottom: collapsed ? 54 : 'calc(52% + 8px)' }}>
+        <div className="tray" style={{ bottom: collapsed ? 72 : 'calc(52% + 8px)', display: snap === 'full' || (phone && sel) ? 'none' : undefined }}>
           {spendables(p).map((t) => {
             // a whole big or medium action can be split into smaller ones (never put back together)
             const splittable = t.strength >= 1 && t.size !== 'small' && !game.guest
@@ -411,7 +418,6 @@ function Main({ game }: { game: Game }) {
       {p && !placing && <Arrivals game={game} p={p} />}
       {import.meta.env.DEV && <DemoBar game={game} />}
       {p && !placing && <MorningReport game={game} p={p} />}
-      {p && !placing && <WhatsNewNotice game={game} p={p} />}
 
       {p && splitting && (() => {
         const t = spendables(p).find((x) => x.id === splitting)
@@ -432,31 +438,50 @@ function Main({ game }: { game: Game }) {
         )
       })()}
 
-      {p && sel && !placing && <Inspector key={`${sel.col},${sel.row}${sel.welcome ? ":w" : ""}`} game={game} p={p} col={sel.col} row={sel.row} tap={sel.x !== undefined && sel.y !== undefined ? { x: sel.x, y: sel.y } : undefined} onClose={() => setSel(null)} notify={notify} welcome={sel.welcome} />}
+      {p && sel && !placing && !phone && <Inspector key={`${sel.col},${sel.row}${sel.welcome ? ":w" : ""}`} game={game} p={p} col={sel.col} row={sel.row} tap={sel.x !== undefined && sel.y !== undefined ? { x: sel.x, y: sel.y } : undefined} onClose={() => setSel(null)} notify={notify} welcome={sel.welcome} />}
 
       {p && !placing && (
-        <div className={`sheet ${collapsed ? 'collapsed' : ''}`}>
+        <div className={`sheet ${snap}`}>
+          <SheetHandle snap={snap} setSnap={setSnap} />
           <div className="tabs">
-            {(['today', 'village', 'party', 'log'] as Tab[]).map((t) => (
-              <button key={t} className={`tab ${tab === t && !collapsed ? 'on' : ''}`}
-                onClick={() => { if (tab === t) setCollapsed(!collapsed); else { setTab(t); setCollapsed(false) } }}>
+            {(['today', 'village', 'party', 'more'] as Tab[]).map((t) => (
+              <button key={t} className={`tab ${tab === t && !collapsed && !(phone && sel) ? 'on' : ''}`}
+                onClick={() => { if (tab === t && !(phone && sel)) setSnap(collapsed ? 'half' : 'peek'); else goTab(t) }}>
                 {t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
           </div>
-          <div className="sheet-body">
+          <div className="sheet-body" key={phone && sel ? `hex:${sel.col},${sel.row}` : tab}>
+            {phone && sel ? (
+              <Inspector key={`${sel.col},${sel.row}${sel.welcome ? ":w" : ""}`} game={game} p={p} col={sel.col} row={sel.row} tap={sel.x !== undefined && sel.y !== undefined ? { x: sel.x, y: sel.y } : undefined} onClose={() => setSel(null)} notify={notify} welcome={sel.welcome} />
+            ) : <>
             {tab === 'today' && <TodayPanel game={game} p={p} />}
-            {tab === 'village' && <VillagePanel game={game} p={p} onAbandon={abandon} notify={notify} />}
-            {tab === 'party' && <PartyPanel game={game} p={p} onAddFriend={() => setOnboard('friend')} onManage={setManaging} />}
-            {tab === 'log' && <LogPanel game={game} p={p} onWelcome={(vid) => {
-              const to = game.state.villages[vid]
-              if (!to) return
-              viewRef.current?.centreOn(to.col, to.row, game.world.cells[to.row * game.world.width + to.col].tier)
-              setSel({ col: to.col, row: to.row, welcome: true })
-            }} />}
+            {tab === 'village' && <VillagePanel game={game} p={p} notify={notify} />}
+            {tab === 'party' && <>
+              <div className="segments" role="tablist">
+                <button className={partyView === 'people' ? 'on' : ''} onClick={() => setPartyView('people')}>People</button>
+                <button className={partyView === 'feed' ? 'on' : ''} onClick={() => setPartyView('feed')}>What's happened</button>
+              </div>
+              {partyView === 'people' && <PartyPanel game={game} p={p} onAddFriend={() => setOnboard('friend')} onManage={setManaging} />}
+              {partyView === 'feed' && <LogPanel game={game} p={p} onWelcome={(vid) => {
+                const to = game.state.villages[vid]
+                if (!to) return
+                viewRef.current?.centreOn(to.col, to.row, game.world.cells[to.row * game.world.width + to.col].tier)
+                setSel({ col: to.col, row: to.row, welcome: true })
+              }} />}
+            </>}
+            {tab === 'more' && <MorePanel game={game} p={p} onOpen={open} startOver={<StartOver game={game} p={p} onAbandon={abandon} />} />}
+            </>}
           </div>
         </div>
       )}
+      {showInbox && <Inbox game={game} p={p} items={inbox} onClose={() => setShowInbox(false)} onGo={(go) => {
+        setShowInbox(false)
+        if (go === 'party') { goTab('party'); setPartyView('people') }
+        else if (go === 'peddler') goTab('village')
+        else open(go)
+      }} />}
+      {showNight && v?.lastNight && <NightReportCard r={v.lastNight} onClose={() => setShowNight(false)} />}
 
       {onboard && (
         <Onboarding game={game} first={onboard === 'first'} site={preview} linked={!!linked} onStep={onStep}
@@ -539,6 +564,40 @@ function DemoBar({ game }: { game: Game }) {
     <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', top: 'calc(env(safe-area-inset-top) + 58px)', zIndex: 30, background: '#3a1e3e', color: '#fff4d8', border: '2px solid #141424', borderRadius: 6, padding: '4px 8px', display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
       <span>DEMO · {d.demo.title} · {day} ({weekSeason(game.today())})</span>
       <button className="btn small" disabled={busy} onClick={async () => { setBusy(true); await d.nextDay(); setBusy(false) }}>Next morning ⏩</button>
+    </div>
+  )
+}
+
+/** Is the screen narrow (a phone)? */
+function useNarrow() {
+  const q = '(max-width: 899px)'
+  const [narrow, setNarrow] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches)
+  useEffect(() => {
+    if (typeof matchMedia === 'undefined') return
+    const m = matchMedia(q)
+    const f = () => setNarrow(m.matches)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
+  return narrow
+}
+
+/** The sheet's grip: tap to go between half and full height; drag it up or down. */
+function SheetHandle({ snap, setSnap }: { snap: Snap; setSnap: (s: Snap) => void }) {
+  const start = useRef<number | null>(null)
+  return (
+    <div className="sheet-handle" role="button" aria-label={snap === 'full' ? 'Make the panel smaller' : 'Make the panel bigger'}
+      onPointerDown={(e) => { start.current = e.clientY; (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
+      onPointerUp={(e) => {
+        const y0 = start.current
+        start.current = null
+        if (y0 === null) return
+        const dy = e.clientY - y0
+        if (Math.abs(dy) < 10) setSnap(snap === 'full' ? 'half' : 'full')
+        else if (dy < 0) setSnap(snap === 'peek' ? 'half' : 'full')
+        else setSnap(snap === 'full' ? 'half' : 'peek')
+      }}>
+      <span />
     </div>
   )
 }

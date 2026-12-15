@@ -80,6 +80,10 @@ The `migrate` CI job also deploys the Edge Functions:
   so an action spent anywhere is gone everywhere; each world still works out its own nights. Joining a new world
   needs every whole action spent (half-done ones are given up). Task names are per person too (table `task_names`;
   `task_labels` keeps parents' names for children's tasks). Its `mine` op feeds the 🌍 world switcher.
+- Recurring tasks and the to-do list (`src/app/repeats.ts`, `src/app/todos.ts`) are private like task names: kept in
+  `task_repeats` (one row per person) and on the device, never in game state; they only fill in slot names. The weekly
+  goal (`src/game/goals.ts`) is a game rule and a village's own (`Player.goal`, not in the ledger): habits help in every
+  world, a goal in one.
 - `quex-mcp`, the MCP endpoint for AI assistants (`verify_jwt = false`; it authenticates with
   its own link tokens through the `mcp_*` SQL functions).
 

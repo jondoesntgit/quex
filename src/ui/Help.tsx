@@ -6,10 +6,12 @@ import { GROW_MORALE, VILLAGE_RADIUS } from '../game/reducer'
 import { ROLE_INFO } from './helpers'
 import { siteLink } from '../app/site'
 import { APP_BUILD, APP_VERSION, platform } from '../app/version'
+import { useBack } from './back'
 
 /** The player's guide. Numbers come from the game's own data so the guide
  *  stays true when the rules change. */
 export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => void }) {
+  useBack(true, onClose)
   const actions = Object.values(ACTIONS)
   const bySize = (size: 'small' | 'medium' | 'big') => actions.filter((a) => a.size === size)
   const roleBuildings = (role: string) => Object.values(BUILDINGS).filter((b) => b.role === role).map((b) => b.name).join(', ')

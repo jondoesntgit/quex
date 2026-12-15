@@ -3,6 +3,7 @@ import { JOURNAL, validate, whereNow } from '../game/reducer'
 import type { GameEvent, JournalEntry } from '../game/types'
 import { eventId, type Game } from '../app/store'
 import { useGame } from './helpers'
+import { useBack } from './back'
 
 /** When this device last opened the party log, per world (a convenience only: unread pages get a count on the chip). */
 const readKey = (seed: string) => `quex:partylog:read:${seed}`
@@ -28,6 +29,7 @@ function when(at: string) {
 
 /** The party log: every train's leader writes pages that the whole party reads, in their own voice or in character. */
 export function PartyLog({ game, onClose }: { game: Game; onClose: () => void }) {
+  useBack(true, onClose)
   useGame(game)
   const s = game.state
   const pid = game.meta.activePlayer

@@ -9,6 +9,7 @@ import { useGame } from './helpers'
 import { Journey } from './Camp'
 import { appetite, campPasture, HAY_SHEEP_DAYS } from '../game/graze'
 import { landFn } from '../game/reducer'
+import { useBack } from './back'
 
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`
 const signed = (x: number) => `${x >= 0 ? '+' : ''}${Math.round(x * 10) / 10}`
@@ -35,6 +36,7 @@ function CampFeed({ game, p }: { game: Game; p: Player }) {
 }
 
 export function VillageInfo({ game, p, onClose }: { game: Game; p: Player; onClose: () => void }) {
+  useBack(true, onClose)
   useGame(game)
   const v = game.state.villages[p.villageId]
   if (!v) return null
