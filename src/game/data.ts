@@ -67,7 +67,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   grain: 'Wheat', barley: 'Barley', maize: 'Maize', fish: 'Fish', timber: 'Timber', peat: 'Peat', hay: 'Hay', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
   wool: 'Wool', berries: 'Berries', herbs: 'Herbs', salt: 'Salt', game: 'Game', worts: 'Worts', turnips: 'Turnips',
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
-  cured_meat: 'Cured meat', biscuit: 'Hardtack', dried_peas: 'Dried peas', honey: 'Honey',
+  cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
   cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
   cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', linseed: 'Linseed', flour: 'Wheat flour', barley_flour: 'Barley flour', cornmeal: 'Cornmeal', barley_bread: 'Barley bread', cornbread: 'Cornbread', quern: 'Quern', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
@@ -529,10 +529,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'bread', name: 'Bread', consumes: { grain: 3, timber: 0.25 }, produces: { bread: 2 }, fitting: 'field_oven' },
       { id: 'barley_bread', name: 'Barley bread', consumes: { barley: 3, timber: 0.25 }, produces: { barley_bread: 2 }, fitting: 'field_oven' },
       { id: 'cornbread', name: 'Cornbread', consumes: { maize: 3, timber: 0.25 }, produces: { cornbread: 2 }, fitting: 'field_oven' },
-      // hardtack is hardtack, whatever grain it's baked from
-      { id: 'biscuit', name: 'Hardtack (wheat)', consumes: { grain: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
-      { id: 'biscuit_barley', name: 'Hardtack (barley)', consumes: { barley: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
-      { id: 'biscuit_maize', name: 'Hardtack (maize)', consumes: { maize: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
+      // biscuit is biscuit, whatever grain it's baked from
+      { id: 'biscuit', name: 'Biscuit (wheat)', consumes: { grain: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
+      { id: 'biscuit_barley', name: 'Biscuit (barley)', consumes: { barley: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
+      { id: 'biscuit_maize', name: 'Biscuit (maize)', consumes: { maize: 3, timber: 0.25 }, produces: { biscuit: 2.2 }, fitting: 'field_oven' },
     ] }),
 }
 
