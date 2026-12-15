@@ -13,6 +13,7 @@ import { hadNotice, markNotice } from './notices'
 import { dayName } from './NightReport'
 import { WorldSwitch } from './WorldSwitch'
 import { useBack } from './back'
+import type { Danger, DangerPage } from '../game/dangers'
 
 export type Open = 'account' | 'help' | 'news' | 'caravans' | 'log' | 'gossip' | 'season' | 'night' | 'village'
 
@@ -54,6 +55,27 @@ export function Inbox({ game, p, items, onGo, onClose }: { game: Game; p: Player
             if (x.id === 'news' && p) { const v = game.state.villages[p.villageId]; if (v) markNotice(game, p, v, newsId(NEWS[0])) }
             onGo(x.go)
           }}><span>{x.icon} {x.text}</span><span className="chev">›</span></button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The ⚠ list: what could go badly soon, and where to deal with it. */
+export function Dangers({ list, onGo, onClose }: { list: Danger[]; onGo: (page?: DangerPage) => void; onClose: () => void }) {
+  useBack(true, onClose)
+  return (
+    <div className="modal fixed" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="card" role="dialog" aria-modal="true" aria-label="Dangers">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 style={{ margin: 0 }}>⚠ Watch out</h2>
+          <button className="btn ghost" onClick={onClose} aria-label="close">✕</button>
+        </div>
+        {!list.length && <p className="muted">Nothing threatening your village just now.</p>}
+        {list.map((d) => (
+          <button key={d.id} className={`hub-row danger-row ${d.severe ? 'severe' : ''}`} onClick={() => onGo(d.page)}>
+            <span><b>{d.icon} {d.title}</b><br /><small className="muted">{d.detail}</small></span><span className="chev">›</span>
+          </button>
         ))}
       </div>
     </div>

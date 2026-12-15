@@ -68,7 +68,7 @@ describe('workers', () => {
     const SEASON = weekSeason(DAY) // spring: a field takes half a crew to sow
     expect(spare(v, SEASON)).toBe(3 * HEADS)
     expect(spare(v, 'autumn')).toBe(HEADS) // in autumn four of five work the fields
-    v.goods = { grain: 30 }
+    v.goods = { grain: 4, flour: 30 } // flour from a mill: nobody at home grinding
     const send = (crew: number, food: Record<string, number>) => {
       s.players.ann.tokens.push({ id: `m${++n}`, size: 'medium', strength: 1, date: DAY, slot: 1 })
       return run(s, { t: 'act', id: `c${n}`, at: AT, playerId: 'ann', tokenId: `m${n}`, action: 'caravan', col: 0, row: 0, to: 'v_bob', goods: { grain: 1 }, crew, food } as GameEvent)
@@ -367,9 +367,9 @@ describe('full stores', () => {
       { id: 'f1', type: 'field', col: 0, row: 0, progress: 1 }, { id: 'f2', type: 'field', col: 0, row: 1, progress: 1 },
       { id: 'q', type: 'quarry', col: 0, row: 2, progress: 1 },
     )
-    v.goods = { grain: 5 }
+    v.goods = { flour: 5 }
     expect(autoJobs(v, 'autumn')).toEqual({ f1: 2 * HEADS, f2: 2 * HEADS, q: 2 * HEADS })
-    v.goods = { grain: 29 } // the stores hold 30
+    v.goods = { flour: 29 } // the stores hold 30
     const j = autoJobs(v, 'autumn')
     expect(j.q).toBe(2 * HEADS)
     expect((j.f1 ?? 0) + (j.f2 ?? 0)).toBeGreaterThan(0) // still enough to eat
@@ -381,6 +381,7 @@ describe('full stores', () => {
     v.population = 10 * HEADS
     v.buildings.push({ id: 'm', type: 'mill', col: 0, row: 0, progress: 1 })
     v.goods = { grain: 3 }
+    v.buildings[v.buildings.length - 1].order = 'bread'
     const made = produce(s, world, v, s.players.ann, { habitsDone: [] } as never, DAY, 1, AT)
     const ate = 3 - (v.goods.grain ?? 0)
     expect((made.bread ?? 0) * 1.5).toBeLessThanOrEqual(ate * 1 + 1e-6)

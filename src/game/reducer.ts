@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  ACTIONS, BUILDINGS, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  ACTIONS, BUILDINGS, SEED_PER_FIELD, seedOf, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -18,7 +18,7 @@ import { shown, shownCost } from './amount'
 import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
-import { CARRY_EACH, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
+import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
 import { flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
@@ -839,6 +839,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       const all = [...v.buildings, ...sharedFor(v)]
       const ids = new Set(all.map((b) => b.id))
       for (const [id, n] of Object.entries(j)) {
+        if (id === QUERNS) { if (!Number.isInteger(n) || n < 0) return 'Whole people only'; continue }
         if (!ids.has(id)) return 'No such building'
         if (!Number.isInteger(n) || n < 0) return 'Whole people only'
         const b = all.find((x) => x.id === id)
@@ -3311,12 +3312,13 @@ const TASTE_ALL = 0.25
 /** The villagers eat a ration each: a taste of every food in store (variety lifts morale), then fresh food
  *  before what keeps, since fresh food would partly spoil tonight anyway. Within each, they eat in proportion
  *  to what's in store, so the larder stays varied. Returns the food still needed (if they ran short). */
-function eatFood(v: Village, at: string): { need: number; eaten: Set<Good> } {
-  if (at < EAT_FRESH_FROM) return eatFoodOld(v)
+function eatFood(v: Village, at: string): { need: number; eaten: Set<Good>; pottage: number } {
+  if (at < EAT_FRESH_FROM) return { ...eatFoodOld(v), pottage: 0 }
   // those away on a neighbour's walls eat their own provisions
   let need = people(v) * EAT
   const eaten = new Set<Good>()
-  const foods = (Object.entries(FOOD) as [Good, { value: number; keeps: boolean }][]).filter(([g]) => (v.goods[g] ?? 0) > 0)
+  // grain is ground before it's eaten (see QUERNS): only what's left over after everything else is boiled whole
+  const foods = (Object.entries(FOOD) as [Good, { value: number; keeps: boolean }][]).filter(([g]) => g !== 'grain' && (v.goods[g] ?? 0) > 0)
   const take = (g: Good, value: number, rations: number) => {
     const n = Math.min(v.goods[g] ?? 0, rations / value)
     if (n <= 0) return
@@ -3336,7 +3338,10 @@ function eatFood(v: Village, at: string): { need: number; eaten: Set<Good> } {
     const k = Math.min(1, need / total)
     for (const [g, value, rations] of group) take(g, value, rations * k)
   }
-  return { need: Math.max(0, need), eaten }
+  // nothing else left: the grain nobody ground, boiled whole as pottage (it feeds, but it's poor fare: see moraleParts)
+  const before = need
+  if (need > 1e-9 && (v.goods.grain ?? 0) > 0) take('grain', FOOD.grain!.value, need)
+  return { need: Math.max(0, need), eaten, pottage: round2(before - Math.max(0, need)) }
 }
 
 /** The eating rule before EAT_FRESH_FROM. */
@@ -3543,7 +3548,17 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     // left in summer, and is all reaped in autumn: the rest of the year it makes nothing
     if (season === 'spring') {
       const before = b.sown ?? 1
-      b.sown = Math.min(1, before + 0.5 * st)
+      // the seed goes in from the stores: as far as it lasts (see SEED_PER_FIELD)
+      const seed = seedOf(crop?.id)
+      // (one time: villages that grew flax before linseed was kept get the seed for one sowing; see BACKCOMPAT.md)
+      if (seed === 'linseed' && v.goods.linseed === undefined && !v.flaxSeed) {
+        v.flaxSeed = true
+        addGoods(v, { linseed: SEED_PER_FIELD * v.buildings.filter((x) => x.order === 'flax').length })
+      }
+      const add = Math.max(0, Math.min(1 - before, 0.5 * st, (v.goods[seed] ?? 0) / SEED_PER_FIELD))
+      if (add > 0) addGoods(v, { [seed]: -add * SEED_PER_FIELD })
+      if (add < Math.min(1 - before, 0.5 * st) - 1e-9) why(`Short of ${GOOD_LABEL[seed].toLowerCase()} to sow`, `${round2(add * 100)}% sown today`)
+      b.sown = before + add
       // seed sown in the rain comes up better
       if (opts.rain) b.sownWet = round2(Math.min(b.sown, (b.sownWet ?? 0) + b.sown - before))
     }
@@ -3703,6 +3718,21 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
       trace.push({ label: def.name, delta: goodsDiff(before, v.goods), factors: why!, makes, type: b.type })
     }
   }
+  // grain ground at home, at the querns, for tonight's bread (what's ground past it keeps as flour)
+  if (!flat) {
+    const season = weekSeason(date)
+    const n = jobs(v, season)[QUERNS] ?? 0
+    const q = toolsAtWork(v, season, 'grinding')
+    const loads = round2(Math.min(v.goods.grain ?? 0, n * GRIND_LOAD * q.efficiency))
+    if (loads > 0) {
+      addGoods(v, { grain: -loads, flour: loads })
+      made.flour = round2((made.flour ?? 0) + loads)
+      if (trace) trace.push({ label: 'At the querns', delta: { grain: -loads, flour: loads }, makes: ['flour'], factors: [
+        { label: `${n} grinding grain at home`, value: `${GRIND_LOAD} load each` },
+        ...(q.equipped ? [{ label: `Querns for ${Math.floor(q.equipped)}`, value: times(q.efficiency) }] : []),
+      ] })
+    }
+  }
   if (!flat) wearTools(v, weekSeason(date))
   return made
 }
@@ -3831,10 +3861,12 @@ function herdsNight(s: GameState, world: World, v: Village, date: ISODate, notes
 /** One thing that sets where a village's morale is heading tonight (it moves a quarter of the way there each night). */
 export interface MoralePart { label: string; value: number; how: string }
 export const MORALE_PULL = 0.25
+/** What a meal all of pottage (grain boiled whole, nobody to grind it) takes off where morale heads. */
+export const POTTAGE_MORALE = 10
 
 /** Where morale heads tonight, piece by piece: the day's tasks, how varied the food was (`variety` kinds eaten),
  *  buildings that cheer, and the devotions and sleep habits. The sum is the target. */
-export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, variety: number): MoralePart[] {
+export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, variety: number, pottage = 0): MoralePart[] {
   const habitOn = (effect: string) => d.habitsDone.some((h) => p.habits.find((x) => x.id === h)?.effect === effect)
   const cheery = done(v).filter((b) => BUILDINGS[b.type].morale)
   // slots planned off count as half done here (and only here)
@@ -3847,7 +3879,16 @@ export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, 
     { label: cheery.length ? cheery.map((b) => BUILDINGS[b.type].name).join(', ') : 'Buildings that cheer', value: cheery.reduce((a, b) => a + (BUILDINGS[b.type].morale ?? 0), 0), how: `build a ${BUILDINGS.chapel.name} (+${BUILDINGS.chapel.morale}) or a ${BUILDINGS.market.name} (+${BUILDINGS.market.morale})` },
     { label: 'Devotions habit', value: habitOn('morale') ? 6 : 0, how: 'keep the devotions habit today (+6)' },
     { label: 'Bed on time habit', value: habitOn('health') ? 2 : 0, how: 'keep the sleep habit today (+2)' },
+    { label: pottage > 0.005 ? `Grain boiled whole: ${Math.round(pottage * 100)}% of the meal` : 'Bread, not pottage', value: -Math.round(POTTAGE_MORALE * Math.min(1, pottage)), how: `grind the grain: put people at the querns (Workers), or build a mill. Pottage takes up to ${POTTAGE_MORALE} off` },
   ]
+}
+
+/** The chance a monster camp raids a village tonight: bolder against a village facing a hungry winter, and the
+ *  longer the season goes on (RAID_PRESSURE more a week, from RAIDS_FROM); less the better it's defended. */
+export function raidChance(s: GameState, v: Village, lair: { strength: number }, at: string, winter: boolean): number {
+  const bold = winter && v.winterForecast === 'hungry' ? 1.5 : 1
+  const pressure = at >= RAIDS_FROM ? Math.min(MAX_PRESSURE, 1 + RAID_PRESSURE * (Date.parse(at) - Date.parse(RAIDS_FROM)) / (7 * 86_400_000)) : 1
+  return 0.12 * bold * pressure * (lair.strength / (lair.strength + (defence(v) + troopsAt(s, v)) * 2))
 }
 
 /** Friday night: the week's goal pays, in full when met, half when at least half done (see goals.ts). */
@@ -3925,14 +3966,15 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
 
   // 2. eating (a taste of everything, then fresh food first: it spoils anyway)
   const pop = people(v)
-  const { need, eaten } = traced('Eaten', () => eatFood(v, ev.at), (r) => [
+  const { need, eaten, pottage } = traced('Eaten', () => eatFood(v, ev.at), (r) => [
     { label: `${pop} people at home`, value: `${EAT} ration each` },
+    ...(r.pottage > 0.005 ? [{ label: 'Grain nobody ground, boiled whole', value: `${r.pottage} rations` }] : []),
     ...(r.need > 1e-6 ? [{ label: 'Ran short by', value: `${round2(r.need)} rations` }] : []),
   ])
   const short = need > 1e-6
   if (short && winter) v.hungryWinter = ev.date
   const variety = eaten.size
-  const moraleTarget = moraleParts(v, p, d, score, variety).reduce((a, x) => a + x.value, 0)
+  const moraleTarget = moraleParts(v, p, d, score, variety, pop ? pottage / (pop * EAT) : 0).reduce((a, x) => a + x.value, 0)
   // a sick day: the village makes do as best it can, and is spared the worst of it
   const ease = d.sick ? SICK_EASE : 1
   if (short) {
@@ -4032,10 +4074,7 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     const near = villages.filter((o) => distance(o, lair) <= 8)
     const target = 0.8 * (near.reduce((a, o) => a + power(o), 0) / Math.max(1, near.length))
     lair.strength = round2(Math.max(lair.strength, lair.strength + (target - lair.strength) * 0.1))
-    const bold = winter && v.winterForecast === 'hungry' ? 1.5 : 1
-    // and the longer the season goes on, the bolder they get (RAID_PRESSURE more a week, from RAIDS_FROM)
-    const pressure = ev.at >= RAIDS_FROM ? Math.min(MAX_PRESSURE, 1 + RAID_PRESSURE * (Date.parse(ev.at) - Date.parse(RAIDS_FROM)) / (7 * 86_400_000)) : 1
-    const chance = 0.12 * bold * pressure * (lair.strength / (lair.strength + (defence(v) + troopsAt(s, v)) * 2))
+    const chance = raidChance(s, v, lair, ev.at, winter)
     if (rng() < chance) {
       // from RAIDS_FROM, orcs and goblins come in force: every able adult turns out to meet them (see defend)
       const camp = ev.at >= RAIDS_FROM && (lair.kind === 'orcs' || lair.kind === 'goblins') ? campsOf(s).find((c) => c.lair === lair) : undefined

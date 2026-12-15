@@ -36,6 +36,37 @@ export const hurt = (v: Village) => (v.wounded ?? []).reduce((a, w) => a + w.n, 
 /** People free for the buildings' work: those at home, less the road team and the wounded. */
 export const hands = (v: Village) => Math.max(0, people(v) - (v.roadCrew ?? 0) - hurt(v))
 
+/** Grain isn't eaten as it is: it's ground into flour first, at a mill or at home. Grinding at home is a job like a
+ *  building's (its id in the jobs is QUERNS), for as many as the village puts on it: each grinds GRIND_LOAD loads of
+ *  grain a day (a day's bread for ten), twice that with a quern. What's ground past tonight's need keeps, as flour.
+ *  Grain nobody ground is boiled whole as pottage if there's nothing else: it feeds, but it's poor fare (morale). */
+export const QUERNS = 'querns'
+export const GRIND_LOAD = 1
+/** Flour wanted tonight, in loads: what the other food in store won't cover, as far as the grain goes. */
+export function grindWanted(v: Village): number {
+  const grain = v.goods.grain ?? 0
+  if (grain <= 0) return 0
+  const other = Object.entries(FOOD).reduce((a, [g, f]) => (g === 'grain' ? a : a + (v.goods[g as Good] ?? 0) * f!.value), 0)
+  const need = people(v) * EAT - other
+  return need > 0 ? Math.min(grain, need / (FOOD.flour?.value ?? 10)) : 0
+}
+/** The share of tonight's meal that will be grain boiled whole (not enough ground), as things stand. */
+export function pottageTonight(v: Village, season: WeekSeason): number {
+  const want = grindWanted(v)
+  if (want <= 0) return 0
+  const n = jobs(v, season)[QUERNS] ?? 0
+  const q = toolsAtWork(v, season, 'grinding')
+  const short = Math.max(0, want - n * GRIND_LOAD * q.efficiency) * (FOOD.flour?.value ?? 10)
+  return people(v) ? Math.min(1, short / (people(v) * EAT)) : 0
+}
+/** People it takes to grind `loads` of grain, with the querns in store (one to a grinder, best used first). */
+export function grindersFor(v: Village, loads: number): number {
+  if (loads <= 0) return 0
+  const q = Math.floor(usableTools(v.goods.quern))
+  const boost = TOOLS.find((t) => t.id === 'quern')?.boost ?? 2
+  return loads <= q * boost * GRIND_LOAD ? Math.ceil(loads / (boost * GRIND_LOAD) - 1e-9) : q + Math.ceil((loads - q * boost * GRIND_LOAD) / GRIND_LOAD - 1e-9)
+}
+
 const foodOf = (g: Goods | undefined, k = 1) => Object.entries(g ?? {}).reduce((a, [x, n]) => a + (n ?? 0) * k * (FOOD[x as Good]?.value ?? 0), 0)
 /** Food a building adds a night with all its hands (made, less any food it uses up), roughly. */
 const netFood = (b: Building, season: WeekSeason) => {
@@ -75,6 +106,9 @@ function ownAuto(v: Village, season: WeekSeason): Record<string, number> {
     if (n > 0) out[b.id] = (out[b.id] ?? 0) + n
     left -= Math.max(0, n)
   }
+  // tonight's bread first: enough at the querns to grind what the other food won't cover
+  const grind = Math.min(left, grindersFor(v, grindWanted(v)))
+  if (grind > 0) { out[QUERNS] = grind; left -= grind }
   if (storesFull(v)) {
     // enough to feed everyone (a fifth over, for bad days), then the rest of the work, then any spare hands back on food
     let want = people(v) * EAT * 1.2
@@ -142,6 +176,13 @@ function manualOwn(v: Village, season: WeekSeason): Record<string, number> {
   let left = hands(v)
   const ids = new Set(v.buildings.filter((b) => b.progress >= 1 && reaches(v, b) && !v.trek).map((b) => b.id))
   for (const [id, n] of Object.entries(v.jobs ?? {})) {
+    if (id === QUERNS) {
+      // as many at the querns as the player says
+      const k = Math.max(0, Math.min(left, Math.floor(n)))
+      if (k > 0) out[id] = k
+      left -= k
+      continue
+    }
     if (!ids.has(id)) continue
     const cap = Math.min(n, needOf(v.buildings.find((b) => b.id === id)!, season))
     const k = Math.max(0, Math.min(left, Math.floor(cap)))
@@ -159,8 +200,8 @@ export const usableTools = (n: number | undefined) => ((n ?? 0) >= 1 ? n! : 0)
 export function toolsAtWork(v: Village, season: WeekSeason, family: ToolFamily) {
   const users = TOOL_FAMILIES[family].users
   const j = jobs(v, season)
-  // stoves warm everyone; the other tools go to a building's crew
-  const workers = family === 'homes' ? people(v) : [...v.buildings, ...sharedFor(v)].filter((b) => b.progress >= 1 && users.includes(b.type)).reduce((a, b) => a + (j[b.id] ?? 0), 0)
+  // stoves warm everyone, querns go to those grinding at home; the other tools go to a building's crew
+  const workers = family === 'homes' ? people(v) : family === 'grinding' ? jobs(v, season)[QUERNS] ?? 0 : [...v.buildings, ...sharedFor(v)].filter((b) => b.progress >= 1 && users.includes(b.type)).reduce((a, b) => a + (j[b.id] ?? 0), 0)
   let left = workers, gain = 0
   const inUse: { id: Good; n: number; wear: number }[] = []
   for (const t of TOOLS.filter((x) => x.family === family).sort((a, b) => b.boost - a.boost)) {

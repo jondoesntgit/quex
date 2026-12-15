@@ -205,6 +205,8 @@ export interface Village {
   /** old save: tools the village had made (now goods in the stores: see stockTools) */
   tools?: string[]
 
+  /** (one time) given linseed for its flax fields when seed began to be kept */
+  flaxSeed?: true
   /** what the player would like from other villages, and what they have to spare (their trade wishes, for the party to see) */
   wants?: Good[]
   surplus?: Good[]

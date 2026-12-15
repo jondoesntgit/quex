@@ -500,3 +500,9 @@ button.good:hover { background: rgba(0, 0, 0, 0.06); }
 /* a small plain button (not .small, which is a small-task action) */
 .btn.mini { min-height: 28px; padding: 1px 8px 3px; }
 .btn.ghost { color: var(--ink); }
+/* the ⚠ button: amber, red when something is close */
+.chip.danger-chip { background: var(--gold); }
+.chip.danger-chip.severe { background: var(--danger); color: white; }
+.danger-row.severe b { color: var(--danger); }
+.danger-row small { white-space: normal; text-align: left; }
+.danger-row { grid-template-columns: 1fr auto; }

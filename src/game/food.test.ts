@@ -143,7 +143,7 @@ describe('tools', () => {
     v.goods.hunting_bow = crew / 2
     expect(toolMult(v, 'hunting_lodge', 'autumn')).toBeCloseTo(1.25) // half of them have one
     expect(toolMult(v, 'garden', 'autumn')).toBe(1)
-    expect(TOOLS.map((t) => t.id)).toEqual(['scythe', 'fishing_spear', 'boat', 'ploughshare', 'pot', 'anvil', 'stove', 'mine_cart', 'hunting_bow'])
+    expect(TOOLS.map((t) => t.id)).toEqual(['scythe', 'fishing_spear', 'boat', 'ploughshare', 'pot', 'anvil', 'quern', 'stove', 'mine_cart', 'hunting_bow'])
   })
 
   it('wear out in use, not in the stores, harder in softer materials', () => {

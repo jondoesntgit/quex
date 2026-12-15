@@ -1,7 +1,7 @@
 import { BUILDINGS, FOOD, STREAK_MAX, STREAK_STEP, type Good } from '../game/data'
 import { GROW_MORALE, MORALE_MAX, MORALE_MIN, MORALE_PULL, moraleK as moraleOf, WELCOME_DAYS, WELCOME_MORALE, dayScore, moraleParts, popCap, streakBonus } from '../game/reducer'
 import { influx } from '../game/immigrants'
-import { people } from '../game/workers'
+import { people, pottageTonight } from '../game/workers'
 import { weekSeason } from '../game/calendar'
 import type { Game } from '../app/store'
 import type { Player } from '../game/types'
@@ -56,7 +56,7 @@ export function VillageInfo({ game, p, onClose }: { game: Game; p: Player; onClo
 
   // morale: where it's heading tonight (a little of every food is eaten, so every kind in store counts)
   const variety = (Object.keys(v.goods) as Good[]).filter((g) => FOOD[g] && (v.goods[g] ?? 0) > 0.01).length
-  const parts = moraleParts(v, p, d, score, variety)
+  const parts = moraleParts(v, p, d, score, variety, pottageTonight(v, weekSeason(game.today(p.id))))
   const target = Math.max(MORALE_MIN, Math.min(MORALE_MAX, parts.reduce((a, x) => a + x.value, 0)))
 
   // people: newcomers on the winter night

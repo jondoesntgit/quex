@@ -42,8 +42,12 @@ export const GOODS = [
   'wheel', 'ox', 'forge_kit', 'loom', 'workbench', 'smoking_rack', 'field_oven',
   // a tent: pitched round a living wagon (or the hearth wagon) when the train makes camp, it sleeps four
   'tent',
-  // flax, pulled in autumn and retted: the weaver spins and weaves it into linen (cloth)
-  'flax', 'linen',
+  // flax, pulled in autumn and retted: the weaver spins and weaves it into linen (cloth); linseed, its seed, sows the
+  // next flax crop
+  'flax', 'linen', 'linseed',
+  // flour, ground at a mill (it keeps, and nobody grinds it at home), and querns, hand mills for the households
+  // that have no mill (see GRIND_PER)
+  'flour', 'quern',
   // what people wear out (see clothes.ts): a set of clothes (linen and wool, from cloth) and a pair of shoes (leather),
   // both from the tailor
   'clothes', 'shoes',
@@ -62,7 +66,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
   cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
   cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
-  cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
+  cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', linseed: 'Linseed', flour: 'Flour', quern: 'Quern', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
   tusk_ivory: 'Tusk ivory', warg_pelt: 'Warg pelt', war_banner: 'Orc war banner', black_iron: 'Orc black iron', amber: 'Amber',
   chieftain_torc: "Chieftain's torc", war_horn: 'Bronze war horn', troll_pearl: 'Troll pearl', goblin_gold: 'Goblin gold',
@@ -78,6 +82,7 @@ export const FOOD_SCALE = 10
 /** Rations in a wagon load of each food. Preserved foods keep through winter; fresh ones spoil. */
 export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
   grain: { value: 1 * FOOD_SCALE, keeps: true },
+  flour: { value: 1 * FOOD_SCALE, keeps: true }, // ground grain: the same food, ready to bake
   rice: { value: 1 * FOOD_SCALE, keeps: true }, // wild rice from the marshes
   milk: { value: 1, keeps: false }, // rations, like cheese: the milk no salt was left for, gone off in a day or two
   bread: { value: 1.5 * FOOD_SCALE, keeps: false },
@@ -97,7 +102,7 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
 /** Trophies from monster camps, loot, and trinkets travellers leave: kept for show, or traded. */
 export const TREASURES: readonly Good[] = ['relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
 /** What comes out of the ground, the woods and the flocks as it is (food apart). */
-const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'sheep', 'ox']
+const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'sheep', 'ox']
 /** How the stores sort a good: food, raw materials, things made, or treasures. */
 export type GoodKind = 'food' | 'raw' | 'made' | 'treasure'
 export function goodKind(g: Good): GoodKind {
@@ -120,7 +125,7 @@ export const foodUnit = (g: Good) => FOOD_UNIT[g] ?? 1
 
 /** Goods counted in wagon loads (what one wagon carries), so the numbers mean something. Metals, cloth and
  *  the like are counted in pieces. */
-export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax']
+export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax', 'flour', 'linseed']
 export const isBulk = (g: Good) => BULK.includes(g)
 export const BULK_UNIT = 'wagon loads'
 
@@ -277,8 +282,13 @@ export interface Crop { id: string; name: string; produces: Goods }
 export const FLAX_PER_GRAIN = 2 / 7
 const CROPS = (grain: number): Crop[] => [
   { id: 'wheat', name: 'Wheat', produces: { grain } },
-  { id: 'flax', name: 'Flax', produces: { flax: Math.round(grain * FLAX_PER_GRAIN * 100) / 100 } },
+  // flax gives its seed too: linseed, about three times what sows the field again
+  { id: 'flax', name: 'Flax', produces: { flax: Math.round(grain * FLAX_PER_GRAIN * 100) / 100, linseed: Math.round((grain * 3 / 7) * 100) / 100 } },
 ]
+/** Seed a field takes to sow it all in spring: grain held back for wheat (about a seventh of a full harvest), linseed
+ *  for flax. With none, it isn't sown, and gives only its volunteer quarter. */
+export const SEED_PER_FIELD = 2
+export const seedOf = (crop: string | undefined): Good => (crop === 'flax' ? 'linseed' : 'grain')
 /** What a building makes in a season, by the crop it's growing (fields) or as listed. */
 export function cropYield(def: BuildingDef, order: string | undefined, season: WeekSeason): Goods | undefined {
   const c = def.crops ? def.crops.find((x) => x.id === order) ?? def.crops[0] : null
@@ -345,7 +355,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // farming
   garden: B({ id: 'garden', name: 'Garden plots', role: 'farm', size: 'medium', cost: { timber: 1 }, terrain: ['grass', 'meadow', 'savannah'], produces: {}, seasonal: { spring: { worts: 2.53 }, summer: { dried_peas: 1.5 }, autumn: { turnips: 1.38 } }, crop: true, blurb: 'Tended all season, about 3 rations a worker of vegetables: worts (kale and leeks) in spring, peas in summer, turnips in autumn. Peas and turnips keep through winter; grain comes from fields.' }),
   field: B({ id: 'field', name: 'Wheat field', role: 'farm', size: 'medium', cost: { timber: 2 }, terrain: ['grass', 'meadow'], produces: { grain: 7 }, crops: CROPS(7), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Wheat (or flax, for linen: pick the crop before the spring sowing): sow it in spring (half a crew), leave it in summer, reap it in autumn (a full crew). Reaped well, 7 rations a worker, and half the village on the harvest feeds all of it. Unsown, it still gives a quarter in volunteer grain.' }),
-  mill: B({ id: 'mill', name: 'Mill & bakery', role: 'farm', size: 'big', cost: { stone: 6, timber: 6 }, consumes: { grain: 6 }, produces: { bread: 4 }, blurb: 'A miller and the millstones do the work: one person grinds and bakes 6 loads of grain into 4 of bread a day. No more food than the grain, but bread lifts morale and weighs half as much to carry.' }),
+  mill: B({ id: 'mill', name: 'Mill & bakery', role: 'farm', size: 'big', cost: { stone: 6, timber: 6 }, consumes: { grain: 30 }, produces: { flour: 30 }, blurb: 'The millstones grind 30 loads of grain a day into flour (it keeps like the grain): bread for three hundred, where a person at a quern grinds for ten or twenty. Or bake bread (a kind of food more on the table, a quarter lighter, but it goes stale), or dress querns from stone for villages without a mill.',
+    recipes: [
+      { id: 'flour', name: 'Flour', consumes: { grain: 30 }, produces: { flour: 30 } },
+      { id: 'bread', name: 'Bread', consumes: { grain: 6 }, produces: { bread: 4 } },
+      { id: 'quern', name: 'Querns', consumes: { stone: 1 }, produces: { quern: 3 } },
+    ] }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
   irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back.' }),
   // port
@@ -489,7 +504,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 /** Tools are goods, kept in the stores like any other (a smithy, outfitter or shipyard makes them; they trade). Each
  *  family of work wants a tool a worker: the village hands its best tools out among the people doing that work, and
  *  a worker with none works at the plain rate. They wear out in use, faster in softer materials. */
-export type ToolFamily = 'harvest' | 'tillage' | 'fishing' | 'hunting' | 'mining' | 'kitchen' | 'forge' | 'homes'
+export type ToolFamily = 'harvest' | 'tillage' | 'fishing' | 'hunting' | 'mining' | 'kitchen' | 'forge' | 'homes' | 'grinding'
 export interface ToolDef {
   id: Good
   name: string
@@ -510,6 +525,7 @@ export const TOOLS: ToolDef[] = [
   { id: 'ploughshare', name: 'Ploughshares', family: 'tillage', boost: 1.25, per: 5, wear: 0.008, material: 'iron', blurb: 'An iron share on the plough: a team of five turns the land faster and deeper, a quarter more from the field.' },
   { id: 'pot', name: 'Cooking pots', family: 'kitchen', boost: 1.2, per: 5, wear: 0.005, material: 'cast iron', blurb: 'Big iron pots for the smokehouse and the bakehouse: a pot serves five, who make a fifth more.' },
   { id: 'anvil', name: 'Anvils', family: 'forge', boost: 1.25, per: 5, wear: 0.002, material: 'iron', blurb: 'A proper anvil in a workshop: five workers to one, a quarter more from smiths, gunsmiths, outfitters and shipwrights. They hardly wear.' },
+  { id: 'quern', name: 'Querns', family: 'grinding', boost: 2, wear: 0.004, material: 'stone', blurb: 'A rotary hand mill: someone grinding grain at home grinds twice as much with one as on a saddle stone. A mill grinds far more.' },
   { id: 'stove', name: 'Iron stoves', family: 'homes', boost: 1.5, per: 20, wear: 0.01, material: 'cast iron', blurb: 'An iron stove warms a household of twenty on half the wood or peat an open hearth burns. Worn only in winter.' },
   { id: 'mine_cart', name: 'Mine carts', family: 'mining', boost: 1.3, per: 5, wear: 0.01, material: 'iron and oak', blurb: 'Carts on rails bring the ore up and out: a cart serves five miners, who dig a third more. They show at the mine once you have them.' },
   { id: 'hunting_bow', name: 'Hunting bows', family: 'hunting', boost: 1.5, wear: 0.03, material: 'wood', blurb: 'Hunters bring in about 6 rations, up from 4, so fewer are needed (the game runs down faster).' },
@@ -524,6 +540,8 @@ export const TOOL_FAMILIES: Record<ToolFamily, { name: string; users: BuildingId
   forge: { name: 'Workshops', users: ['smithy', 'gunsmith', 'outfitter', 'shipyard', 'siege_workshop'], makers: 'a Smithy' },
   // stoves warm homes: everyone in the village counts, not a building's crew (see toolsAtWork)
   homes: { name: 'Homes', users: [], makers: 'a Smithy' },
+  // querns grind for everyone eating unmilled grain, not a building's crew (see grinders in workers.ts)
+  grinding: { name: 'Grinding', users: [], makers: 'a Mill & bakery, or merchants' },
 }
 export const toolFamiliesOf = (type: BuildingId): ToolFamily[] =>
   (Object.keys(TOOL_FAMILIES) as ToolFamily[]).filter((f) => TOOL_FAMILIES[f].users.includes(type))

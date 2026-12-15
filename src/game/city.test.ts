@@ -4,7 +4,7 @@ import { neighbours } from '../world/hex'
 import { BASE_CAP, CITY_FROM, apply, cellIndex, cobbleError, newGame, popCap, validate } from './reducer'
 import { COBBLE_COST, HOMES, centreOf, dims, findHome, findUpgrade, gatesOf, hexAt, homeFits, roomFor, townOf, visible, walkable } from './city'
 import { BUILDINGS, EAT, FOOD, FOOD_SCALE, HEADS, SALT_PER_OLD } from './data'
-import { needOf, people, spare } from './workers'
+import { grindWanted, needOf, people, spare } from './workers'
 import type { GameEvent, GameState, Home } from './types'
 
 const world = generateWorld('test-seed')
@@ -46,7 +46,11 @@ describe('people are counted one by one', () => {
     expect(BASE_CAP).toBe(6 * HEADS)
     expect(popCap(v)).toBe(BASE_CAP)
     expect(people(v)).toBe(5 * HEADS)
-    expect(spare(v, 'autumn')).toBe(5 * HEADS) // nothing to staff yet
+    // nothing to staff yet: everyone is free but those grinding tonight's grain at the querns (a load each)
+    const grind = Math.ceil(grindWanted(v) - 1e-9)
+    expect(spare(v, 'autumn')).toBe(5 * HEADS - grind)
+    v.goods = { flour: 30 }
+    expect(spare(v, 'autumn')).toBe(5 * HEADS)
   })
 
   it('eats what five households did, and grows by the same share', () => {
@@ -54,9 +58,12 @@ describe('people are counted one by one', () => {
     const v = s.villages.v_ann
     v.goods = { grain: 12 }
     v.morale = 70
+    // (no fields: a Monday's sowing would take seed grain too)
+    v.buildings = v.buildings.filter((b) => !BUILDINGS[b.type].harvest)
     const before = v.goods.grain!
     apply(s, world, { t: 'tick', id: 'k1', at: '2026-11-16T23:00:00.000Z', playerId: 'ann', date: '2026-11-16' })
-    expect(before - (v.goods.grain ?? 0)).toBeCloseTo(2.5, 1) // 25 people at 0.1 = 5 at 0.5
+    // ground at the querns and eaten as bread; what's ground past tonight keeps as flour
+    expect(before - (v.goods.grain ?? 0) - (v.goods.flour ?? 0)).toBeCloseTo(2.5, 1) // 25 people at 0.1 = 5 at 0.5
   })
 })
 

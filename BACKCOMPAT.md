@@ -59,6 +59,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `shareRumours` | none (`GameState.rumoured` itself, deleted once done) | rumours became each player's own (2026-12-09): the old shared `GameState.rumoured` is handed out to the camps whose own `Village.rumours` lie within 3 hexes of each hex, then deleted. Runs in `upgradeState`. Old log lines still read "At X, Ann heard: …" |
 | `giveClothes` | `Village.clothed` (per village, so new ones get theirs too) | a spare set of clothes and a pair of shoes for everyone, once, when wear began (`CLOTHES_FROM`) |
 | `moralePercent` | `moralePercent` | morale became a percentage of output (2026-12-08; it was 0-100 for ×0.75 to ×1.25, growth needed 45): each village's morale m becomes 75 + m/2. Runs in `upgradeState` |
+| (in `shift`, at the spring sowing) | `Village.flaxSeed` | linseed for each flax field, once, when seed began to be kept (2026-12-14): villages growing flax had none to sow |
 
 All of them are called at the top of `apply()`. Arrivals.tsx has the matching one-off notes (`update`, `food`).
 

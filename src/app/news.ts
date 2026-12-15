@@ -17,6 +17,16 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-14',
+    title: 'Querns, flour and seed',
+    items: [
+      'Grain is ground before it\'s eaten. On the Workers page, put people at the querns: each grinds a load of grain a day (bread for ten), two with a quern, and whatever they grind past tonight\'s need keeps as flour. The village does it for you when it manages its own workers. Grain nobody ground is boiled whole as pottage: it feeds, but morale suffers.',
+      'A Mill & bakery grinds 30 loads a day: bread for three hundred, so the people at the querns can go back to work. Its flour keeps like grain. It can still bake bread (a kind of food more on the table, but it goes stale), or dress querns from stone for neighbours without a mill. Merchants sell querns too.',
+      'Seed: sowing a field in spring takes 2 loads of grain from the stores (about a seventh of a good harvest). Flax is sown with linseed, which flax gives at the reaping; villages already growing flax get their first sowing\'s linseed. Short of seed, a field is only partly sown. Merchants sell linseed.',
+      'A ⚠ button at the top shows what could go badly soon: not enough food tonight, a hungry winter ahead, sheep about to be slaughtered, oxen going hungry, raiders nearby, no seed for spring, nobody grinding. Tap one to go where you can deal with it.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Weekly goals, to-dos and a tidier screen',
     items: [
       'A tidier screen: four tabs at the bottom (Today, Village, Party, More), and a 🔔 inbox at the top for what\'s waiting (a neighbour calling for aid, last night\'s report, what\'s new, caravans). Drag the grip on the panel, or tap it, to make it bigger or smaller.',

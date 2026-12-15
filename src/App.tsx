@@ -25,7 +25,9 @@ import { penPasture } from './game/graze'
 import { Inspector } from './ui/Inspector'
 import { Onboarding, type Spot } from './ui/Onboarding'
 import { GuestPanel, LogPanel, PartyPanel, StartOver, TodayPanel, VillagePanel } from './ui/Panels'
-import { Inbox, MorePanel, inboxBadge, inboxItems, type Open } from './ui/Inbox'
+import { Dangers, Inbox, MorePanel, inboxBadge, inboxItems, type Open } from './ui/Inbox'
+import { dangers } from './game/dangers'
+import type { VillagePage } from './ui/Panels'
 import { useBack } from './ui/back'
 import { linkedSpot, SIZE_LABEL, spendables, useGame } from './ui/helpers'
 import { Icon } from './ui/Icon'
@@ -172,6 +174,9 @@ function Main({ game }: { game: Game }) {
   const collapsed = snap === 'peek'
   const [partyView, setPartyView] = useState<'people' | 'feed'>('people')
   const [showInbox, setShowInbox] = useState(false)
+  const [showDanger, setShowDanger] = useState(false)
+  // a page of the Village tab to open on (from the ⚠ list), and a count to open it again
+  const [villageStart, setVillageStart] = useState<{ page?: VillagePage; n: number }>({ n: 0 })
   const [showNight, setShowNight] = useState(false)
   // phones: a tapped hex opens in the sheet (wider screens: its own card beside it)
   const phone = useNarrow()
@@ -344,6 +349,8 @@ function Main({ game }: { game: Game }) {
   }
   const goTab = (t: Tab) => { setSel(null); setTab(t); if (snap === 'peek') setSnap('half') }
   const inbox = inboxItems(game, p, reports.length)
+  // (working out the winter takes a copy of the world: only when something changed)
+  const danger = useMemo(() => (p && !game.guest ? dangers(game.state, game.world, p, game.now()) : []), [game.state.version, p?.id, today, game.guest]) // eslint-disable-line react-hooks/exhaustive-deps
   // a selected hex: Back closes it
   useBack(!!sel && !placing, () => setSel(null))
 
@@ -369,6 +376,9 @@ function Main({ game }: { game: Game }) {
           <span className="chip" title="No connection: you're playing from this device's copy of the world. Your changes will send when you're back online.">📴</span>
         )}
         {game.stale && <StaleChip />}
+        {danger.length > 0 && (
+          <button className={`chip danger-chip ${danger.some((d) => d.severe) ? 'severe' : ''}`} onClick={() => setShowDanger(true)} aria-label="Dangers" title="What could go badly for your village soon">⚠ {danger.length}</button>
+        )}
         {p && !game.guest && (
           <button className={`chip ${inboxBadge(inbox) ? 'aid-chip' : ''}`} onClick={() => setShowInbox(true)} aria-label="Inbox" title="What's waiting for you">
             🔔{inboxBadge(inbox) > 0 && ` ${inboxBadge(inbox)}`}
@@ -456,7 +466,7 @@ function Main({ game }: { game: Game }) {
               <Inspector key={`${sel.col},${sel.row}${sel.welcome ? ":w" : ""}`} game={game} p={p} col={sel.col} row={sel.row} tap={sel.x !== undefined && sel.y !== undefined ? { x: sel.x, y: sel.y } : undefined} onClose={() => setSel(null)} notify={notify} welcome={sel.welcome} />
             ) : <>
             {tab === 'today' && <TodayPanel game={game} p={p} />}
-            {tab === 'village' && <VillagePanel game={game} p={p} notify={notify} />}
+            {tab === 'village' && <VillagePanel key={villageStart.n} game={game} p={p} notify={notify} start={villageStart.page} />}
             {tab === 'party' && <>
               <div className="segments" role="tablist">
                 <button className={partyView === 'people' ? 'on' : ''} onClick={() => setPartyView('people')}>People</button>
@@ -482,6 +492,11 @@ function Main({ game }: { game: Game }) {
         else open(go)
       }} />}
       {showNight && v?.lastNight && <NightReportCard r={v.lastNight} onClose={() => setShowNight(false)} />}
+      {showDanger && <Dangers list={danger} onClose={() => setShowDanger(false)} onGo={(page) => {
+        setShowDanger(false)
+        setVillageStart({ page, n: villageStart.n + 1 })
+        goTab('village')
+      }} />}
 
       {onboard && (
         <Onboarding game={game} first={onboard === 'first'} site={preview} linked={!!linked} onStep={onStep}

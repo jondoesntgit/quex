@@ -4,10 +4,10 @@ import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
 import { builderOf, carried, carryCap, HEARTH_CAP, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
 import { BUILDINGS, FOOD, GOOD_KIND_LABEL, GOOD_LABEL, goodKind, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
-import { validate, canFillIn, catchUpDays, localHour, offPoints, SICK_BY_HOUR, onVacation, vacationDay, vacationOf, REST_SCORE, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
+import { validate, POTTAGE_MORALE, canFillIn, catchUpDays, localHour, offPoints, SICK_BY_HOUR, onVacation, vacationDay, vacationOf, REST_SCORE, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
-import { hands, jobs, needOf, people, roomIn, spare, storesFull, toolsAtWork } from '../game/workers'
+import { GRIND_LOAD, QUERNS, grindWanted, grindersFor, hands, jobs, needOf, people, pottageTonight, roomIn, spare, storesFull, toolsAtWork, usableTools } from '../game/workers'
 import { away, garrison, nightsOf, troopsAt } from '../game/garrison'
 import type { Habit, Player, TaskStatus, Village } from '../game/types'
 import { SEASON_ICON, addDays, isSabbath, weekSeason, weekday } from '../game/calendar'
@@ -460,13 +460,13 @@ function LabelInput({ game, pid, date, slot, placeholder, readOnly, onRepeat }: 
   )
 }
 
-type VillagePage = 'advice' | 'goods' | 'food' | 'workers' | 'defence' | 'tools' | 'roads' | 'trade'
+export type VillagePage = 'advice' | 'goods' | 'food' | 'workers' | 'defence' | 'tools' | 'roads' | 'trade'
 const VILLAGE_PAGES: Record<VillagePage, string> = { advice: 'What to focus on', goods: 'Goods', food: 'Food & winter', workers: 'Workers', defence: 'Defence', tools: 'Tools', roads: 'Roads', trade: 'Trade & neighbours' }
 
 /** The Village tab: a summary and a row for each part of the village, each opening its own page. */
-export function VillagePanel({ game, p, notify }: { game: Game; p: Player; notify: (s: string) => void }) {
+export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player; notify: (s: string) => void; start?: VillagePage }) {
   const v = game.state.villages[p.villageId]
-  const [page, setPage] = useState<VillagePage | null>(null)
+  const [page, setPage] = useState<VillagePage | null>(start ?? null)
   useBack(page !== null, () => setPage(null))
   // what's shown as 0 is used up (see shownStock)
   const goods = Object.entries(v.goods).filter(([g, n]) => shownStock(g as Good, n ?? 0) > 0) as [Good, number][]
@@ -1022,6 +1022,16 @@ function Workers({ game, p }: { game: Game; p: Player }) {
       </label>
       {!auto && <div className="row" style={{ gap: 6, margin: '4px 0' }}><span className="muted">Move by</span> {stepChips}</div>}
       {auto && storesFull(v) && <p className="muted" style={{ margin: '2px 0' }}>🌾 The stores are full, so the village has moved hands off food (more would only rot) onto other work.</p>}
+      {((v.goods.grain ?? 0) > 0 || (j[QUERNS] ?? 0) > 0) && (() => {
+        // grinding at home: as many as you like; a load of grain each (two with a quern), the rest keeps as flour
+        const want = grindWanted(v)
+        const need = grindersFor(v, want)
+        const pot = pottageTonight(v, season)
+        return <>
+          {row(QUERNS, 'At the querns', j[QUERNS] ?? 0, Math.max(need, (j[QUERNS] ?? 0) + home - busy), `grinding grain at home, ${GRIND_LOAD} load each${usableTools(v.goods.quern) ? `, 2 with a quern (${Math.floor(v.goods.quern ?? 0)})` : ''}`)}
+          {pot > 0.01 && <p className="deal-no" style={{ margin: '2px 0' }}>Not enough ground for tonight: {Math.round(pot * 100)}% of the meal will be grain boiled whole (morale −{Math.round(POTTAGE_MORALE * pot)}). {need > 0 ? `${need} at the querns would grind it all.` : ''}</p>}
+        </>
+      })()}
       {staffed.map((b) => row(b.id, BUILDINGS[b.type].name, j[b.id] ?? 0, needOf(b, season), BUILDINGS[b.type].harvest ? (season === 'spring' ? 'sowing' : 'harvest') : undefined))}
       {shared.map((b) => row(b.id, BUILDINGS[b.type].name, j[b.id] ?? 0, Math.max(j[b.id] ?? 0, roomIn(v, b, season)), `🤝 ${whose(b)}'s, shared`))}
       {idle.length > 0 && (
