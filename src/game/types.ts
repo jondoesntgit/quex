@@ -40,6 +40,16 @@ export interface Habit {
   effect: HabitEffect
   /** a daily amount to reach (water: 8 cups); reaching it ticks the habit */
   goal?: { target: number; unit: string }
+  /** the weekdays it's due (0 = Sunday); unset: every day */
+  days?: number[]
+}
+
+/** The weekly goal: what, how many days a week, and the days it was done lately (see goals.ts). A village's own,
+ *  in its world only (habits are the person's, in every world). */
+export interface WeekGoal {
+  kind: import('./goals').GoalKind
+  target: number
+  done: ISODate[]
 }
 
 /** A person's task list: the part of a player that is theirs in every world they play (see src/server/ledger.ts).
@@ -92,6 +102,12 @@ export interface Player {
   /** vacations, the newest last (one without `until` is going on now); kept a fortnight after they end, so a day
    *  filled in later knows its night stood still. Part of the person's ledger, so the same in every world. */
   vacations?: Vacation[]
+  /** the weekly goal: this world's own (not part of the person's ledger), paid on Friday night */
+  goal?: WeekGoal
+  /** weeks in a row this world paid a met writing goal (rarer trinkets) */
+  goalWeeks?: number
+  /** a peddler's offer, from a met family goal: carry a greeting and up to `lb` of goods to any village until `until` */
+  peddler?: { lb: number; until: ISODate }
 }
 
 /** A player's streaks as a night began. */
@@ -279,6 +295,8 @@ export interface Caravan {
   cap?: number
   /** goods the village it's going to sends back with its crew, free: delivered home when the crew gets back */
   back?: Goods
+  /** a peddler carrying it (no crew): the greeting it brings (an index into GREETINGS) */
+  peddler?: { greeting: number }
 }
 
 export interface LairState {
@@ -431,6 +449,14 @@ export type GameEvent =
   | (Base & { t: 'habit'; date: ISODate; habitId: string; done: boolean })
   | (Base & { t: 'habitAdd'; habit: Habit })
   | (Base & { t: 'habitRemove'; habitId: string })
+  /** rename a habit, or pick the weekdays it's due (null: every day) */
+  | (Base & { t: 'habitEdit'; habitId: string; name?: string; days?: number[] | null })
+  /** pick the weekly goal and how many days a week (kind null: no goal) */
+  | (Base & { t: 'goal'; kind: import('./goals').GoalKind | null; target?: number })
+  /** the weekly goal done (or not) on a day */
+  | (Base & { t: 'goalTick'; date: ISODate; done: boolean })
+  /** a peddler's offer taken up: a greeting and goods to a village, free */
+  | (Base & { t: 'peddler'; to: string; goods: Goods; greeting: number })
   /** set a habit's daily target and unit */
   | (Base & { t: 'habitGoal'; habitId: string; target: number; unit: string })
   /** log progress toward a habit's daily goal (negative to correct a mistake) */

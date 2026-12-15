@@ -32,6 +32,8 @@ export const GOODS = [
   'relic', 'dragon_scale',
   // trophies: only from raiding monster camps (each camp has its own); merchants pay well, none sells them
   'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold',
+  // trinkets: left by travellers from far off, drawn by a village's fame (the writing goal, see goals.ts)
+  'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe',
   // live sheep, bought from herders: they go straight into a sheep pen's flock
   'sheep',
   // a seagoing ship from a shipyard (a nomad world's): it carries a wagon train over one of the first two seas
@@ -64,6 +66,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   relic: 'Relic', dragon_scale: 'Dragon scale',
   tusk_ivory: 'Tusk ivory', warg_pelt: 'Warg pelt', war_banner: 'Orc war banner', black_iron: 'Orc black iron', amber: 'Amber',
   chieftain_torc: "Chieftain's torc", war_horn: 'Bronze war horn', troll_pearl: 'Troll pearl', goblin_gold: 'Goblin gold',
+  glass_beads: 'String of glass beads', silk_scarf: 'Silk scarf', spice_box: 'Box of spices', porcelain_cup: 'Porcelain cup', jade_figure: 'Jade figurine', astrolabe: 'Brass astrolabe',
   scythe: 'Scythe', fishing_spear: 'Fishing spear', boat: 'Boat', hunting_bow: 'Hunting bow', mine_cart: 'Mine cart', ploughshare: 'Ploughshare', pot: 'Cooking pot', stove: 'Iron stove', anvil: 'Anvil', musket_barrel: 'Musket barrel', lead: 'Lead', shot: 'Musket shot', pitch: 'Pitch', spear: 'Spear', sword: 'Sword', bow: 'Bow', shield: 'Shield', helmet: 'Helmet', jerkin: 'Leather jerkin', mail: 'Mail shirt', ladder: 'Scaling ladder',
   saltpetre: 'Saltpetre', sulfur: 'Sulfur', gunpowder: 'Gunpowder', cannonballs: 'Cannonballs', musket: 'Musket',
   cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
@@ -90,6 +93,19 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
   turnips: { value: 1.1 * FOOD_SCALE, keeps: true },
   game: { value: 1 * FOOD_SCALE, keeps: false },
 }
+
+/** Trophies from monster camps, loot, and trinkets travellers leave: kept for show, or traded. */
+export const TREASURES: readonly Good[] = ['relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
+/** What comes out of the ground, the woods and the flocks as it is (food apart). */
+const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'sheep', 'ox']
+/** How the stores sort a good: food, raw materials, things made, or treasures. */
+export type GoodKind = 'food' | 'raw' | 'made' | 'treasure'
+export function goodKind(g: Good): GoodKind {
+  if (FOOD[g]) return 'food'
+  if (TREASURES.includes(g)) return 'treasure'
+  return RAW.includes(g) ? 'raw' : 'made'
+}
+export const GOOD_KIND_LABEL: Record<GoodKind, string> = { food: 'Food', raw: 'Raw materials', made: 'Made goods', treasure: 'Treasures' }
 
 /** Salt is counted so that one unit salts one ration of food (a pinch, about a twentieth of a pound). Before the
  *  change a unit of salt was this many of them. */

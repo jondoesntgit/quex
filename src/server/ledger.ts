@@ -17,7 +17,7 @@ import { tokenKey } from '../game/reducer'
 import type { DayRecord, GameEvent, GameState, Ledger, Player, TaskStatus, Token } from '../game/types'
 
 /** Events that change a person's task list. */
-export const LEDGER_EVENTS = ['progress', 'habit', 'habitAdd', 'habitRemove', 'habitGoal', 'drink', 'freeze', 'dayoff', 'vacation', 'resetHour', 'split', 'act'] as const
+export const LEDGER_EVENTS = ['progress', 'habit', 'habitAdd', 'habitRemove', 'habitEdit', 'habitGoal', 'drink', 'freeze', 'dayoff', 'vacation', 'resetHour', 'split', 'act'] as const
 export const changesLedger = (ev: GameEvent) => (LEDGER_EVENTS as readonly string[]).includes(ev.t)
 
 /** A village's task list (the person's part of its player). */

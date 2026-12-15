@@ -31,6 +31,7 @@ import { workArea } from '../world/sight'
 import { AID_MORALE, BAREFOOT_MORALE, CLOTHES_FROM, RAGGED_FUEL, RAGGED_MORALE, SICK_EASE, WEAR_NIGHTS, aidProblem, aidedToday, callForAid, todayOf, wear } from './clothes'
 import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
+import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, Village } from './types'
@@ -122,6 +123,11 @@ export function stillNight(p: Player, d: DayRecord | undefined, date: ISODate): 
 const VACATION_KEPT = 14
 const AWAY = "You're on vacation: tap “I'm back” under Account first"
 const WAS_AWAY = 'You were away on vacation that day'
+/** A habit's name: something, and short. */
+const habitNameProblem = (name: unknown) => (typeof name !== 'string' || !name.trim() ? 'Give the habit a name' : name.trim().length > 40 ? 'Keep the name under 40 letters' : null)
+/** A habit's weekdays (0 = Sunday): unset for every day, or at least one. */
+const habitDaysProblem = (days: unknown) =>
+  days === undefined ? null : !Array.isArray(days) || !days.length || days.some((x) => !Number.isInteger(x) || x < 0 || x > 6) ? 'Pick the days of the week it\'s due' : null
 const awayProblem = (p: Player, date: ISODate) => (vacationDay(p, date) ? (onVacation(p) && !vacationOf(p, date)?.until ? AWAY : WAS_AWAY) : null)
 
 export function cellIndex(world: World, col: number, row: number) {
@@ -728,12 +734,51 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
         if (p.days[ev.date].habitsDone.includes(ev.habitId)) return 'Already done that day'
       }
       return null
-    case 'habitAdd':
+    case 'habitAdd': {
       if (p.habits.length >= p.habitSlots) return `All ${p.habitSlots} habit slot(s) in use — keep a perfect week to unlock another`
-      if (p.habits.some((h) => h.id === ev.habit.id)) return 'Already tracking that habit'
-      return null
+      const h = ev.habit
+      if (!h || typeof h.id !== 'string' || !h.id || h.id.length > 40) return 'Pick a habit'
+      if (p.habits.some((x) => x.id === h.id)) return 'Already tracking that habit'
+      if (!HABIT_PRESETS.some((x) => x.effect === h.effect)) return 'Pick what the habit does for your village'
+      return habitNameProblem(h.name) ?? habitDaysProblem(h.days)
+    }
     case 'habitRemove':
       return null
+    case 'habitEdit':
+      if (!p.habits.some((h) => h.id === ev.habitId)) return 'Unknown habit'
+      if (ev.name === undefined && ev.days === undefined) return 'Nothing to change'
+      return (ev.name !== undefined ? habitNameProblem(ev.name) : null) ?? (ev.days ? habitDaysProblem(ev.days) : null)
+    case 'goal':
+      if (ev.kind === null) return null
+      if (!GOAL_KINDS.includes(ev.kind)) return 'Pick a goal'
+      if (!Number.isInteger(ev.target) || ev.target! < 1 || ev.target! > GOAL_MAX) return `Pick 1 to ${GOAL_MAX} days a week`
+      return null
+    case 'goalTick':
+      if (!p.goal) return 'Pick a weekly goal first'
+      if (isSabbath(ev.date)) return 'The weekly goal runs Sunday to Friday'
+      if (beforeJoining(p, ev.date, ev.at)) return BEFORE_JOINING
+      if (awayProblem(p, ev.date)) return awayProblem(p, ev.date)
+      // a past day can be filled in until the week's goal is paid (Friday night)
+      if (p.days[ev.date]?.ticked) {
+        if (weekStart(ev.date) !== weekStart(playerDate(ev.at, p.resetHour, p.tz)) || (p.lastTick && weekday(p.lastTick) === GOAL_PAYDAY && weekStart(p.lastTick) === weekStart(ev.date)))
+          return 'That week\'s goal is already worked out'
+        if (!ev.done) return 'A past day can only be ticked, not unticked'
+      }
+      return null
+    case 'peddler': {
+      const today = playerDate(ev.at, p.resetHour, p.tz)
+      if (!p.peddler || p.peddler.until < today) return 'No peddler is passing through just now'
+      const to = s.villages[ev.to]
+      if (!to || to.id === v.id) return 'Pick a village to send to'
+      if (!Number.isInteger(ev.greeting) || ev.greeting < 0 || ev.greeting >= GREETINGS.length) return 'Pick a greeting'
+      const g = Object.entries(ev.goods ?? {})
+      if (g.some(([k, n]) => !(k in GOOD_LABEL) || !Number.isFinite(n) || (n ?? 0) < 0)) return 'Pick what to send'
+      if (g.some(([k]) => VESSELS.includes(k as Good) || k === 'ox' || k === 'sheep')) return 'The peddler carries goods, not boats or beasts'
+      if (!hasGoods(v, ev.goods ?? {})) return 'Not enough goods'
+      const lb = weightOf(ev.goods ?? {})
+      if (lb > p.peddler.lb + 1e-6) return `The peddler carries ${p.peddler.lb} lb at most, and that weighs ${Math.ceil(lb)} lb`
+      return null
+    }
     case 'habitGoal': {
       if (!p.habits.some((h) => h.id === ev.habitId)) return 'Unknown habit'
       if (!(ev.target > 0) || ev.target > 100_000) return 'Pick a target above zero'
@@ -1484,6 +1529,34 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
     case 'habitRemove':
       p.habits = p.habits.filter((h) => h.id !== ev.habitId)
       return s
+    case 'habitEdit': {
+      const h = p.habits.find((x) => x.id === ev.habitId)!
+      if (ev.name !== undefined) h.name = ev.name.trim()
+      if (ev.days === null || (ev.days && ev.days.length === 7)) delete h.days
+      else if (ev.days) h.days = [...new Set(ev.days)].sort()
+      return s
+    }
+    case 'goal':
+      if (ev.kind === null) delete p.goal
+      // the days done this week still count toward a new goal
+      else p.goal = { kind: ev.kind, target: ev.target!, done: p.goal?.done ?? [] }
+      return s
+    case 'goalTick': {
+      const g = p.goal!
+      g.done = g.done.filter((x) => x !== ev.date && x > addDays(ev.date, -GOAL_KEPT))
+      if (ev.done) g.done = [...g.done, ev.date].sort()
+      return s
+    }
+    case 'peddler': {
+      const v = s.villages[p.villageId], to = s.villages[ev.to]
+      const goods = Object.fromEntries(Object.entries(ev.goods ?? {}).filter(([, n]) => (n ?? 0) > 0)) as Goods
+      addGoods(v, goods, -1)
+      const mins = caravanMinutes(p, v, to, ev.at, world, s)
+      s.caravans.push({ id: ev.id, from: v.id, to: to.id, goods, departAt: ev.at, arriveAt: new Date(Date.parse(ev.at) + mins * 60_000).toISOString(), peddler: { greeting: ev.greeting } })
+      delete p.peddler
+      log(s, ev.at, p.id, `A peddler set off for ${V(to)} with ${P(p)}'s greeting${Object.keys(goods).length ? ` and ${fmtGoods(goods)}` : ''}.`, 'info')
+      return s
+    }
     case 'habitGoal': {
       const h = p.habits.find((x) => x.id === ev.habitId)!
       h.goal = { target: round2(ev.target), unit: ev.unit.trim() }
@@ -3206,6 +3279,14 @@ function deliverCaravans(s: GameState, at: string) {
     addGoods(to, c.goods)
     const gift = Object.keys(c.goods).some((g) => ['berries', 'cheese', 'relic', 'cloth', 'bread', 'tin'].includes(g))
     if (gift) to.morale = cheer(to.morale + 2)
+    if (c.peddler) {
+      // a greeting by a peddler passing that way
+      const by = s.villages[c.from] ? who(s, s.villages[c.from]) : 'an old friend'
+      const goods = Object.keys(c.goods).length ? `, and ${fmtGoods(c.goods)}` : ''
+      log(s, c.arriveAt, to.playerId, `A peddler came by ${V(to)} with word from ${by}: “${GREETINGS[c.peddler.greeting] ?? GREETINGS[0]}”${goods}.`, 'good')
+      to.morale = cheer(to.morale + 1)
+      continue
+    }
     log(s, c.arriveAt, to.playerId, `${s.villages[c.from] ? `${who(s, s.villages[c.from])}'s caravan` : 'A caravan from afar'} reached ${V(to)} with ${fmtGoods(c.goods)}.`, 'good')
     // and the sender hears it too: what was handed over, and when the crew will be home
     const from = s.villages[c.from]
@@ -3769,6 +3850,36 @@ export function moraleParts(v: Village, p: Player, d: DayRecord, score: number, 
   ]
 }
 
+/** Friday night: the week's goal pays, in full when met, half when at least half done (see goals.ts). */
+function weeklyGoal(s: GameState, p: Player, v: Village, ev: Extract<GameEvent, { t: 'tick' }>, rng: () => number) {
+  const g = p.goal!
+  const { done, target } = goalWeek(p, ev.date, (x) => vacationDay(p, x))
+  const share = goalShare(done, target)
+  const name = GOALS[g.kind].name.toLowerCase()
+  if (g.kind === 'writing') p.goalWeeks = share === 1 ? (p.goalWeeks ?? 0) + 1 : 0
+  if (!share) {
+    if (target) log(s, ev.at, p.id, `${GOALS[g.kind].icon} The week's goal (${name}, ${target} day${target === 1 ? '' : 's'}) got ${done} day${done === 1 ? '' : 's'}: under half, so nothing came of it this week.`, 'info')
+    return
+  }
+  const part = share < 1 ? ' (half done, so half as much)' : ''
+  if (g.kind === 'berries' || g.kind === 'fish') {
+    const n = goalFood(g.kind, people(v), share, rng())
+    addGoods(v, { [g.kind]: n })
+    log(s, ev.at, p.id, g.kind === 'berries'
+      ? `🫐 The village children went berrying in the woods and came home with ${n} ${GOOD_LABEL.berries.toLowerCase()}${part}.`
+      : `🐟 ${V(v)}'s folk spent the evening at the water and landed ${n} fish${part}.`, 'good')
+  } else if (g.kind === 'writing') {
+    const t = trinketFor(p.goalWeeks ?? 0, share < 1, rng(), rng())
+    addGoods(v, { [t]: 1 })
+    const from = FAR_PLACES[Math.floor(rng() * FAR_PLACES.length)]
+    log(s, ev.at, p.id, `✍️ Word of ${P(p)}'s writing travelled far: a visitor from ${from} came to see ${V(v)} and left ${an(GOOD_LABEL[t].toLowerCase())}${part}.`, 'good')
+  } else {
+    const lb = Math.max(10, peddlerLb(share, rng()))
+    p.peddler = { lb, until: addDays(ev.date, PEDDLER_DAYS) }
+    log(s, ev.at, p.id, `📞 A peddler passing through ${V(v)} offers to carry a greeting and up to ${lb} lb of goods to any village, free, since it's on the way (until next Friday)${part}.`, 'good')
+  }
+}
+
 function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'tick' }>) {
   const v = s.villages[p.villageId]
   const d = ensureDay(p, ev.date)
@@ -3947,9 +4058,10 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
   p.taskStreak = streakAfter(p, d, ev.date, ev.at)
 
   // 6. habits -> slots (missing never removes a slot; Saturday misses are neutral; freezes pause)
-  if (!d.frozen && p.habits.length) {
-    const all = p.habits.every((h) => d.habitsDone.includes(h.id))
-    if (all) p.perfectStreak++
+  // (a day with no habit due leaves the streak as it is)
+  const habitsWent = habitDay(p.habits, d.habitsDone, ev.date)
+  if (!d.frozen && habitsWent !== 'none') {
+    if (habitsWent === 'perfect') p.perfectStreak++
     else if (!winter) p.perfectStreak = 0
     if (p.perfectStreak >= PERFECT_DAYS_PER_SLOT && p.habitSlots < MAX_HABIT_SLOTS) {
       p.habitSlots++
@@ -3957,6 +4069,10 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
       log(s, ev.at, p.id, `A perfect week! ${P(p)} unlocked habit slot ${p.habitSlots}.`, 'good')
     }
   }
+
+  // 6b. the weekly goal pays on Friday night; a peddler's offer runs out
+  if (p.peddler && p.peddler.until < ev.date) delete p.peddler
+  if (p.goal && weekday(ev.date) === GOAL_PAYDAY) traced('Weekly goal', () => weeklyGoal(s, p, v, ev, rngFor(s.worldSeed, 'goal', p.id, ev.date)))
 
   // 7. weekly bookkeeping
   if (weekday(ev.date) === 6) p.freezes = Math.max(p.freezes, 1) // fresh freeze for the new week
@@ -4049,8 +4165,9 @@ function amendNights(s: GameState, world: World, p: Player, before: DayRecord, a
       const lib = library && d.habitsDone.some((h) => p.habits.find((y) => y.id === h)?.effect === 'library') ? 1.05 : 1
       work[x] = winter ? 0 : (0.15 + 0.85 * (score / 100)) * lib * (1 + bonus)
       ts = streak
-      if (!d.frozen && p.habits.length) {
-        if (p.habits.every((h) => d.habitsDone.includes(h.id))) ps++
+      const went = habitDay(p.habits, d.habitsDone, x)
+      if (!d.frozen && went !== 'none') {
+        if (went === 'perfect') ps++
         else if (!winter) ps = 0
         if (ps >= PERFECT_DAYS_PER_SLOT && slots < MAX_HABIT_SLOTS) { slots++; ps = 0 }
       }

@@ -32,6 +32,7 @@ export const BASE_VALUE: Record<Good, number> = {
   copper: 5, iron: 7, pig_iron: 5, bronze: 10, steel: 15, silver: 50,
   relic: 25, dragon_scale: 40,
   tusk_ivory: 45, warg_pelt: 30, war_banner: 35, black_iron: 40, amber: 30, chieftain_torc: 60, war_horn: 35, troll_pearl: 70, goblin_gold: 50,
+  glass_beads: 12, silk_scarf: 18, spice_box: 22, porcelain_cup: 35, jade_figure: 45, astrolabe: 80,
   saltpetre: 4, sulfur: 4, gunpowder: 12, cannonballs: 6, musket: 25, cannon: 120, ram: 30, siege_tower: 60,
   flax: 1.2, linen: 3.5, clothes: 0.6, shoes: 0.4, sheep: 14, sea_ship: 60, tent: 12, wheel: 2, ox: 30, forge_kit: 30, loom: 12, workbench: 14, smoking_rack: 8, field_oven: 20, scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
 }
@@ -58,6 +59,7 @@ export const WEIGHT: Record<Good, number> = {
   copper: 50, iron: 50, pig_iron: 50, bronze: 50, steel: 50, silver: 12,
   relic: 10, dragon_scale: 50,
   tusk_ivory: 20, warg_pelt: 15, war_banner: 10, black_iron: 50, amber: 2, chieftain_torc: 3, war_horn: 25, troll_pearl: 1, goblin_gold: 12,
+  glass_beads: 0.5, silk_scarf: 0.3, spice_box: 3, porcelain_cup: 1, jade_figure: 2, astrolabe: 6,
   saltpetre: 200, sulfur: 200, gunpowder: 200, cannonballs: 1000, musket: 20, cannon: 1500, ram: 800, siege_tower: 4000,
   flax: 400, linen: 150, clothes: 6, shoes: 2, sheep: 120, sea_ship: 20000, tent: 40, wheel: 60, ox: 1500, forge_kit: 400, loom: 200, workbench: 200, smoking_rack: 100, field_oven: 300, scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 2, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
 }
@@ -87,7 +89,7 @@ export const KINDS: Record<MerchantKind, Kind> = {
   ship: {
     name: 'Sea traders', blurb: 'A trading ship from over the horizon.', size: 1.4,
     pool: ['tin', 'salt', 'cloth', 'iron', 'bronze', 'smoked_fish', 'planks', 'herbs'],
-    wants: ['linen', 'cloth', 'cheese', 'smoked_fish', 'planks', 'relic', 'dragon_scale', 'tusk_ivory', 'troll_pearl', 'chieftain_torc', 'goblin_gold'],
+    wants: ['linen', 'cloth', 'cheese', 'smoked_fish', 'planks', 'relic', 'dragon_scale', 'tusk_ivory', 'troll_pearl', 'chieftain_torc', 'goblin_gold', 'porcelain_cup', 'jade_figure', 'astrolabe'],
   },
   barge: {
     name: 'River barge', blurb: 'Bargemen poling goods up and down the river.', size: 1.2,
@@ -97,7 +99,7 @@ export const KINDS: Record<MerchantKind, Kind> = {
   caravan: {
     name: 'Overland caravan', blurb: 'Pack mules up the long roads.', size: 1,
     pool: ['tin', 'leather', 'cloth', 'cheese', 'wool', 'copper_ore', 'iron_ore', 'stone', 'bricks', 'clothes', 'shoes'],
-    wants: ['bread', 'smoked_fish', 'cured_meat', 'linen', 'planks', 'war_banner', 'war_horn', 'tusk_ivory', 'chieftain_torc'],
+    wants: ['bread', 'smoked_fish', 'cured_meat', 'linen', 'planks', 'war_banner', 'war_horn', 'tusk_ivory', 'chieftain_torc', 'glass_beads', 'silk_scarf', 'spice_box'],
   },
   herder: {
     name: 'Herders', blurb: 'Herdsmen driving their flocks: cheese, wool and meat, and a few sheep they can spare.', size: 0.9,
