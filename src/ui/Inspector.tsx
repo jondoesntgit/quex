@@ -28,6 +28,7 @@ import { clockTime, span } from './Caravans'
 import { ReportPlayer } from './Report'
 import { CampCard } from './Camp'
 import { WishesLine } from './Wishes'
+import { ShareSwitch } from './Tonight'
 import { HAY_LAND } from '../game/nomad'
 
 
@@ -378,6 +379,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           })}
         </div>
       )}
+      {here && here.village.id === v.id && <ShareSwitch game={game} p={p} b={here.building} />}
       {here && here.village.id === v.id && BUILDINGS[here.building.type].crops && (() => {
         // maize and barley only in a nomad world, from the islands' traders
         const b = here.building, crops = BUILDINGS[b.type].crops!.filter((c) => !c.nomad || world.nomad)

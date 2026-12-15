@@ -25,6 +25,7 @@ import { useBack } from './back'
 import { GoalCard, Habits, PeddlerForm } from './Goals'
 import { RepeatMenu, RepeatsPage } from './Repeats'
 import { TodosPage } from './Todos'
+import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 
 /** A page's heading inside a tab, with the way back. */
@@ -1001,9 +1002,10 @@ function Workers({ game, p }: { game: Game; p: Player }) {
   // a nomad camp can work other camps' buildings within reach, as far as their crews have room
   const shared = sharedFor(v).filter((b) => needOf(b, season) > 0)
   const whose = (b: (typeof shared)[number]) => { const o = builderOf(v, b); return o ? game.state.players[o.playerId]?.name ?? o.name : '' }
+  const lines = useTonight(game, p)
   const row = (id: string, name: string, n: number, max: number, note?: string) => (
     <div key={id} className="row worker-row">
-      <span>{name} {note && <span className="muted">· {note}</span>}</span>
+      <span>{name} {note && <span className="muted">· {note}</span>}{tonightText(lines.get(id)?.delta) && <><br /><small className="muted">🌙 {tonightText(lines.get(id)?.delta)}</small></>}</span>
       <span className="row stepper">
         <button className="btn icon" disabled={auto || n <= 0} onClick={() => set(id, -Math.min(step, n))}>−</button>
         <b className={`qty ${n < max ? 'short' : ''}`}>{n}/{max}</b>

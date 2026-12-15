@@ -16,6 +16,14 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-15',
+    title: 'Sharing, and what tonight brings',
+    items: [
+      'Nomad camps: tap one of your buildings to choose whether other camps may work in it ("Let other camps work here"). Open, their people work it with their own goods, and what they make is theirs.',
+      'The Workers page shows what each building will make tonight with the people on it, and from what.',
+    ],
+  },
+  {
     date: '2026-12-14',
     title: 'Querns, flour and seed',
     items: [

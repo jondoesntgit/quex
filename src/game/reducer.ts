@@ -923,6 +923,12 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (ev.crew !== undefined && (!Number.isInteger(ev.crew) || ev.crew < 0 || ev.crew > people(v))) return `The team can be at most ${people(v)} people`
       return null
     }
+    case 'share': {
+      const b = v.buildings.find((x) => x.id === ev.building)
+      if (!v.nomad) return 'Only a nomad camp shares its buildings'
+      if (!b || isMobile(v, b)) return 'Only one of your buildings that stays put'
+      return !!b.closed === !ev.open ? (ev.open ? 'It is open already' : 'It is kept to yourselves already') : null
+    }
     case 'wishes': {
       const lists = [ev.wants, ev.surplus]
       if (!lists.every((l) => Array.isArray(l) && l.length <= MAX_WISHES)) return `At most ${MAX_WISHES} goods in each list`
@@ -1651,6 +1657,13 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       p.resetChangedAt = ev.at
       return s
     case 'act': return act(s, world, p, ev)
+    case 'share': {
+      const b = s.villages[p.villageId].buildings.find((x) => x.id === ev.building)!
+      if (ev.open) delete b.closed
+      else b.closed = true
+      log(s, ev.at, p.id, ev.open ? `${P(p)} opened the ${BUILDINGS[b.type].name.toLowerCase()} to other camps' workers.` : `${P(p)} kept the ${BUILDINGS[b.type].name.toLowerCase()} to their own camp.`, 'info')
+      return s
+    }
     case 'wishes': {
       const v = s.villages[p.villageId]
       if (ev.wants.length) v.wants = [...ev.wants]; else delete v.wants
@@ -3727,7 +3740,7 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
     if (trace && before) {
       // what it makes when it works, so a building making nothing tonight still says why
       const makes = Object.keys({ ...def.produces, ...Object.assign({}, ...(def.recipes ?? []).map((r) => r.produces)), ...(def.herd ? { cheese: 1, milk: 1 } : {}) }) as Good[]
-      trace.push({ label: def.name, delta: goodsDiff(before, v.goods), factors: why!, makes, type: b.type })
+      trace.push({ label: def.name, delta: goodsDiff(before, v.goods), factors: why!, makes, type: b.type, id: b.id })
     }
   }
   // grain ground at home, at the querns, for tonight's bread (what's ground past it keeps as flour)

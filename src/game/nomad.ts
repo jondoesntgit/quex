@@ -472,7 +472,8 @@ export function sharedFor(v: Village): Building[] {
   const out: Building[] = []
   for (const o of Object.values(s.villages)) {
     if (o.id === v.id || !o.nomad) continue
-    for (const b of o.buildings) if (b.progress >= 1 && !isMobile(o, b) && inWork(v, b.col, b.row)) out.push(b)
+    // (unless its owner keeps it to itself)
+    for (const b of o.buildings) if (b.progress >= 1 && !b.closed && !isMobile(o, b) && inWork(v, b.col, b.row)) out.push(b)
   }
   return out
 }

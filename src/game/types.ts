@@ -144,6 +144,8 @@ export interface Building {
   builtOn?: ISODate
   /** what its walls were built of, when not as listed (see costIn) */
   material?: import('./data').Wall
+  /** a nomad camp's building its owner keeps to itself: other camps can't put their people to work in it (unset: open) */
+  closed?: true
 }
 
 export interface Village {
@@ -246,7 +248,7 @@ export interface Village {
 /** One line of a night's breakdown: a building's shift (or the village eating, or food spoiling), what it
  *  changed, and the steps that got there. */
 export interface Factor { label: string; value: string }
-export interface Source { label: string; delta: Goods; factors: Factor[]; makes?: Good[]; type?: BuildingId }
+export interface Source { label: string; delta: Goods; factors: Factor[]; makes?: Good[]; type?: BuildingId; /** the building, for a building's line */ id?: string }
 /** What a night did, kept for the morning report. */
 export interface NightReport { date: ISODate; at: string; score: number; prod: number; sources: Source[] }
 
@@ -516,6 +518,8 @@ export type GameEvent =
   | (Base & { t: 'halt' })
   /** a nomad camp: move one of its wagons (or flocks) to another hex of the camp (free) */
   | (Base & { t: 'wagon'; building: string; col: number; row: number })
+  /** a nomad camp opens one of its buildings to other camps' workers, or keeps it to itself (free) */
+  | (Base & { t: 'share'; building: string; open: boolean })
   /** write a page in the party log (free; worlds with one only) */
   | (Base & { t: 'journal'; title?: string; where?: string; text: string })
   /** tear one of your own pages out of the party log */

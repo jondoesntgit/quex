@@ -384,6 +384,24 @@ describe('shared buildings', () => {
     expect(jobs(bob, 'summer').lumber).toBe(10)
   })
 
+  it('its owner can keep a building to their own camp, and open it again', async () => {
+    const { jobs } = await import('./workers')
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    const bob = s.villages.v_bob
+    v.buildings.push({ id: 'lumber', type: 'lumber_camp', col: v.col, row: v.row + 2, progress: 1 })
+    v.population = 4
+    bob.population = 30
+    apply(s, world, ev('seen', 'ann', MON, { ids: ['x'] }))
+    expect(jobs(bob, 'summer').lumber).toBe(6)
+    expect(validate(s, world, ev('share', 'bob', MON, { building: 'lumber', open: false }))).toMatch(/your buildings/)
+    apply(s, world, ev('share', 'ann', MON, { building: 'lumber', open: false }))
+    expect(v.buildings.find((x) => x.id === 'lumber')!.closed).toBe(true)
+    expect(jobs(bob, 'summer').lumber).toBeUndefined()
+    apply(s, world, ev('share', 'ann', MON, { building: 'lumber', open: true }))
+    expect(jobs(bob, 'summer').lumber).toBe(6)
+  })
+
   it("people can be put to work in another camp's building on a state just loaded, as the server checks them", () => {
     const { s, v } = setup()
     apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
