@@ -927,7 +927,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       const b = v.buildings.find((x) => x.id === ev.building)
       if (!v.nomad) return 'Only a nomad camp shares its buildings'
       if (!b || isMobile(v, b)) return 'Only one of your buildings that stays put'
-      return !!b.closed === !ev.open ? (ev.open ? 'It is open already' : 'It is kept to yourselves already') : null
+      return !b.closed === ev.open ? (ev.open ? 'It is open already' : 'It is kept to yourselves already') : null
     }
     case 'wishes': {
       const lists = [ev.wants, ev.surplus]
@@ -2088,6 +2088,9 @@ function placeStarters(s: GameState, world: World, at: string) {
  *  expedition; troops leaving a palisade walk home (eating on the way) instead of being home at once, and
  *  leave while their food still covers the road; and the camps don't raid villages on spring nights. */
 export const RAIDS_FROM = '2026-11-27T04:30:00.000Z'
+/** From SHARE_FROM a nomad camp's new buildings start kept to the camp (Building.closed) until its owner opens them to
+ *  other camps; those built before were open to every camp in reach, and stay open. */
+export const SHARE_FROM = '2026-12-15T03:55:00.000Z'
 const ORC_RAID = 'Orc raiders stomped through and carried off '
 /** Once, from RAIDS_FROM: every village hears who the orcs have raided lately, and where the nearest camp is
  *  (a note, see Arrivals), so neighbours think about sending soldiers to a palisade in the spring. */
@@ -2589,13 +2592,13 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       addGoods(v, buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row }, begun ? begun.material : ev.material), -k)
       if (old) {
         // an old mine, shored up again: it digs where it always did, as deep as it went
-        v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), depth: old.depth, reopened: true, ...(old.dig !== i ? { dig: old.dig } : {}) })
+        v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), depth: old.depth, reopened: true, ...(ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(old.dig !== i ? { dig: old.dig } : {}) })
         log(s, ev.at, p.id, `${P(p)} opened up an old ${def.name.toLowerCase()} again, ${old.depth > 1 ? `its shaft still ${old.depth} levels deep` : 'cleared of its rubble'}.`, 'good')
         break
       }
       if (existing) existing.building.progress = Math.min(1, existing.building.progress + k)
       // a workshop does nothing until someone picks what it makes (from RAIDS_FROM; '' is nothing picked yet)
-      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
+      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(v.nomad && ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
       const b = buildingAt(s, ev.col, ev.row)!.building
       // a crop finished today gives its first crop tomorrow (see shift)
       if (b.progress >= 1 && def.crop) b.builtOn = playerDate(ev.at, p.resetHour, p.tz)

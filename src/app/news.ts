@@ -19,8 +19,12 @@ export const NEWS: NewsEntry[] = [
     date: '2026-12-15',
     title: 'Sharing, and what tonight brings',
     items: [
-      'Nomad camps: tap one of your buildings to choose whether other camps may work in it ("Let other camps work here"). Open, their people work it with their own goods, and what they make is theirs.',
+      'Nomad camps: tap one of your buildings to choose whether other camps may put their people to work in it ("Let other camps work here"); they work it with their own goods, and what they make is theirs. Buildings you put up from now on start kept to your own camp; the ones already standing stay open until you close them.',
       'The Workers page shows what each building will make tonight with the people on it, and from what.',
+    ],
+    fixes: [
+      'Nomad camps: what your people make in another camp\'s building (sawing your timber at a neighbour\'s sawmill, say) didn\'t show in tonight\'s numbers on the Goods page, though it was made all the same. It shows now.',
+      'An anvil weighed 2 lb. It weighs 150 lb now, as an anvil should, in a caravan or a wagon.',
     ],
   },
   {

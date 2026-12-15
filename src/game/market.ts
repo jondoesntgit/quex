@@ -62,7 +62,7 @@ export const WEIGHT: Record<Good, number> = {
   tusk_ivory: 20, warg_pelt: 15, war_banner: 10, black_iron: 50, amber: 2, chieftain_torc: 3, war_horn: 25, troll_pearl: 1, goblin_gold: 12,
   glass_beads: 0.5, silk_scarf: 0.3, spice_box: 3, porcelain_cup: 1, jade_figure: 2, astrolabe: 6,
   saltpetre: 200, sulfur: 200, gunpowder: 200, cannonballs: 1000, musket: 20, cannon: 1500, ram: 800, siege_tower: 4000,
-  flax: 400, linen: 150, clothes: 6, shoes: 2, sheep: 120, sea_ship: 20000, tent: 40, wheel: 60, ox: 1500, forge_kit: 400, loom: 200, workbench: 200, smoking_rack: 100, field_oven: 300, scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 2, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
+  flax: 400, linen: 150, clothes: 6, shoes: 2, sheep: 120, sea_ship: 20000, tent: 40, wheel: 60, ox: 1500, forge_kit: 400, loom: 200, workbench: 200, smoking_rack: 100, field_oven: 300, scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 150, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
 }
 
 /** Goods that go on their own feet (or float): never part of a load. */

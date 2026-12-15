@@ -39,6 +39,8 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `CLOTHES_FROM` | clothes.ts (`tick`, `welcome`, `shortfall`, `giveClothes`) | 2026-12-14 | nobody wore out clothes or shoes; newcomers brought none |
 | `RAIDS_FROM` | reducer.ts | 2026-11-27 | one village's `expedition` took on a lair; troops sent home were home at once (no walk, no `homeward` goods) and stayed till their food ran out; lairs raided villages in spring too; a night raid took a fifth of one good (from it, orcs and goblins come in force and every able adult turns out: `nightRaid`); troops carried raw metal and leather (`OLD_GEAR`), from it soldiers' kit (`GEAR` = `KIT`). A detachment that left before it keeps its old gear (it doesn't count in a fight, and goes home with them). From it, camps grow stronger day by day (`grewOn`) and night raids grow more frequent week by week; a workshop built from it waits for an order (`order: ''`), while one built before carries on with its first recipe (outfitters, which had no recipes before, are set to wait in `warnOfOrcs`) |
 
+- `SHARE_FROM` (reducer.ts, 2026-12-15): nomad buildings built from then start `closed` (kept to their camp); older ones have no flag and stay open. Once the old worlds are gone, build every one closed.
+
 ## One-time conversions and grants (run on the first event after their cutoff; flag on `GameState`)
 
 | Function | Flag | What it does |

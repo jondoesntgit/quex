@@ -144,7 +144,8 @@ export interface Building {
   builtOn?: ISODate
   /** what its walls were built of, when not as listed (see costIn) */
   material?: import('./data').Wall
-  /** a nomad camp's building its owner keeps to itself: other camps can't put their people to work in it (unset: open) */
+  /** a nomad camp's building kept to the camp itself: other camps can't put their people in it. Built from SHARE_FROM,
+   *  a building starts closed until its owner opens it; older ones were open, and stay so (unset: open) */
   closed?: true
 }
 

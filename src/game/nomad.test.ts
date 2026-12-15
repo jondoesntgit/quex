@@ -401,7 +401,7 @@ describe('shared buildings', () => {
     expect(() => validate(fresh, world, ev('act', 'bob', MON, { tokenId: tok, action: 'work', col: v.col, row: v.row + 2 }))).not.toThrow()
   })
 
-  it('its owner can keep a building to their own camp, and open it again', async () => {
+  it('its owner can keep a building to their own camp, and open it again; new ones start kept', async () => {
     const { jobs } = await import('./workers')
     const { s, v } = setup()
     apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
@@ -410,13 +410,26 @@ describe('shared buildings', () => {
     v.population = 4
     bob.population = 30
     apply(s, world, ev('seen', 'ann', MON, { ids: ['x'] }))
-    expect(jobs(bob, 'summer').lumber).toBe(6)
+    expect(jobs(bob, 'summer').lumber).toBe(6) // built before SHARE_FROM: open
     expect(validate(s, world, ev('share', 'bob', MON, { building: 'lumber', open: false }))).toMatch(/your buildings/)
     apply(s, world, ev('share', 'ann', MON, { building: 'lumber', open: false }))
     expect(v.buildings.find((x) => x.id === 'lumber')!.closed).toBe(true)
     expect(jobs(bob, 'summer').lumber).toBeUndefined()
     apply(s, world, ev('share', 'ann', MON, { building: 'lumber', open: true }))
     expect(jobs(bob, 'summer').lumber).toBe(6)
+    // a building put up from SHARE_FROM starts kept to its camp
+    const tok = token(s, 'ann', 'medium')
+    v.goods = { ...v.goods, timber: 50, stone: 50 }
+    const late = '2026-12-16T10:00:00.000Z'
+    let site: { col: number; row: number; type: string } | undefined
+    for (const c of spiral(v, 4)) for (const type of ['field', 'garden', 'lumber_camp', 'quarry']) {
+      if (!site && !validate(s, world, ev('act', 'ann', late, { tokenId: tok, action: 'build', building: type as 'field', col: c.col, row: c.row }))) site = { col: c.col, row: c.row, type }
+    }
+    expect(site).toBeDefined()
+    if (site) {
+      apply(s, world, ev('act', 'ann', late, { tokenId: tok, action: 'build', building: site.type as 'field', col: site.col, row: site.row }))
+      expect(v.buildings.find((x) => x.col === site.col && x.row === site.row)?.closed).toBe(true)
+    }
   })
 
   it("people can be put to work in another camp's building on a state just loaded, as the server checks them", () => {
