@@ -13,6 +13,7 @@ import { loadAtlas, type Atlas } from './render/atlas'
 import { loadWorld } from './world/load'
 import { loadHouseArt, type HouseArt } from './render/houseart'
 import { Confirm } from './ui/Confirm'
+import { Loading } from './ui/Loading'
 import { Arrivals } from './ui/Arrivals'
 import { MorningReport, NightReportCard } from './ui/NightReport'
 import { WhatsNewCard } from './ui/WhatsNew'
@@ -160,7 +161,7 @@ export default function App() {
     </div></div>
   )
   if (error) return <div className="modal"><div className="card"><h1>Oops</h1><p>{error}</p></div></div>
-  if (!game) return <div className="modal"><div className="card"><h1>QUEX</h1><p className="muted">Generating the world…</p></div></div>
+  if (!game) return <Loading stage="world" />
   return <Main game={game} />
 }
 
@@ -362,7 +363,7 @@ function Main({ game }: { game: Game }) {
   return (
     <div className="app">
       <div className="map" ref={host} />
-      {!drawn && !mapError && <div className="modal fixed" style={{ background: 'var(--sky)', zIndex: 50 }}><div className="card"><h1>QUEX</h1><p className="muted">Drawing the map…</p></div></div>}
+      {!drawn && !mapError && <Loading stage={ready ? 'map' : 'art'} fixed />}
 
       <div className={`topbar ${p && !game.guest ? "player" : ""}`}>
         {(game.guest || !p) && <span className="chip title">QUEX</span>}

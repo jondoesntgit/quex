@@ -506,3 +506,7 @@ button.good:hover { background: rgba(0, 0, 0, 0.06); }
 .danger-row.severe b { color: var(--danger); }
 .danger-row small { white-space: normal; text-align: left; }
 .danger-row { grid-template-columns: 1fr auto; }
+/* the loading bar (see Loading.tsx): a transform animation, so it moves while the page is busy */
+.card.loading { text-align: center; }
+.loadbar { height: 14px; border: 2px solid var(--ink); border-radius: var(--radius); background: white; overflow: hidden; margin: 10px 0 6px; }
+.loadbar i { display: block; height: 100%; background: var(--good); transform-origin: left center; will-change: transform; }
