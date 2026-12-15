@@ -561,7 +561,7 @@ export class MapView {
     c1 = Math.min(world.width - 1, c1 + M); r1 = Math.min(world.height - 1, r1 + M)
 
     // lookup tables for things standing on hexes
-    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number; /** tents pitched round it */ tents?: number }>()
+    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number; /** tents pitched round it */ tents?: number; /** a field's crop rows, tinted by what grows in them */ crop?: number }>()
     /** a camp's colour: the player's own border colour, else the borders' defaults */
     const campColor = (v: { playerId: string }) => {
       const own = state.players[v.playerId]?.colors?.border
@@ -595,7 +595,8 @@ export class MapView {
           : b.type === 'workshop_wagon' ? `k_workshop_wagon${b.fitting ? `_${b.fitting}` : ''}`
           : this.houses?.tex(`k_${b.type}_${b.order}`) ? `k_${b.type}_${b.order}` : `k_${b.type}` // a workshop shows what it's making
         const tents = b.type === 'living_wagon' && b.progress >= 1 && !train ? pitch(TENTS_PER_WAGON) : 0
-        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}), ...(tents ? { tents } : {}) })
+        const crop = BUILDINGS[b.type].crops && b.order ? CROP_TINT[b.order] : undefined
+        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}), ...(tents ? { tents } : {}), ...(crop !== undefined ? { crop } : {}) })
         // a mine at the foot of a mountain digs into it: its way in shows on the slope next door
         if (b.dig !== undefined && b.dig !== i && !things.has(b.dig)) things.set(b.dig, { name: own(key.replace(/_c$/, ''), 'f_mine'), alpha: b.progress < 1 ? 0.55 : 1 })
         // where people and roads can go on the hex, from the building's model (not on a mountainside)
@@ -835,19 +836,19 @@ export class MapView {
         : null
       // mines and quarries are dug into the mountain: keep the peak, put the shaft in front
       const dug = !!thing && DUG.has(thing.name) && (land!.feature === 'mountain' || land!.feature === 'mountain_snow' || land!.feature === 'hills')
-      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number; tents?: number }[] = []
+      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number; tents?: number; crop?: number }[] = []
       // an outcrop on open ground says what's in it (on mountains, the ore stains the rock instead)
       const outcrop = deposit && !MOUNTAIN_FEATURE.has(land!.feature ?? '')
       if (outcrop) {
         // the deposit itself is drawn as rocks scattered on the ground (below)
-        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents })
+        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents, crop: thing.crop })
         else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       }
       // on a mountainside, its way in on the slope as it is (k_…_slope, placed by the height map)
       else if (dug && natural && this.houses?.tex(slopeOf(thing!.name))) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: slopeOf(thing!.name), alpha: thing!.alpha ?? 1, dy: 0 })
       else if (dug && natural) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: thing!.name, alpha: thing!.alpha ?? 1, dy: Math.round(W / 10) })
       else if (dug) layers.push({ name: thing!.name, alpha: thing!.alpha ?? 1, dy: 0 })
-      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents })
+      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents, crop: thing.crop })
       else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       // a warlord's stronghold out in the wastes (a ruin once it has fallen)
       const fort = forts.get(i)
@@ -970,7 +971,7 @@ export class MapView {
           const x = cx + (l.dx ?? 0) + (ledge?.dx ?? 0), y = cy + l.dy + (ledge ? ledge.dy - ledge.h : 0)
           // crops, yards and pits lie under the roads; what stands is drawn over them
           const ground = art.ground(l.name)
-          if (ground) put(ground, z(i, 0.9), x, y)
+          if (ground) { const g = put(ground, z(i, 0.9), x, y); if (l.crop !== undefined && !dim) g.tint = l.crop }
           put(ht, z(i, ledge ? 3.05 : 3), x, y)
           // a wagon's canvas in its camp's colour, over it
           const colour = l.tint !== undefined ? art.tex(`${l.name}_t`) : null
@@ -1586,6 +1587,10 @@ function dashed(g: Graphics, x0: number, y0: number, x1: number, y1: number, col
 extensions.add(CullerPlugin)
 
 /** Zoom levels: below 1 shrinks the scene to see the whole continent. */
+/** A field's crop rows, tinted a little by the crop (wheat as drawn, golden): flax a blue-green with its flowers, barley
+ *  a duller tan, maize a yellower green. (A tint only darkens, so each is a shift of hue, not a lighter colour.) */
+const CROP_TINT: Record<string, number> = { flax: 0xa8c8f0, barley: 0xe4dccc, maize: 0xd8f090 }
+
 /** spare canvas pixels round the map on each side (see applyCamera) */
 const PAD = 1
 
