@@ -593,7 +593,7 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   scout: { size: 'small', name: 'Scout', blurb: 'Reveal the land around a hex.' },
   gather: { size: 'small', name: 'Gather', blurb: "Collect a hex's resource by hand." },
   pick: { size: 'small', name: 'Clear stone', blurb: 'Pick the loose stone off hills and rocky ground for building (plains hold none). Each stone left on a field, garden or orchard costs it a tenth of its crop, down to half.' },
-  chop: { size: 'small', name: 'Gather wood', blurb: 'Cut timber from the forest. The trees stay: it is as thick as before, so wood never runs out.' },
+  chop: { size: 'small', name: 'Gather wood', blurb: 'Fell a tree for timber (3 loads from a forest, 1 from a lone tree; a bigger task fells more). Felled woods spread back each winter, so a hex never gives more than clearing it would.' },
   peat: { size: 'small', name: 'Cut peat', blurb: 'Cut and stack peat from the bog. It burns through the winter like wood, and the bog never runs out.' },
   rice: { size: 'small', name: 'Gather wild rice', blurb: 'Wade the marsh with a basket and a flail. Wild rice ripens every season and the marsh reseeds itself, so it never runs out.' },
   clear: { size: 'small', name: 'Clear the forest', blurb: 'Fell every tree here for timber. The land is open for good: no trees grow back unless you plant them.' },

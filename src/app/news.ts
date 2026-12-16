@@ -18,7 +18,7 @@ export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-16',
     title: 'Vacation for someone else',
-    items: ['Parents and world admins can put a player on vacation (or bring them back) from the Party tab, starting today or up to a week back. The nights already gone stay as they went; from then on the player\'s villages in every world wait for them, and the days since count as days away.'],
+    items: ['Woods run out in every world now: gathering or cutting wood fells trees (a tree for a small task, 3 loads from a forest, 1 from a lone tree), so a hex never gives more wood than clearing it would. Felled woods spread back each winter.', 'Parents and world admins can put a player on vacation (or bring them back) from the Party tab, starting today or up to a week back. The nights already gone stay as they went; from then on the player\'s villages in every world wait for them, and the days since count as days away.'],
   },
   {
     date: '2026-12-15',

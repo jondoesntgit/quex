@@ -390,6 +390,18 @@ export function fellTrees(world: World, s: GameState, i: number, want: number, d
   ;(s.woods ??= {})[i] = { n: n0 - take, young: old?.young ?? 0, max: old?.max ?? Math.max(1, treeCount(cell)), kind: old?.kind ?? (cell.feature?.startsWith('pine') ? 'pine' : 'oak'), since: date }
   return take
 }
+/** Wood cut by hand from a hex: trees felled (one for a small action, more for a bigger one, as far as there are
+ *  any), 3 loads a tree from a forest and 1 from a lone tree, so never more than clearing the hex would give. */
+export function cutWood(world: World, s: GameState, i: number, land: Land, k: number, at: string) {
+  const wood = land.terrain === 'forest' ? 3 : 1
+  const felled = fellTrees(world, s, i, Math.max(1, Math.round(k)), at.slice(0, 10))
+  return { n: round2(wood * felled * Math.min(1, k)), felled, left: standingTrees(world, s, i) }
+}
+/** What cutting wood on a hex would give, without felling anything (for the preview). */
+export function woodCut(world: World, s: GameState, i: number, land: Land, k: number) {
+  const felled = Math.min(Math.max(1, Math.round(k)), standingTrees(world, s, i))
+  return { n: round2((land.terrain === 'forest' ? 3 : 1) * felled * Math.min(1, k)), left: standingTrees(world, s, i) - felled }
+}
 /** A nomad camp's lumber camp fells what it cuts, on its own hex first, then the hexes beside it: when the woods
  *  round it are gone, it cuts nothing (3 loads of timber a tree from a forest). */
 function cutWoods(world: World, s: GameState, v: Village, b: Building, got: Goods, date: ISODate) {
@@ -1141,6 +1153,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
     case 'gather': {
       if (!inTerritory(v, ev.col, ev.row)) return 'Only inside your territory'
       if (!land.resource || !GATHER[land.resource]) return 'Nothing to gather here'
+      if (GATHER[land.resource] === 'timber' && standingTrees(world, s, i) < 1) return 'No trees left here: they spread back in winter'
       if (ev.at >= DEPLETION_FROM) {
         const left = leftAt(world, s, i)
         if (left && left.good === GATHER[land.resource] && left.surface < 1)
@@ -2454,6 +2467,13 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     }
     case 'gather': {
       const g = GATHER[land0.resource!]!
+      if (g === 'timber') {
+        // wood by hand is trees felled, as with cutting wood
+        const { n, felled, left } = cutWood(world, s, i, land0, k, ev.at)
+        addGoods(v, { timber: n })
+        log(s, ev.at, p.id, `${P(p)} gathered ${n} timber, felling ${felled === 1 ? 'a tree' : `${felled} trees`}. ${left ? `${left} tree${left === 1 ? '' : 's'} left on that hex.` : 'The hex is bare now.'}`, 'good')
+        break
+      }
       let n = gatherAmount(g, k)
       if (ev.at >= DEPLETION_FROM) {
         const left = leftAt(world, s, i)
@@ -2486,20 +2506,11 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       break
     }
     case 'chop': {
-      if (world.nomad) {
-        // a nomad world's woods run out: every load of wood is trees felled, a tree for a small action
-        const wood = land0.terrain === 'forest' ? 3 : 1
-        const felled = fellTrees(world, s, i, Math.max(1, Math.round(k)), ev.at.slice(0, 10))
-        const n = round2(wood * felled * Math.min(1, k))
-        addGoods(v, { timber: n })
-        const left = standingTrees(world, s, i)
-        log(s, ev.at, p.id, `${P(p)} felled ${felled === 1 ? 'a tree' : `${felled} trees`} for ${n} timber. ${left ? `${left} tree${left === 1 ? '' : 's'} left on that hex.` : 'The last of them: the hex is bare.'}`, 'good')
-        break
-      }
-      // cutting wood from a forest takes branches and the odd tree, and the forest stays as it was
-      const n = round2((land0.terrain === 'forest' ? 3 : 1) * k)
+      // woods run out: every load of wood is trees felled (a tree for a small action), so cutting a hex never gives
+      // more than clearing it would; the trees spread back in winter
+      const { n, felled, left } = cutWood(world, s, i, land0, k, ev.at)
       addGoods(v, { timber: n })
-      log(s, ev.at, p.id, `${P(p)} cut ${n} timber. The forest is as thick as before.`, 'good')
+      log(s, ev.at, p.id, `${P(p)} felled ${felled === 1 ? 'a tree' : `${felled} trees`} for ${n} timber. ${left ? `${left} tree${left === 1 ? '' : 's'} left on that hex.` : 'The last of them: the hex is bare.'}`, 'good')
       break
     }
     case 'clear': {

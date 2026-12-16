@@ -9,7 +9,7 @@
  *  (preview.test.ts checks it against the reducer). Nothing here changes the game. */
 import { ACTIONS, BUILDINGS, FOOD, FOOD_SCALE, GATHER, gatherAmount, GOOD_LABEL, type ActionKind, type BuildingId, type TaskSize } from './data'
 import { DEPLETION_FROM, gameLeft, leftAt } from './deposits'
-import { standingTrees, actCost, buildCost, buildingAt, fmtCost, fmtGoods, landAt, landFn, cellIndex, refundOf, moraleK, reopens, shift } from './reducer'
+import { standingTrees, woodCut, actCost, buildCost, buildingAt, fmtCost, fmtGoods, landAt, landFn, cellIndex, refundOf, moraleK, reopens, shift } from './reducer'
 import { HAY_CUT, linkCamps, planTrek, trekTimes } from './nomad'
 import { WEAK_OXEN, weakOxen } from './graze'
 import { HOMES } from './city'
@@ -99,6 +99,12 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
     case 'gather': {
       const g = GATHER[land.resource!]
       if (!g) break
+      if (g === 'timber') {
+        const { n, left } = woodCut(world, s, i, land, k)
+        out.gets.push(`+${n} timber`)
+        out.notes.push(left > 0 ? `Felling trees: ${left} left on this hex.` : 'The last tree on this hex comes down.')
+        break
+      }
       let n = gatherAmount(g, k)
       const left = at >= DEPLETION_FROM ? leftAt(world, s, i) : null
       if (left && left.good === g) {
@@ -133,11 +139,9 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       break
     }
     case 'chop': {
-      out.gets.push(`+${round2((land.terrain === 'forest' ? 3 : 1) * k)} timber`)
-      if (world.nomad) {
-        const left = standingTrees(world, s, i) - 1
-        out.notes.push(left > 0 ? `A tree comes down: ${left} left on this hex. Woods here grow back only a tree a winter.` : 'The last tree on this hex comes down: the land is bare.')
-      } else out.notes.push('The forest stays as thick as it was: you can cut wood here as often as you like.')
+      const { n, left } = woodCut(world, s, i, land, k)
+      out.gets.push(`+${n} timber`)
+      out.notes.push(left > 0 ? `${left === standingTrees(world, s, i) - 1 ? 'A tree comes down' : 'Trees come down'}: ${left} left on this hex. ${world.nomad ? 'Woods here grow back only a tree a winter.' : 'The woods spread back in winter.'}` : 'The last tree on this hex comes down: the land is bare.')
       break
     }
     case 'clear': {

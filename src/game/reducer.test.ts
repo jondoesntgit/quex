@@ -137,7 +137,7 @@ describe('trees, one at a time (from the tree rule on)', () => {
   }
   it('is the rule after its start', () => expect(`${SUN2}T00:00:00Z` > TREES_FROM).toBe(true))
 
-  it('gathering wood takes timber and leaves the forest as it was, as often as you like', () => {
+  it('cutting wood fells trees, and never gives more than clearing the hex would', () => {
     const s = forester()
     const t = findIn(s, (i) => world.cells[i].feature === 'pine3')!
     expect(t).toBeTruthy()
@@ -145,10 +145,11 @@ describe('trees, one at a time (from the tree rule on)', () => {
     const timber = s.villages.v_ann.goods.timber!
     fell(s, t, SUN2, 'chop'); fell(s, t, addDays(SUN2, 1), 'chop')
     expect(s.villages.v_ann.goods.timber).toBe(timber + 6)
-    const land = landAt(world, s, i)
-    expect(land.terrain).toBe('forest')
-    expect(land.stumps ?? 0).toBe(0)
-    expect(land.feature).toBe(world.cells[i].feature)
+    expect(landAt(world, s, i).stumps).toBe(2)
+    fell(s, t, addDays(SUN2, 2), 'chop')
+    // three trees, three loads each: what clearing would have given, and no more
+    expect(s.villages.v_ann.goods.timber).toBe(timber + 9)
+    expect(hasTrees(landAt(world, s, i))).toBe(false)
   })
 
   it('clearing takes every tree at once and the land stays open, winter after winter', () => {
