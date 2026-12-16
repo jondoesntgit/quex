@@ -472,8 +472,10 @@ export type GameEvent =
   | (Base & { t: 'dayoff'; date: ISODate; off: number[]; sick?: boolean })
   /** send food, fuel, clothes or shoes to a village calling for aid (its player is sick today): free, and there at once */
   | (Base & { t: 'aid'; to: string; goods: Goods })
-  /** go on vacation (`on`) or come back from it; `date` is the player's today */
-  | (Base & { t: 'vacation'; on: boolean; date: ISODate })
+  /** go on vacation (`on`) or come back from it; `date` is the player's today. A parent or world admin can do it for
+   *  them (`by`, stamped by the server), and date a vacation back to `from` (up to VACATION_BACK days ago): the nights
+   *  already worked out stay as they went, but the days count as days away. */
+  | (Base & { t: 'vacation'; on: boolean; date: ISODate; from?: ISODate; by?: 'parent' | 'admin' })
   | (Base & { t: 'act'; tokenId: string; /** a second half-done token, merged with the first into a whole action */ tokenId2?: string; action: ActionKind; col: number; row: number; building?: BuildingId; to?: string; goods?: Goods; /** troops sent to a neighbour's palisade, or marching on a raid */ troops?: number; /** how a raid goes about it */ strategy?: import('./battle').Strategy; /** a caravan's people, and the food they take for the road */ crew?: number; food?: Goods; /** a welcoming caravan to a new village: no action needed (see welcomeOpen) */ welcome?: boolean; /** a home built in the city (for an upgrade, the town house that replaces the cottage at `replace`) */ home?: Home; replace?: number; /** what to build it of (walls of wood, stone or brick), when not as listed */ material?: import('./data').Wall; /** refit: the fitting to install in a workshop wagon (none: take its fitting out) */ fitting?: import('./data').Fitting })
   | (Base & { t: 'tick'; date: ISODate })
   | (Base & { t: 'resetHour'; hour: number })

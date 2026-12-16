@@ -27,6 +27,7 @@ import { RepeatMenu, RepeatsPage } from './Repeats'
 import { TodosPage } from './Todos'
 import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
+import { VacationFor } from './VacationFor'
 
 /** A page's heading inside a tab, with the way back. */
 export function PageHead({ title, back, onBack }: { title: string; back: string; onBack: () => void }) {
@@ -614,6 +615,7 @@ export function PartyPanel({ game, p, onAddFriend, onManage }: { game: Game; p: 
                 <button className="btn primary" onClick={() => onManage(o.id)}>Set & check tasks</button>
               )}
             </div>
+            {!local && (game.isGuardianOf(o.id) || game.isAdmin()) && <VacationFor game={game} o={o} />}
             <AidCall game={game} p={p} o={o} />
             {v && <WishesLine them={v} you={game.state.villages[p.villageId] ?? null} />}
           </div>

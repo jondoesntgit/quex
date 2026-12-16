@@ -89,4 +89,26 @@ describe('vacation', () => {
     expect(v.roadAt).toBe(`${THU}T08:00:00Z`)
     expect(v.roadDone ?? 0).toBe(0)
   })
+
+  it('can be dated back by a parent or world admin, not by the player', () => {
+    const s = setup()
+    night(s, MON); night(s, TUE); night(s, WED)
+    const back = (rest: object) => ev('vacation', `${THU}T09:00:00Z`, { on: true, date: THU, from: MON, ...rest } as never)
+    expect(validate(s, world, back({}))).toMatch(/parent or a world admin/)
+    expect(validate(s, world, back({ by: 'admin', from: addDays(THU, -8) }))).toMatch(/days back/)
+    expect(validate(s, world, back({ by: 'admin', from: addDays(THU, 1) }))).toMatch(/up to today/)
+    apply(s, world, back({ by: 'admin' }))
+    const p = s.players.ann
+    expect(p.vacations).toEqual([{ from: MON }])
+    expect(s.log.at(-1)!.text).toMatch(/A world admin put .*Ann.* on vacation from/)
+    // tonight stands still; the days since are days away
+    const before = snapshot(s)
+    night(s, THU)
+    expect(snapshot(s)).toBe(before)
+    expect(validate(s, world, ev('progress', `${THU}T10:00:00Z`, { date: TUE, slot: 0, status: 'full' }))).toMatch(/vacation/)
+    // and a parent can bring them back
+    apply(s, world, ev('vacation', `${addDays(THU, 1)}T09:00:00Z`, { on: false, date: addDays(THU, 1), by: 'parent' }))
+    expect(onVacation(p)).toBe(false)
+    expect(s.log.at(-1)!.text).toMatch(/parent brought .*Ann.* back/)
+  })
 })

@@ -16,6 +16,11 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-16',
+    title: 'Vacation for someone else',
+    items: ['Parents and world admins can put a player on vacation (or bring them back) from the Party tab, starting today or up to a week back. The nights already gone stay as they went; from then on the player\'s villages in every world wait for them, and the days since count as days away.'],
+  },
+  {
     date: '2026-12-15',
     title: 'Sharing, and what tonight brings',
     items: [

@@ -161,7 +161,7 @@ export function Help({ onClose, onNews }: { onClose: () => void; onNews?: () => 
           </p>
           <p><b>Freezes:</b> one a week. Freezing a bad day (illness, travel) counts it as at least 60 and pauses your streak instead of breaking it.</p>
           <p><b>Days off:</b> planning a lighter day, or a holiday? Pick the day ahead at the top of the Today tab and tap 🌴 on the tasks you won't get to (or <b>Make it a holiday</b> for the whole day). A task planned off counts as half done for morale, so the village doesn't mind, but it does no work for it and earns no action. Do every task still on and your perfect-day streak holds. Plan it before the day starts; feeling ill that morning? Tap <b>I'm sick today</b> before noon.</p>
-          <p><b>Vacation:</b> going away for a while? Tap <b>Go on vacation</b> under Account. Your villages (in every world) stand still until you tap <b>I'm back</b>: nothing is made or eaten, morale stays put, no newcomers or lambs, and your streaks wait. The day you leave and the day you're back count as usual only if you finish 60 points of their tasks.</p>
+          <p><b>Vacation:</b> going away for a while? Tap <b>Go on vacation</b> under Account. Your villages (in every world) stand still until you tap <b>I'm back</b>: nothing is made or eaten, morale stays put, no newcomers or lambs, and your streaks wait. The day you leave and the day you're back count as usual only if you finish 60 points of their tasks. A parent or a world admin can also put you on vacation from the Party tab, dated up to a week back.</p>
         </details>
 
         <details>

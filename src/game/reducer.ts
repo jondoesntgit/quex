@@ -121,6 +121,8 @@ export function stillNight(p: Player, d: DayRecord | undefined, date: ISODate): 
 }
 /** How long a vacation is kept once it's over: long enough for any day it touched to be filled in. */
 const VACATION_KEPT = 14
+/** How many days back a parent or world admin can date a vacation they put someone on. */
+export const VACATION_BACK = 7
 const AWAY = "You're on vacation: tap “I'm back” under Account first"
 const WAS_AWAY = 'You were away on vacation that day'
 /** A habit's name: something, and short. */
@@ -824,13 +826,22 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (!to || to.id === v.id) return 'No such village'
       return aidProblem(v, callForAid(s, s.players[to.playerId], ev.at), ev.goods ?? {})
     }
-    case 'vacation':
+    case 'vacation': {
+      const you = ev.by ? `${p.name} is` : "You're"
+      if (ev.by && ev.by !== 'parent' && ev.by !== 'admin') return 'Unknown action'
       if (ev.on) {
-        if (onVacation(p)) return "You're already on vacation"
+        if (onVacation(p)) return `${you} already on vacation`
         if (p.days[ev.date]?.ticked) return 'That day is already over'
         if (p.lastTick && ev.date <= p.lastTick) return 'That day is already over'
-      } else if (!onVacation(p)) return "You're not on vacation"
+        if (ev.from !== undefined) {
+          if (!ev.by) return 'Only a parent or a world admin can date a vacation back'
+          if (typeof ev.from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ev.from) || ev.from > ev.date) return 'Pick a day up to today'
+          if (ev.from < addDays(ev.date, -VACATION_BACK)) return `A vacation can start at most ${VACATION_BACK} days back`
+          if (p.joined && ev.from < p.joined) return 'Their village wasn\'t founded yet that day'
+        }
+      } else if (!onVacation(p)) return `${you} not on vacation`
       return null
+    }
     case 'abandon':
       return null
     case 'jobs': {
@@ -1618,18 +1629,20 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       const list = (p.vacations ??= [])
       const now = list.find((x) => !x.until)
       if (ev.on) {
-        // back today and off again: the same vacation goes on
+        // back since then (or today) and off again: the same vacation goes on
+        const from = ev.from ?? ev.date
         const last = list[list.length - 1]
-        if (last?.until === ev.date) delete last.until
-        else list.push({ from: ev.date })
+        if (last?.until && last.until >= from) { delete last.until; if (from < last.from) last.from = from }
+        else list.push({ from })
         p.vacations = list.filter((x) => !x.until || x.until >= addDays(ev.date, -VACATION_KEPT))
-        log(s, ev.at, p.id, `🏖️ ${P(p)} went on vacation: the village waits for them just as it is.`, 'info')
+        const who = ev.by === 'parent' ? `${P(p)}'s parent put them on vacation` : ev.by === 'admin' ? `A world admin put ${P(p)} on vacation` : `${P(p)} went on vacation`
+        log(s, ev.at, p.id, `🏖️ ${who}${from < ev.date ? ` from ${from}` : ''}: the village waits for them just as it is.`, 'info')
       } else if (now) {
         now.until = ev.date
         // back the same day: there was no vacation
         if (now.from === ev.date) p.vacations = list.filter((x) => x !== now)
         if (!p.vacations.length) delete p.vacations
-        log(s, ev.at, p.id, `${P(p)} is back from vacation.`, 'info')
+        log(s, ev.at, p.id, ev.by ? `${ev.by === 'parent' ? `${P(p)}'s parent` : 'A world admin'} brought ${P(p)} back from vacation.` : `${P(p)} is back from vacation.`, 'info')
       }
       return s
     }
