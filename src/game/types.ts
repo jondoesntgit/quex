@@ -128,6 +128,9 @@ export interface Building {
   depth?: number
   /** a nomad world's mine: big tasks put toward sinking it to the next level (see NOMAD_MAX_DEPTH) */
   sinking?: number
+  /** a mine's mushroom beds in its worked-out first level (one more worker), and whether its ore is all dug */
+  beds?: boolean
+  workedOut?: boolean
   /** its level, for buildings that can be improved (unset: 1), and big tasks put toward the next one */
   level?: number
   improving?: number

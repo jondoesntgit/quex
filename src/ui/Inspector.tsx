@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, FOOD, FOOD_SCALE, GATHER, GEM_ODDS, GOOD_LABEL, HEADS, kitCount, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
+import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, MUSHROOMS, FOOD, FOOD_SCALE, GATHER, GEM_ODDS, GOOD_LABEL, HEADS, kitCount, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
@@ -197,6 +197,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     if (cell.tier > 0 && !v.paved?.includes(i) && !inCity && !here) workActs.push('pave')
     if (mine && cell.tier > 0 && !waterAt(world, state, i) && (!hasWater(world, state, i) || (here && THIRSTY.has(here.building.type)))) workActs.push('well')
     if (ownMine && (ownMine.depth ?? 1) < maxDepth(game.world)) acts.unshift('deepen')
+    if (ownMine && ownMine.type === 'mine' && !ownMine.beds && (levels(world, state, digHex(world, ownMine))?.[1] ?? 1) < 0.5) acts.push('mushrooms')
     if (here && here.village.id === v.id && here.building.progress >= 1 && (here.building.level ?? 1) < (BUILDINGS[here.building.type].maxLevel ?? 1)) acts.unshift('improve')
     if (here && here.village.id === v.id && here.building.progress >= 1 && workable(here.building)) acts.unshift('work')
     if (dungeon && dungeon.villageId === v.id && dungeon.raids > 0) acts.unshift('expedition')
@@ -406,7 +407,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           {(here.building.level ?? 1) < 3 && ` Improving it to level ${(here.building.level ?? 1) + 1} (${(here.building.level ?? 1) + 1} big tasks${here.building.improving ? `, ${here.building.improving} done` : ''}) adds more skeps, and the bees reach ${(here.building.level ?? 1) + 1} hexes.`}
         </p>
       )}
-      {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} sinking={here.building.sinking ?? 0} />}
+      {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} sinking={here.building.sinking ?? 0} beds={!!here.building.beds} />}
       {here && BUILDINGS[here.building.type].smelts && here.village.id === v.id && <Works game={game} p={p} station={here.building.type} />}
       {dungeon && (
         <p style={{ margin: '4px 0' }}>
@@ -485,7 +486,7 @@ function Siege({ game, p, fort, siege }: { game: Game; p: Player; fort: NonNulla
 }
 
 /** A mine's shaft, level by level: what's left, what it's made of, and how deep it reaches. */
-function Shaft({ game, i, depth, sinking }: { game: Game; i: number; depth: number; sinking: number }) {
+function Shaft({ game, i, depth, sinking, beds }: { game: Game; i: number; depth: number; sinking: number; beds: boolean }) {
   const lv = levels(game.world, game.state, i)
   const left = leftAt(game.world, game.state, i)
   if (!lv || !left) return null
@@ -503,6 +504,7 @@ function Shaft({ game, i, depth, sinking }: { game: Game; i: number; depth: numb
           </span>
         </div>
       ))}
+      {beds && <p className="muted" style={{ margin: '4px 0 0' }}>🍄 Mushroom beds in the old galleries: one worker grows {MUSHROOMS} rations of dried mushrooms a night.</p>}
       {nomad && <p className="muted" style={{ margin: '4px 0 0' }}>Level {depth}: it brings up ×{DEPTH_YIELD[depth]} what a new mine does with the same crew{GEM_ODDS[depth] ? `, and turns up rough gems ${Math.round(GEM_ODDS[depth] * 100)}% of nights` : ''}.</p>}
       {next && (nomad
         ? <p className="muted" style={{ margin: '4px 0 0' }}>Sinking it to level {depth + 1} takes {depth + 1} big tasks{sinking ? ` (${sinking} done)` : ''}{sinking ? '' : `, and ${fmtCost(next)} to shore it up with the first`}: then ×{DEPTH_YIELD[depth + 1]} the ore, and gems {Math.round(GEM_ODDS[depth + 1] * 100)}% of nights.{game.world.cells[i].feature?.startsWith('mountain') ? ' Deep under a mountain, who knows what the miners might break into.' : ''}</p>

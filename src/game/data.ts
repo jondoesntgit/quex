@@ -16,6 +16,8 @@ export const GOODS = [
   'bread', 'smoked_fish', 'cheese', 'cured_meat', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'leather', 'cloth',
   // what immigrants carry on the road (see immigrants.ts)
   'biscuit', 'dried_peas', 'honey',
+  // grown on beds in a mine's worked-out first level, and dried: light, and it keeps (see MUSHROOMS)
+  'dried_mushrooms',
   // iron is wrought iron (forged: tools, barrels, carts); pig iron is cast iron (poured: pots, stoves, shot), and steel's feed
   'copper', 'iron', 'pig_iron', 'bronze', 'steel', 'silver',
   // kit soldiers carry into a fight (made at the smithy and the outfitter; ladders and rams are carried along)
@@ -71,7 +73,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   grain: 'Wheat', barley: 'Barley', maize: 'Maize', fish: 'Fish', timber: 'Timber', peat: 'Peat', hay: 'Hay', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
   wool: 'Wool', berries: 'Berries', herbs: 'Herbs', salt: 'Salt', game: 'Game', worts: 'Worts', turnips: 'Turnips',
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
-  cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey',
+  cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey', dried_mushrooms: 'Dried mushrooms',
   cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
   cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', linseed: 'Linseed', flour: 'Wheat flour', barley_flour: 'Barley flour', cornmeal: 'Cornmeal', barley_bread: 'Barley bread', cornbread: 'Cornbread', quern: 'Quern', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
@@ -106,6 +108,7 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
   biscuit: { value: 1.2 * FOOD_SCALE, keeps: true },
   dried_peas: { value: 1 * FOOD_SCALE, keeps: true },
   honey: { value: 2 * FOOD_SCALE, keeps: true },
+  dried_mushrooms: { value: 1, keeps: true }, // counted in rations
   berries: { value: 0.8 * FOOD_SCALE, keeps: false },
   worts: { value: 0.6 * FOOD_SCALE, keeps: false },
   turnips: { value: 1.1 * FOOD_SCALE, keeps: true },
@@ -200,6 +203,8 @@ export const DEEPEN_COST: Record<number, Goods> = { 2: { timber: 4, planks: 2 },
 export const NOMAD_MAX_DEPTH = 4
 export const DEPTH_YIELD = [0, 1, 1.6, 2.3, 3.2]
 export const GEM_ODDS = [0, 0, 0.05, 0.15, 0.25]
+/** Rations of dried mushrooms a mine's mushroom beds grow a night, with their one worker. */
+export const MUSHROOMS = 3
 
 /** What a gather action on a hex yields. */
 export const GATHER: Partial<Record<Resource, Good>> = {
@@ -462,7 +467,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   bronze_foundry: B({ id: 'bronze_foundry', name: 'Bronze foundry', role: 'mining', size: 'big', cost: { bricks: 6, copper: 2 }, consumes: { copper: 1.8, tin: 0.2, charcoal: 1 }, produces: { bronze: 2 }, blurb: 'Copper plus traded tin, about 9:1.' }),
   // forestry
   forager_camp: B({ id: 'forager_camp', name: 'Foraging camp', role: 'forestry', size: 'medium', cost: { timber: 1 }, terrain: ['forest', 'swamp', 'tundra'], produces: { berries: 1.5, game: 1 }, blurb: 'Berries, deadwood, game.' }),
-  lumber_camp: B({ id: 'lumber_camp', name: 'Lumber camp', role: 'forestry', size: 'medium', cost: { stone: 1 }, terrain: ['forest'], produces: { timber: 3 }, blurb: 'Logs for everyone.' }),
+  lumber_camp: B({ id: 'lumber_camp', name: 'Lumber camp', role: 'forestry', size: 'medium', cost: { stone: 1 }, terrain: ['forest'], produces: { timber: 3 }, maxLevel: 3, blurb: 'Logs for everyone, felled tree by tree: its own hex first, then the nearest woods round it, out to 1 hex (2 and 3 once improved). The woods grow back each winter; cut them harder than that and they thin out, and with no trees in reach it cuts nothing.' }),
   hunting_lodge: B({ id: 'hunting_lodge', name: 'Hunting lodge', role: 'forestry', size: 'medium', cost: { timber: 4 }, terrain: ['forest', 'tundra', 'savannah'], produces: { game: 4, leather: 1 }, blurb: 'A small crew in a rich forest brings in about 4 rations a worker, taken from the game within two hexes (never the last of it). Bows make it 6, muskets 8.' }),
   charcoal_kiln: B({ id: 'charcoal_kiln', name: 'Charcoal kiln', role: 'forestry', size: 'medium', cost: { stone: 3, clay: 2 }, consumes: { timber: 2 }, produces: { charcoal: 2, pitch: 0.25 }, blurb: 'Charcoal for the miners, and the pine tar that runs off it: pitch, to caulk boats and ships.' }),
   sawmill: B({ id: 'sawmill', name: 'Sawmill', role: 'forestry', size: 'big', cost: { timber: 6, copper: 2 }, riverWoods: true, consumes: { timber: 4 }, produces: { planks: 4 }, blurb: 'Any metal blade works; better metal, more planks. Beside a river, a water wheel drives the saw: it gets through three times the timber in a shift. Planks weigh half what the logs did, so a caravan carries twice as many. On a river through the woods, it goes up among the trees with no felling first.' }),
@@ -609,7 +614,7 @@ export const toolFamiliesOf = (type: BuildingId): ToolFamily[] =>
 
 // ------------------------------------------------------------------ actions
 
-export type ActionKind = 'improve' | 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' | 'clear' | 'plant' | 'road' | 'build' | 'work' | 'siege' | 'deepen' | 'pave' | 'dig_clay' | 'well' | 'caravan' | 'troops' | 'outpost' | 'expedition' | 'cobble' | 'home' | 'upgrade' | 'recon' | 'raid'
+export type ActionKind = 'mushrooms' | 'improve' | 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' | 'clear' | 'plant' | 'road' | 'build' | 'work' | 'siege' | 'deepen' | 'pave' | 'dig_clay' | 'well' | 'caravan' | 'troops' | 'outpost' | 'expedition' | 'cobble' | 'home' | 'upgrade' | 'recon' | 'raid'
   // a nomad camp's (see nomad.ts): break camp and roll on, pull a building down, cut hay, fit out a workshop wagon
   | 'move' | 'teardown' | 'hay' | 'refit'
 
@@ -631,6 +636,7 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   upgrade: { size: 'big', name: 'Rebuild as a town house', blurb: 'Pull down a cottage and raise a two-storey town house in its place: room for 24 instead of 12.' },
   home: { size: 'medium', name: 'Build a home', blurb: 'A cottage or town house in your city.' },
   work: { size: 'small', name: 'Work it', blurb: "Put in an extra shift: it makes a night's worth now, if it has what it needs." },
+  mushrooms: { size: 'small', name: 'Lay mushroom beds', blurb: 'Once a mine\'s first level is worked out, lay mushroom beds in the old galleries: one worker grows 3 rations of dried mushrooms a night, light to carry and they keep.' },
   improve: { size: 'big', name: 'Improve', blurb: 'Raise a building a level: each level takes as many big tasks as its number (level 2: two).' },
   deepen: { size: 'big', name: 'Sink the shaft', blurb: 'Dig your mine a level deeper, shored up with timber, to reach more ore.' },
   caravan: { size: 'medium', name: 'Caravan', blurb: 'Send goods to a neighbour as a gift: they keep them. (To barter, trade with the merchants who call.)' },

@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, DEPTH_YIELD, GEM_ODDS, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, DEPTH_YIELD, GEM_ODDS, MUSHROOMS, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -405,12 +405,15 @@ export function woodCut(world: World, s: GameState, i: number, land: Land, k: nu
   const felled = Math.min(Math.max(1, Math.round(k)), standingTrees(world, s, i))
   return { n: round2((land.terrain === 'forest' ? 3 : 1) * felled * Math.min(1, k)), left: standingTrees(world, s, i) - felled }
 }
-/** A nomad camp's lumber camp fells what it cuts, on its own hex first, then the hexes beside it: when the woods
- *  round it are gone, it cuts nothing (3 loads of timber a tree from a forest). */
-function cutWoods(world: World, s: GameState, v: Village, b: Building, got: Goods, date: ISODate) {
-  if (!world.nomad || b.type !== 'lumber_camp' || !(got.timber ?? 0)) return
+/** A lumber camp fells what it cuts, on its own hex first, then the nearest round it, as far as its level reaches
+ *  (1 hex, 2, 3): when the woods within reach are gone, it cuts nothing (3 loads of timber a tree from a forest).
+ *  The woods grow back each winter; cut harder than that and they thin. (A nomad world's from the start; the
+ *  rest from LUMBER_FROM.) */
+export const LUMBER_FROM = '2026-12-17T03:00:00.000Z'
+function cutWoods(world: World, s: GameState, v: Village, b: Building, got: Goods, date: ISODate, at: string) {
+  if ((!world.nomad && at < LUMBER_FROM) || b.type !== 'lumber_camp' || !(got.timber ?? 0)) return
   let need = Math.ceil((got.timber ?? 0) / 3 - 1e-9)
-  for (const o of spiral(b, 1)) {
+  for (const o of spiral(b, b.level ?? 1).sort((x, y) => distance(x, b) - distance(y, b))) {
     if (need <= 0 || o.col < 0 || o.row < 0 || o.col >= world.width || o.row >= world.height) continue
     need -= fellTrees(world, s, cellIndex(world, o.col, o.row), need, date)
   }
@@ -1349,6 +1352,14 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
         if (def.consumes) return `It needs ${fmtCost(def.consumes)}`
         return 'Nothing to work with right now'
       }
+      return null
+    }
+    case 'mushrooms': {
+      const here = buildingAt(s, ev.col, ev.row)
+      if (!here || here.village.id !== v.id || here.building.type !== 'mine') return 'Only in one of your own mines'
+      if (here.building.progress < 1) return 'Finish building the mine first'
+      if (here.building.beds) return 'Its mushroom beds are already laid'
+      if ((levels(world, s, digHex(world, here.building))?.[1] ?? 0) >= 0.5) return 'Mushroom beds go in worked-out galleries: dig out its first level first'
       return null
     }
     case 'improve': {
@@ -2709,8 +2720,14 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const b = buildingAt(s, ev.col, ev.row)!.building
       const got = shift(s, world, v, b, k * moraleK(v), playerDate(ev.at, p.resetHour, p.tz), ev.at, { roll: ev.id })
       wearAnvil(v, b, got, k)
-      cutWoods(world, s, v, b, got, playerDate(ev.at, p.resetHour, p.tz))
+      cutWoods(world, s, v, b, got, playerDate(ev.at, p.resetHour, p.tz), ev.at)
       log(s, ev.at, p.id, `${P(p)} worked an extra shift at the ${BUILDINGS[b.type].name.toLowerCase()}: ${fmtGoods(got) || 'nothing'}.`, 'good')
+      break
+    }
+    case 'mushrooms': {
+      const b = buildingAt(s, ev.col, ev.row)!.building
+      b.beds = true
+      log(s, ev.at, p.id, `${P(p)} laid mushroom beds in the old galleries of the ${BUILDINGS[b.type].name.toLowerCase()}: one more worker, and dried mushrooms every night.`, 'good')
       break
     }
     case 'improve': {
@@ -3803,6 +3820,12 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   const recipe = options?.length ? options.find((r) => r.id === b.order) ?? options[0] : null
   const crop = def0.crops ? def0.crops.find((c) => c.id === b.order) ?? def0.crops[0] : null
   const def = recipe ? { ...def0, consumes: recipe.consumes, produces: recipe.produces } : crop ? { ...def0, produces: crop.produces } : def0
+  // a mine with nothing left to dig at its depth needs only its mushroom beds' worker (see needOf)
+  if (b.type === 'mine' && b.beds) {
+    const lv = levels(world, s, digHex(world, b))
+    if (!lv || lv.slice(0, (b.depth ?? 1) + 1).every((n) => n < 0.005)) b.workedOut = true
+    else delete b.workedOut
+  }
   // it makes as much as it has hands for
   const season = weekSeason(date)
   const st = staffing(v, b, season)
@@ -3852,6 +3875,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     const deep = b.type !== 'mine' ? 1 : world.nomad ? DEPTH_YIELD[depth] ?? 1 : 1 + DEEP_DIG * (depth - 1)
     const got = mineDig(world, s, di, depth, (MINE_RATE[b.type] ?? 0) * deep * thin * k, opts.roll ?? date, opts.odds)
     // deep in a nomad world's mine, a pocket of gems now and then (more likely the deeper it goes)
+    if (b.beds) { const m = { dried_mushrooms: round2(MUSHROOMS * k) }; addGoods(v, m); note(m); why('Mushroom beds', `${MUSHROOMS} rations a full night`) }
     const gem = b.type === 'mine' && world.nomad ? (GEM_ODDS[depth] ?? 0) * Math.min(1, k) : 0
     if (gem > 0 && Object.keys(got).length) {
       if (opts.odds) opts.odds.expected.gem = round2((opts.odds.expected.gem ?? 0) + gem)
@@ -3994,7 +4018,7 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
     const before = trace ? { ...v.goods } : null
     const got = shift(s, world, v, b, k, date, at, { rain: habitOn('rain'), odds, why })
     wearAnvil(v, b, got, k)
-    cutWoods(world, s, v, b, got, date)
+    cutWoods(world, s, v, b, got, date, at)
     for (const [g, n] of Object.entries(got)) made[g as Good] = round2((made[g as Good] ?? 0) + (n ?? 0))
     if (trace && before) {
       // what it makes when it works, so a building making nothing tonight still says why
