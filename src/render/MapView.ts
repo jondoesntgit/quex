@@ -437,6 +437,17 @@ export class MapView {
     this.resize()
   }
 
+  /** Make sure a hex shows above a bottom sheet covering the screen below `topFrac` of its height: if it's lower
+   *  (or off the top), move the map up or down just enough to put it at a third of the way down. */
+  keepAbove(col: number, row: number, tier = 0, topFrac = 0.45) {
+    const p = hexToPixel(col, row, this.W)
+    const h = this.host.clientHeight
+    const y = (p.y - tier * this.atlas.meta.tier - this.camY) * this.zoom
+    if (y > 40 && y < h * topFrac) return
+    this.camY = p.y - tier * this.atlas.meta.tier - (h * 0.3) / this.zoom
+    this.applyCamera()
+  }
+
   /** yFrac: where on screen the hex should land (0 = top). Phones keep it
    *  above the bottom sheet. */
   centreOn(col: number, row: number, tier = 0, yFrac = this.host.clientWidth < 900 ? 0.27 : 0.5) {

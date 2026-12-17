@@ -354,6 +354,13 @@ function Main({ game }: { game: Game }) {
   const danger = useMemo(() => (p && !game.guest ? dangers(game.state, game.world, p, game.now()) : []), [game.state.version, p?.id, today, game.guest]) // eslint-disable-line react-hooks/exhaustive-deps
   // a selected hex: Back closes it
   useBack(!!sel && !placing, () => setSel(null))
+  // phones: a tapped hex opens the sheet to half height (its actions are in it), with the hex kept in sight above it
+  useEffect(() => {
+    if (!phone || !sel || placing) return
+    if (snap !== 'half') setSnap('half')
+    viewRef.current?.keepAbove(sel.col, sel.row, game.world.cells[sel.row * game.world.width + sel.col]?.tier ?? 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel?.col, sel?.row, phone])
 
   const season = weekSeason(today)
   const week = seasonWeek(game.state.seasonStart, today)
