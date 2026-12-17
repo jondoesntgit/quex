@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { GOOD_LABEL, type Good, type Goods } from '../game/data'
 import { playerDate } from '../game/calendar'
-import { askFor, COPPER_PER_SILVER, inCopper, merchants, VALUE } from '../game/market'
+import { askFor, coinFor, COPPER_PER_SILVER, inCopper, merchants } from '../game/market'
 import { heads } from '../game/herds'
 import { CART_LOAD, DONKEY_BIRTH, DONKEY_LOAD, OX_BIRTH, STABLE_HOLDS, donkeysOf, oxenOf, stableRoom } from '../game/livestock'
 import { validate } from '../game/reducer'
@@ -16,18 +16,6 @@ const WHAT: Record<string, string> = {
   donkey: `Carry ${DONKEY_LOAD} lb each on a caravan, roads or not. Foals each spring. Never kept for meat.`,
 }
 
-/** The coin to pay `worth` (in grain) with what's in the purse: the least overpaid, silver first where it fits. */
-export function coinFor(have: Goods, worth: number): Goods | null {
-  let best: Goods | null = null, over = Infinity
-  for (let s = 0; s <= Math.floor(have.silver ?? 0); s++) {
-    const c = Math.max(0, Math.ceil((worth - s * VALUE.silver) / VALUE.copper - 1e-9))
-    if (c > Math.floor(have.copper ?? 0)) continue
-    const o = s * VALUE.silver + c * VALUE.copper - worth
-    if (o < over - 1e-9) { over = o; best = { ...(s ? { silver: s } : {}), ...(c ? { copper: c } : {}) } }
-    if (c === 0) break
-  }
-  return best
-}
 const coinText = (g: Goods) => [g.silver && `${g.silver} silver`, g.copper && `${g.copper} copper`].filter(Boolean).join(' and ') || 'nothing'
 
 /** Village → Livestock: the village's animals, and the herders' to buy (with coin, in one tap). */

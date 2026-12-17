@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -14,7 +14,7 @@ import { WEIGHT, weightOf } from '../game/market'
 import { WALLS, strongholdAt, wallsAfter } from '../game/strongholds'
 import { refineTips } from '../game/advisor'
 import { CARRY_EACH, jobs, needOf, people, spare, staffing } from '../game/workers'
-import { SEASON_ICON, weekSeason } from '../game/calendar'
+import { SEASON_ICON, weekSeason, weekday } from '../game/calendar'
 import { SHEEP_PER_SHEPHERD, heads, pastureCap, penCrew } from '../game/herds'
 import { THIRSTY, WATER_NAME, hasWater, waterAt } from '../game/water'
 import { eventId, type Game } from '../app/store'
@@ -23,7 +23,7 @@ import { CITY_RADIUS, HOMES, centreOf, findHome, findUpgrade, groundOf, hexAt, p
 import { Confirm, type ConfirmProps } from './Confirm'
 import { useStep } from './Advisor'
 import { ActionStrip } from './ActionStrip'
-import { canPay, mixText, oreHint, shareSpot, spendables, tryAction } from './helpers'
+import { canPay, lastCaravan, mixText, oreHint, remember, shareSpot, spendables, tryAction } from './helpers'
 import { Icon } from './Icon'
 import { clockTime, span } from './Caravans'
 import { ReportPlayer } from './Report'
@@ -726,27 +726,49 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
   const [crew, setCrew] = useState(Math.min(1, free))
   const [by, stepChips] = useStep(Math.floor(v.population))
   const [load, setLoad] = useState<Record<string, number>>({})
-  const [food, setFood] = useState<Record<string, number>>({})
+  // provisions are packed for you (the lightest food first) until you change them by hand
+  const [hand, setHand] = useState<Record<string, number> | null>(null)
+  const [weekly, setWeekly] = useState<number | null>(null)
   const carry = caravanCarry(game.world, game.state, v, dest, Math.max(1, crew))
   const tier = caravanTier(game.world, game.state, v, dest)
-  const weight = weightOf(load) + weightOf(food)
   const now = game.now()
   const mins = caravanMinutes(p, v, dest, now.toISOString(), game.world, game.state)
   const arrive = new Date(now.getTime() + mins * 60_000)
   const need = provisionsFor(Math.max(1, crew), mins)
+  const food: Record<string, number> = hand ?? (packFood(v, need, load) ?? {})
+  const setFood = (f: Record<string, number>) => setHand(f)
+  const weight = weightOf(load) + weightOf(food)
   const packed = foodValue(food)
+  // what holds the load back, in a line
+  const room = carry.cap - weight
+  const most = (g: Good) => Math.max(0, Math.min(left(g), Math.floor(room / Math.max(1e-9, WEIGHT[g]))))
+  const limit = room > 1 ? `Room for ${fmtLb(room)} more.`
+    : `Full.${!carry.donkeys && !carry.carts ? ' Donkeys (Village → Livestock) would carry far more.' : ''}${crew < free ? ` More people (${CARRY_EACH} lb each) would carry more.` : ''}${carry.carts && carry.road < 1 ? ' A road the whole way lets the carts carry their all.' : ''}`
+  // the people it takes to carry what's loaded (with the animals), as far as people are free
+  const crewFor = Math.min(free, Math.max(1, crew + Math.ceil((weight - carry.cap) / CARRY_EACH - 1e-9)))
+  const last = lastCaravan(game, to)
   // what's left in store to load, once provisions are set aside
   const left = (g: Good) => Math.floor((v.goods[g] ?? 0) - (food[g] ?? 0) - (load[g] ?? 0))
   const have = (Object.keys(v.goods) as Good[]).filter((g) => (v.goods[g] ?? 0) >= 1)
   const foods = have.filter((g) => FOOD[g])
   const pct = (x: number) => `${Math.round(x * 100)}%`
-  const stepper = (state: Record<string, number>, set: (x: Record<string, number>) => void, g: Good) => (
+  const stepper = (state: Record<string, number>, set: (x: Record<string, number>) => void, g: Good, all = false) => (
     <span className="row">
       <button className="btn icon" onClick={() => set({ ...state, [g]: Math.max(0, (state[g] ?? 0) - stepOf(g)) })}>−</button>
       <b style={{ width: 24, textAlign: 'center' }}>{state[g] ?? 0}</b>
       <button className="btn icon" disabled={left(g) < stepOf(g) || weight + WEIGHT[g] * stepOf(g) > carry.cap} onClick={() => set({ ...state, [g]: (state[g] ?? 0) + stepOf(g) })}>+</button>
+      {all && <button className="btn small" disabled={most(g) < 1} title="As many as there are and it carries" onClick={() => set({ ...state, [g]: (state[g] ?? 0) + most(g) })}>All</button>}
     </span>
   )
+  const send = () => {
+    const goods = Object.fromEntries(Object.entries(load).filter(([, n]) => n > 0))
+    remember(game, to, goods)
+    if (weekly !== null) {
+      const ev = { t: 'route' as const, id: eventId(), at: game.now().toISOString(), playerId: p.id, route: { to, goods, day: weekly } }
+      if (!validate(game.state, game.world, ev)) void game.dispatch(ev)
+    }
+    onSend(goods, crew, Object.fromEntries(Object.entries(food).filter(([, n]) => n > 0)))
+  }
   return (
     <Shell strip={<ActionStrip game={game} p={p} />} onClose={onBack} title={welcome ? `Welcome ${dest.name}` : `Caravan to ${dest.name}`}>
       <button className="btn ghost" onClick={onBack}>← back</button>
@@ -772,6 +794,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
           <button className="btn icon" disabled={crew >= free} onClick={() => setCrew(Math.min(free, crew + by))}>+</button>
         </span>
       </div>
+      {crewFor > crew && <button className="btn small" onClick={() => setCrew(crewFor)}>Take {crewFor} to carry it all</button>}
       <p className="muted" style={{ margin: '2px 0' }}>
         {free < 1 ? <span className="deal-no">Nobody is free to go: take someone off a building in the Village tab (Workers). </span> : null}
         Each carries {CARRY_EACH} lb{carry.donkeys ? `; your ${carry.donkeys} donkey${carry.donkeys === 1 ? '' : 's'} carry ${DONKEY_LOAD} lb each` : ''}{carry.carts ? `; your ${carry.carts} ox cart${carry.carts === 1 ? '' : 's'} carry up to ${CART_LOAD} lb each on roads (${pct(carry.road)} of this way)` : ''}{carry.paved > 0 ? '; paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
@@ -779,7 +802,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
         {carry.thirsty ? ' (Your animals are thirsty: a well by the stable lets them carry more.)' : ''}
       </p>
 
-      <h4 style={{ margin: '6px 0 2px' }}>Provisions for the road</h4>
+      <h4 style={{ margin: '6px 0 2px' }}>Provisions for the road {hand ? <button className="btn small" onClick={() => setHand(null)}>Pack for me</button> : <small className="muted">(packed for you: the lightest food first)</small>}</h4>
       <p className={packed + 1e-9 >= need ? 'deal-yes' : 'deal-no'} style={{ margin: '2px 0' }}>
         {packed + 1e-9 >= need ? `Packed: food for the trip there and back (${Math.round(packed * 10) / 10} of ${need} needed).` : `Pack ${need} rations of food: ${crew} ${crew === 1 ? 'person' : 'people'}, one ration each a day, there and back. Packed: ${Math.round(packed * 10) / 10}.`}
       </p>
@@ -791,17 +814,27 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       )) : <p className="muted" style={{ margin: 0 }}>No food in store to pack.</p>}
 
       <h4 style={{ margin: '6px 0 2px' }}>Goods for {dest.name}</h4>
+      {!welcome && last && Object.keys(load).length === 0 && <button className="btn small" style={{ marginBottom: 4 }} onClick={() => setLoad(Object.fromEntries(Object.entries(last).map(([g, n]) => [g, Math.min(n, Math.floor(v.goods[g as Good] ?? 0))]).filter(([, n]) => (n as number) > 0)))}>Same as last time: {fmtGoods(last)}</button>}
       {have.map((g) => (
         <div key={g} className="row" style={{ justifyContent: 'space-between' }}>
           <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shown(v.goods[g] ?? 0, STEP)} · {WEIGHT[g]} lb each)</span></span>
-          {stepper(load, setLoad, g)}
+          {stepper(load, setLoad, g, true)}
         </div>
       ))}
       <div className="deal-bar" style={{ marginTop: 8 }}><i style={{ width: `${Math.min(100, (weight / Math.max(1, carry.cap)) * 100)}%` }} /></div>
-      <p className="muted" style={{ margin: '2px 0' }}>Load: {Math.round(weight * 10) / 10} / {carry.cap} weight, provisions included. Gifts of food or rare goods cheer them up.</p>
+      <p className="muted" style={{ margin: '2px 0' }}>Load: {fmtLb(weight)} of {fmtLb(carry.cap)}, provisions included. {limit} Gifts of food or rare goods cheer them up.</p>
+      {!welcome && tier !== 'medium' && (
+        <label className="row" style={{ gap: 6, margin: '6px 0' }}>
+          <input type="checkbox" checked={weekly !== null} onChange={(e) => setWeekly(e.target.checked ? (weekday(game.today(p.id)) === 6 ? 0 : weekday(game.today(p.id))) : null)} />
+          <span>Send this every week, by itself (no action), on</span>
+          <select value={weekly ?? weekday(game.today(p.id))} disabled={weekly === null} onChange={(e) => setWeekly(Number(e.target.value))}>
+            {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((d, i) => <option key={d} value={i}>{d}</option>)}
+          </select>
+        </label>
+      )}
       {refineTips(load).map((t) => <p key={t} className="muted" style={{ margin: '2px 0' }}>💡 {t}</p>)}
       <button className="btn primary" disabled={!weightOf(load) || crew < 1 || crew > free || packed + 1e-9 < need} style={{ marginTop: 4 }}
-        onClick={() => onSend(Object.fromEntries(Object.entries(load).filter(([, n]) => n > 0)), crew, Object.fromEntries(Object.entries(food).filter(([, n]) => n > 0)))}>{welcome ? 'Send the welcome' : 'Send caravan'}</button>
+        onClick={send}>{welcome ? 'Send the welcome' : 'Send caravan'}</button>
     </Shell>
   )
 }

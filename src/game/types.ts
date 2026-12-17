@@ -149,6 +149,15 @@ export interface Building {
   closed?: true
 }
 
+/** A standing shipment: `goods` (as much of them as there is) to `to` every week on `day` (0 = Sunday), with one
+ *  person and provisions packed from the stores, without an action, while a road connects the villages. */
+export interface TradeRoute {
+  id: string
+  to: string
+  goods: Goods
+  day: number
+}
+
 export interface Village {
   id: string
   playerId: string
@@ -174,6 +183,8 @@ export interface Village {
   jobs?: Record<string, number>
   /** when its ox carts are back from a caravan sent without a task */
   oxenBack?: string
+  /** standing trade routes: a caravan that sets out by itself each week (see runRoutes) */
+  routes?: TradeRoute[]
   /** the last winter saplings came up on their own around it */
   sprouted?: ISODate
   /** road hexes laid with stone (see caravanCarry) */
@@ -474,6 +485,8 @@ export type GameEvent =
   | (Base & { t: 'dayoff'; date: ISODate; off: number[]; sick?: boolean })
   /** send food, fuel, clothes or shoes to a village calling for aid (its player is sick today): free, and there at once */
   | (Base & { t: 'aid'; to: string; goods: Goods })
+  /** set up a standing trade route (`route`), or stop one (`remove`, its id) */
+  | (Base & { t: 'route'; route?: { to: string; goods: Goods; day: number }; remove?: string })
   /** go on vacation (`on`) or come back from it; `date` is the player's today. A parent or world admin can do it for
    *  them (`by`, stamped by the server), and date a vacation back to `from` (up to VACATION_BACK days ago): the nights
    *  already worked out stay as they went, but the days count as days away. */

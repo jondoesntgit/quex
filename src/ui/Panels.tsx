@@ -29,6 +29,7 @@ import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 import { VacationFor } from './VacationFor'
 import { Livestock } from './Livestock'
+import { Routes } from './Routes'
 import { donkeysOf, oxenOf } from '../game/livestock'
 import { sheepOf } from '../game/herds'
 
@@ -488,6 +489,7 @@ export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player
       {page === 'tools' && <Tools game={game} p={p} />}
       {page === 'roads' && <RoadPlanner game={game} p={p} />}
       {page === 'trade' && <>
+        <Routes game={game} p={p} />
         <PeddlerForm game={game} p={p} />
         <WishesEditor game={game} p={p} />
         <button className="btn" style={{ marginTop: 8 }} onClick={async () => {
@@ -530,7 +532,7 @@ export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player
         {row('defence', `${defence(v)}${troops ? ` + ${troops} troops` : ''}`)}
         {row('tools', 'what your workers work with')}
         {row('roads', v.roadPlan?.length ? `${v.roadPlan.length} hex${v.roadPlan.length === 1 ? '' : 'es'} planned` : 'no road planned')}
-        {row('trade', `${v.wants?.length ?? 0} wanted · ${v.surplus?.length ?? 0} to spare`)}
+        {row('trade', `${v.routes?.length ? `${v.routes.length} weekly caravan${v.routes.length === 1 ? '' : 's'} · ` : ''}${v.wants?.length ?? 0} wanted · ${v.surplus?.length ?? 0} to spare`)}
       </div>
       <LastNightButton v={v} />
     </div>

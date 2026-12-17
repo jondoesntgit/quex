@@ -1,7 +1,9 @@
 import type { Strategy } from '../game/battle'
 import { useEffect, useReducer } from 'react'
 import { BUILDINGS, GOOD_LABEL, ORES, SIZE_RANK, type ActionKind, type BuildingId, type Good, type Goods, type TaskSize } from '../game/data'
-import { FREE, actionSize, caravanTier, validate } from '../game/reducer'
+import { FREE, actionSize, caravanMinutes, caravanTier, packFood, provisionsFor, validate } from '../game/reducer'
+import { spare } from '../game/workers'
+import { weekSeason } from '../game/calendar'
 import type { World } from '../world/types'
 import { shareBase } from '../app/site'
 import type { GameEvent, Home, Player, Token, Village } from '../game/types'
@@ -165,4 +167,33 @@ export function oreHint(v: Village, g: Good): { text: string; missing: BuildingI
     text: `${need.map((id) => BUILDINGS[id].name).join(' + ')}, ${fmt(o.fuel)} charcoal each → ${fmt(o.yield)} ${GOOD_LABEL[o.metal].toLowerCase()}`,
     missing: need.filter((id) => !has(id)),
   }
+}
+
+/** The last load sent by caravan to a village, kept on this device (a convenience: "Same as last time"). */
+const lastKey = (game: Game, to: string) => `quex:lastCaravan:${game.meta.worldSeed}:${game.meta.activePlayer ?? ''}:${to}`
+export function lastCaravan(game: Game, to: string): Goods | null {
+  try {
+    const x = localStorage.getItem(lastKey(game, to))
+    return x ? JSON.parse(x) as Goods : null
+  } catch { return null }
+}
+export function remember(game: Game, to: string, goods: Goods) {
+  try { if (Object.keys(goods).length) localStorage.setItem(lastKey(game, to), JSON.stringify(goods)) } catch { /* private window */ }
+}
+
+/** Send a caravan again: the same goods (as much of them as is in store) to the same village, the same people
+ *  (as many as are free), with provisions packed from the stores. The error, or null once it's sent. */
+export async function sendAgain(game: Game, p: Player, to: string, goods: Goods, crew: number): Promise<string | null> {
+  const v = game.state.villages[p.villageId], dest = game.state.villages[to]
+  if (!v || !dest) return 'That village is gone'
+  const load = Object.fromEntries(Object.entries(goods).map(([g, n]) => [g, Math.min(n ?? 0, Math.floor(v.goods[g as Good] ?? 0))]).filter(([, n]) => (n as number) > 0)) as Goods
+  if (!Object.keys(load).length) return 'None of those goods are in store'
+  const people = Math.max(1, Math.min(crew, spare(v, weekSeason(game.today(p.id)))))
+  const food = packFood(v, provisionsFor(people, caravanMinutes(p, v, dest, game.now().toISOString(), game.world, game.state)), load)
+  if (!food) return 'Not enough food in store for the road'
+  const r = tryAction(game, p, 'caravan', dest.col, dest.row, { to, goods: load as Record<string, number>, crew: people, food: food as Record<string, number> })
+  if (!r.ev) return r.error ?? 'Not possible'
+  remember(game, to, load)
+  await game.dispatch(r.ev)
+  return null
 }

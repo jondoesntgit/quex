@@ -35,7 +35,7 @@ import { START_RADIUS } from '../world/nomad'
 import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
-import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, Village } from './types'
+import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, TradeRoute, Village } from './types'
 export type { Factor, Source } from './types'
 
 export function newGame(world: World, seasonStart: ISODate): GameState {
@@ -834,6 +834,22 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       }
       return null
     }
+    case 'route': {
+      if (!v) return 'Unknown village'
+      if (ev.remove !== undefined) return v.routes?.some((r) => r.id === ev.remove) ? null : 'No such trade route'
+      const r = ev.route
+      if (!r) return 'Bad action'
+      const to = s.villages[r.to]
+      if (!to || to.id === v.id) return 'Pick a neighbour village'
+      if (!Number.isInteger(r.day) || r.day < 0 || r.day > 6) return 'Pick a day of the week'
+      if (r.day === 6) return 'Caravans rest on the Sabbath'
+      const goods = Object.entries(r.goods ?? {})
+      if (!goods.length || goods.some(([g, n]) => !(GOODS as readonly string[]).includes(g) || !(Number(n) > 0))) return 'Load some goods'
+      if (goods.some(([g]) => VESSELS.includes(g as Good))) return "Boats and ships don't go by caravan: they change hands only at a harbour"
+      if ((v.routes?.length ?? 0) >= MAX_ROUTES) return `At most ${MAX_ROUTES} trade routes`
+      if (caravanTier(world, s, v, to) === 'medium') return 'A trade route needs a road to them'
+      return null
+    }
     case 'aid': {
       const to = s.villages[ev.to]
       if (!v) return 'Unknown village'
@@ -1626,6 +1642,20 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       if (d.sick && !was) log(s, ev.at, p.id, `🤒 ${P(p)} is ill today.`, 'info')
       return s
     }
+    case 'route': {
+      const v = s.villages[p.villageId]
+      if (!v) return s
+      if (ev.remove !== undefined) {
+        v.routes = (v.routes ?? []).filter((r) => r.id !== ev.remove)
+        if (!v.routes.length) delete v.routes
+        log(s, ev.at, p.id, `${P(p)} stopped a trade route.`, 'info')
+        return s
+      }
+      const r = ev.route!
+      ;(v.routes ??= []).push({ id: ev.id, to: r.to, goods: { ...r.goods }, day: r.day })
+      log(s, ev.at, p.id, `${P(p)} set up a weekly caravan to ${V(s.villages[r.to])}: ${fmtGoods(r.goods)} every ${DAY_NAMES[r.day]}.`, 'info')
+      return s
+    }
     case 'aid': {
       const v = s.villages[p.villageId], to = s.villages[ev.to]
       addGoods(v, ev.goods, -1)
@@ -1786,7 +1816,7 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       return s
     }
     case 'roads': return s // digRoads has already run, up to this moment
-    case 'tick': return tick(s, world, p, ev)
+    case 'tick': tick(s, world, p, ev); runRoutes(s, world, p, ev); return s
     case 'abandon': return abandon(s, p, ev.at, !!ev.forget)
     case 'jobs': {
       const v = s.villages[p.villageId]
@@ -2633,20 +2663,9 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     }
     case 'caravan': {
       const to = s.villages[ev.to!]
-      addGoods(v, ev.goods!, -1)
-      // provisions are eaten on the road
-      addGoods(v, ev.food ?? {}, -1)
-      const mins = caravanMinutes(p, v, to, ev.at, world, s)
-      const homeAt = new Date(Date.parse(ev.at) + mins * 2 * 60_000).toISOString()
+      const homeAt = dispatchCaravan(world, s, p, v, to, ev.id, ev.goods!, ev.food ?? {}, ev.crew!, ev.at, k >= 1 ? 1 : 0.4)
       // ox carts sent without a task have to walk home before they go again
       if (ev.tokenId === FREE && !ev.welcome) v.oxenBack = homeAt
-      // its people are away until they're home again
-      v.away = (v.away ?? 0) + ev.crew!
-      s.caravans.push({
-        id: ev.id, from: v.id, to: to.id, goods: ev.goods!, departAt: ev.at,
-        arriveAt: new Date(Date.parse(ev.at) + mins * 60_000).toISOString(), crew: ev.crew, homeAt,
-        cap: round2(caravanCarry(world, s, v, to, ev.crew).cap * (k >= 1 ? 1 : 0.4)),
-      })
       if (ev.welcome) {
         // a welcome for new neighbours lifts the village's own spirits
         ;(v.greeted ??= []).push(to.id)
@@ -2930,6 +2949,101 @@ export function caravanTier(world: World, s: GameState, from: Village, to: Villa
   if (roadPath(world, s, from, to, true)) return 'free'
   if (roadPath(world, s, from, to)) return 'small'
   return 'medium'
+}
+
+/** A caravan sets out: its goods and provisions leave the stores, its people are away until they're home again.
+ *  Returns when they're home. */
+function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: Village, id: string, goods: Goods, food: Goods, crew: number, at: string, share = 1): string {
+  addGoods(v, goods, -1)
+  // provisions are eaten on the road
+  addGoods(v, food, -1)
+  const mins = caravanMinutes(p, v, to, at, world, s)
+  const homeAt = new Date(Date.parse(at) + mins * 2 * 60_000).toISOString()
+  v.away = (v.away ?? 0) + crew
+  s.caravans.push({
+    id, from: v.id, to: to.id, goods, departAt: at,
+    arriveAt: new Date(Date.parse(at) + mins * 60_000).toISOString(), crew, homeAt,
+    cap: round2(caravanCarry(world, s, v, to, crew).cap * share),
+  })
+  return homeAt
+}
+
+/** Provisions for the road from the stores (beside `keep`, what's being sent): the lightest food for its worth
+ *  first, in whole steps, until there's `need` rations' worth. Null if the stores haven't enough. */
+export function packFood(v: Village, need: number, keep: Goods = {}): Goods | null {
+  const out: Goods = {}
+  let left = need
+  const foods = (Object.keys(v.goods) as Good[]).filter((g) => FOOD[g] && FOOD[g]!.value > 0)
+    .sort((a, b) => WEIGHT[a] / FOOD[a]!.value - WEIGHT[b] / FOOD[b]!.value || (FOOD[b]!.keeps ? 1 : 0) - (FOOD[a]!.keeps ? 1 : 0))
+  for (const g of foods) {
+    if (left <= 1e-9) break
+    const step = 1
+    const have = Math.floor(((v.goods[g] ?? 0) - (keep[g] ?? 0)) / step + 1e-9) * step
+    if (have <= 0) continue
+    const n = Math.min(have, Math.ceil(left / FOOD[g]!.value / step - 1e-9) * step)
+    out[g] = round2(n)
+    left -= n * FOOD[g]!.value
+  }
+  return left <= 1e-9 ? out : null
+}
+
+/** Most trade routes a village keeps. */
+export const MAX_ROUTES = 5
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** After a player's night: the trade routes due on the new day set out, as far as there's road, someone free, food
+ *  for the road and goods to send (as much of each as there is, up to what the caravan carries). One that can't
+ *  go waits for next week, with a line in the log. */
+function runRoutes(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'tick' }>) {
+  const v = s.villages[p.villageId]
+  if (!v?.routes?.length || v.trek || onVacation(p)) return
+  const day = addDays(ev.date, 1)
+  for (const r of v.routes) {
+    if (r.day !== weekday(day) || isSabbath(day)) continue
+    const to = s.villages[r.to]
+    const why = routeProblem(world, s, p, v, r, ev.at)
+    if (typeof why === 'string') {
+      log(s, ev.at, p.id, `The weekly caravan to ${to ? V(to) : 'a village since abandoned'} didn't go: ${why}.`, 'bad')
+      continue
+    }
+    dispatchCaravan(world, s, p, v, to!, `${r.id}:${day}`, why.goods, why.food, why.crew, ev.at)
+    log(s, ev.at, p.id, `${P(p)}'s weekly caravan set out for ${V(to!)} with ${fmtGoods(why.goods)}.`, 'info')
+  }
+}
+
+/** What a trade route would send now (its goods, trimmed to what there is and what it carries, and its
+ *  provisions), or why it can't go. */
+export function routeProblem(world: World, s: GameState, p: Player, v: Village, r: TradeRoute, at: string): string | { goods: Goods; food: Goods; crew: number } {
+  const to = s.villages[r.to]
+  if (!to) return 'that village is gone'
+  if (caravanTier(world, s, v, to) === 'medium') return 'no road connects you any more'
+  const free = spare(v, seasonAt(p, at))
+  if (free < 1) return 'nobody was free to go'
+  const mins = caravanMinutes(p, v, to, at, world, s)
+  const goods: Goods = {}
+  for (const [g, n] of Object.entries(r.goods) as [Good, number][]) {
+    const have = Math.floor((v.goods[g] ?? 0) + 1e-9)
+    if (Math.min(n, have) > 0) goods[g] = round2(Math.min(n, have))
+  }
+  if (!Object.keys(goods).length) return 'none of the goods were in store'
+  // as few people as carry it (with the village's donkeys and carts), as many as are free
+  let crew = 1, food: Goods | null = null, cap = 0
+  for (let k = 0; k < 4; k++) {
+    food = packFood(v, provisionsFor(crew, mins), goods)
+    if (!food) break
+    cap = caravanCarry(world, s, v, to, crew).cap - weightOf(food)
+    const over = weightOf(goods) - cap
+    const more = Math.min(free, crew + Math.ceil(over / CARRY_EACH - 1e-9))
+    if (over <= 1e-9 || more <= crew) break
+    crew = more
+  }
+  if (!food) return 'not enough food for the road'
+  for (const g of Object.keys(goods).sort((a, b) => WEIGHT[b as Good] - WEIGHT[a as Good]) as Good[]) {
+    while ((goods[g] ?? 0) > 0 && weightOf(goods) > cap + 1e-9) goods[g] = round2((goods[g] ?? 0) - 1)
+    if ((goods[g] ?? 0) <= 0) delete goods[g]
+  }
+  if (!Object.keys(goods).length) return 'it couldn\'t carry even one of them (donkeys or more people free would)'
+  return { goods, food, crew }
 }
 
 /** A new village can be sent a welcoming caravan, with no action spent, for this many days after it is founded... */

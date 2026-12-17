@@ -398,3 +398,16 @@ export function nextMarketDay(date: ISODate): ISODate {
   const d = addDays(date, 1)
   return isSabbath(d) ? addDays(d, 1) : d
 }
+
+/** The coin to pay `worth` (in grain) with what's in the purse: the least overpaid, silver first where it fits. */
+export function coinFor(have: Goods, worth: number): Goods | null {
+  let best: Goods | null = null, over = Infinity
+  for (let s = 0; s <= Math.floor(have.silver ?? 0); s++) {
+    const c = Math.max(0, Math.ceil((worth - s * VALUE.silver) / VALUE.copper - 1e-9))
+    if (c > Math.floor(have.copper ?? 0)) continue
+    const o = s * VALUE.silver + c * VALUE.copper - worth
+    if (o < over - 1e-9) { over = o; best = { ...(s ? { silver: s } : {}), ...(c ? { copper: c } : {}) } }
+    if (c === 0) break
+  }
+  return best
+}

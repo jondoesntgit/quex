@@ -4,6 +4,7 @@ import { line, spiral } from '../world/hex'
 import { apply, caravanCarry, cellIndex, homeNetwork, roadReach, clayAt, clayLeft, clayRenews, mountainSpring, newGame, produce, route, validate } from './reducer'
 import { hasWater, waterAt } from './water'
 import { HEADS } from './data'
+import { addDays } from './calendar'
 import { lacks, merchants } from './market'
 import type { GameEvent, GameState } from './types'
 
@@ -294,5 +295,41 @@ describe('roads lead home', () => {
     const lonely = world.cells.findIndex((c, j) => c.tier > 0 && s.revealed.includes(j) && !homeNetwork(world, s, ann).has(j) && line(c, ann).length > 6)
     const plan = (h: number) => validate(s, world, { t: 'roadplan', id: `rp${++n}`, at: AT, playerId: 'ann', plan: [{ col: world.cells[h].col, row: world.cells[h].row }] } as GameEvent)
     if (lonely >= 0) expect(plan(lonely)).toMatch(/leads back to your square|Already a road/)
+  })
+})
+
+describe('trade routes', () => {
+  const tick = (s: GameState, date: string) => apply(s, world, { t: 'tick', id: `tk${++n}`, at: `${addDays(date, 1)}T00:30:00Z`, playerId: 'ann', date } as GameEvent)
+  const road = (s: GameState) => { const ann = s.villages.v_ann, bob = s.villages.v_bob; ann.roads = line(ann, bob).map((o) => cellIndex(world, o.col, o.row)) }
+
+  it('needs a road, and a weekday but the Sabbath', () => {
+    const s = setup()
+    const route = (day: number) => ({ t: 'route', id: `r${++n}`, at: AT, playerId: 'ann', route: { to: 'v_bob', goods: { grain: 2 }, day } }) as GameEvent
+    expect(validate(s, world, route(1))).toMatch(/road/)
+    road(s)
+    expect(validate(s, world, route(6))).toMatch(/Sabbath/)
+    expect(validate(s, world, route(1))).toBeNull()
+  })
+
+  it('sets out by itself on its day, with provisions packed, and as much as there is', () => {
+    const s = setup()
+    road(s)
+    const ann = s.villages.v_ann
+    ann.goods = { grain: 50, timber: 1, donkey: 10 }
+    ann.buildings.push({ id: 'st', type: 'stable', col: ann.col, row: ann.row, progress: 1 })
+    s.wells = { [cellIndex(world, ann.col, ann.row)]: true }
+    const mon = '2026-11-23' // a Monday
+    apply(s, world, { t: 'route', id: 'r1', at: `${mon}T09:00:00Z`, playerId: 'ann', route: { to: 'v_bob', goods: { timber: 3 }, day: 2 } } as GameEvent)
+    expect(ann.routes).toHaveLength(1)
+    const before = s.caravans.length
+    tick(s, mon) // the night into Tuesday
+    const c = s.caravans.at(-1)!
+    expect(s.caravans.length).toBe(before + 1)
+    expect(c).toMatchObject({ from: 'v_ann', to: 'v_bob', goods: { timber: 1 }, crew: 1 }) // ten donkeys carry it
+    expect(ann.goods.timber ?? 0).toBe(0)
+    expect(ann.goods.grain).toBeLessThan(50) // provisions
+    // nothing left to send next week: it says so in the log
+    tick(s, addDays(mon, 7))
+    expect(s.log.at(-1)!.text).toMatch(/didn't go: none of the goods/)
   })
 })

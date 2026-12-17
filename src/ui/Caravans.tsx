@@ -7,7 +7,7 @@ import { shown } from '../game/amount'
 import { fmtLb, stepOf } from '../game/units'
 import { eventId, type Game } from '../app/store'
 import { Icon } from './Icon'
-import { useGame } from './helpers'
+import { sendAgain, useGame } from './helpers'
 import { Market } from './Market'
 import { useBack } from './back'
 
@@ -73,6 +73,7 @@ export function Caravans({ game, onClose }: { game: Game; onClose: () => void })
   // keep the countdowns moving
   const [, tick] = useState(0)
   const [backFor, setBackFor] = useState<string | null>(null)
+  const [again, setAgain] = useState<{ id: string; msg: string } | null>(null)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 30_000); return () => clearInterval(t) }, [])
   const now = game.now()
   const s = game.state
@@ -81,6 +82,13 @@ export function Caravans({ game, onClose }: { game: Game; onClose: () => void })
   const mine = new Set(game.meta.localPlayers.map((pid) => s.players[pid]?.villageId).filter(Boolean))
   const road = [...s.caravans].sort((a, b) => a.arriveAt.localeCompare(b.arriveAt))
   const recent = (s.arrived ?? []).filter((c) => now.getTime() - Date.parse(c.arriveAt) < RECENT_MS).reverse()
+  /** one tap: the same caravan again (as much of the goods as is in store, provisions packed for you) */
+  const repeat = (c: Caravan) => me && c.from === me.villageId && s.villages[c.to] && (
+    <div>
+      <button className="btn small" style={{ marginTop: 4 }} onClick={async () => setAgain({ id: c.id, msg: (await sendAgain(game, me, c.to, c.goods, c.crew ?? 1)) ?? 'Sent again.' })}>Send again</button>
+      {again?.id === c.id && <small className="muted"> {again.msg}</small>}
+    </div>
+  )
   const who = (c: Caravan) => (
     <>
       <b className={mine.has(c.from) ? 'mine' : ''}>{name(c.from, c.fromName)}</b> → <b className={mine.has(c.to) ? 'mine' : ''}>{name(c.to, c.toName)}</b>
@@ -103,6 +111,7 @@ export function Caravans({ game, onClose }: { game: Game; onClose: () => void })
               <div className="muted">{fmtGoods(c.goods)}</div>
               <div>Arrives {clockTime(c.arriveAt, now)} <span className="muted">(in {span(Date.parse(c.arriveAt) - now.getTime())})</span></div>
               {c.back && Object.keys(c.back).length > 0 && <div className="muted">Going home with: {fmtGoods(c.back)}</div>}
+              {repeat(c)}
               {me && mine.has(c.to) && c.to === me.villageId && c.crew && c.homeAt && s.villages[c.from] && (
                 backFor === c.id
                   ? <SendBack game={game} p={me} c={c} onDone={() => setBackFor(null)} />
@@ -119,6 +128,7 @@ export function Caravans({ game, onClose }: { game: Game; onClose: () => void })
               {who(c)}
               <div className="muted">{fmtGoods(c.goods)}</div>
               <div>Arrived {clockTime(c.arriveAt, now)}</div>
+              {repeat(c)}
             </li>
           ))}
         </ul>
