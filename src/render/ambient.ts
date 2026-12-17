@@ -14,6 +14,8 @@ const RIPPLE_DEEP = 0x8cc4f4
 const STREAM_FLECK = 0xc8ecff
 const FALL_STREAK = 0xe4f6ff
 const SHIMMER = 0xfff2b8
+const BEE = 0xffd23c
+const BEE_BAND = 0x1c1408
 
 /** 0..1: how hard the wind blows at x (world px) at time t (s). Gusts travel east. */
 export function gust(x: number, y: number, t: number): number {
@@ -77,6 +79,8 @@ export class Ambient {
   private splash: Puff[] = []
   private puffSurf = new Map<Surf, Puff[]>()
   private fields: Field[] = []
+  /** bees round a hive: two pixels each, looping lazily about it */
+  private bees: { g: Graphics; x: number; y: number; r: number; ph: number; sp: number }[] = []
   private reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
   private W: number
@@ -91,7 +95,7 @@ export class Ambient {
   /** The scene is being rebuilt: forget the old pieces (their owner destroys them). */
   reset() { this.specs = []; this.live = []; this.win = null; this.forget() }
 
-  private forget() { this.surf = []; this.fields = []; this.ripples = []; this.sparks = []; this.puffs = []; this.puffSurf.clear(); this.flecks = []; this.drops = []; this.splash = [] }
+  private forget() { this.surf = []; this.fields = []; this.ripples = []; this.sparks = []; this.puffs = []; this.puffSurf.clear(); this.flecks = []; this.drops = []; this.splash = []; this.bees = [] }
 
   // Only the hexes around the camera get real objects: the scene records a
   // cheap spec per animated spot, and `view` builds the ones inside a window
@@ -268,6 +272,21 @@ export class Ambient {
     return g
   }
 
+  /** A few bees round a beehive at (cx, cy): yellow, black, yellow, three pixels each. */
+  hive(cx: number, cy: number, seed: number, n = 4): Graphics[] {
+    const out: Graphics[] = []
+    for (let k = 0; k < n; k++) {
+      const g = new Graphics()
+      g.rect(0, 0, 1, 1).fill({ color: BEE })
+      g.rect(1, 0, 1, 1).fill({ color: BEE_BAND })
+      g.rect(2, 0, 1, 1).fill({ color: BEE })
+      g.cullable = true
+      this.bees.push({ g, x: cx, y: cy, r: this.W * (0.12 + hash(seed, k + 3) * 0.18), ph: hash(seed, k + 7) * Math.PI * 2, sp: 0.5 + hash(seed, k + 11) * 0.6 })
+      out.push(g)
+    }
+    return out
+  }
+
   /** Per frame. `scale` is the scene scale (below 1 when zoomed out). */
   update(t: number, scale: number) {
     if (!this.live.length || scale < 0.5) return
@@ -354,6 +373,13 @@ export class Ambient {
       p.s.x = p.x + p.dx * step
       p.s.y = p.y - 1 - step
       p.s.alpha = 0.9 * (1 - v)
+    }
+    for (const b of this.bees) {
+      // a lazy loop round the hive with a little zigzag, a whole pixel at a time
+      const a = t * b.sp + b.ph
+      b.g.x = Math.round(b.x + Math.cos(a) * b.r + Math.sin(a * 3.1) * 2)
+      b.g.y = Math.round(b.y + Math.sin(a) * b.r * 0.5 + Math.cos(a * 2.3) * 2)
+      b.g.scale.x = Math.sin(a) > 0 ? -1 : 1
     }
     for (const f of this.fields) {
       if (f.g.culled) continue

@@ -1020,6 +1020,8 @@ export class MapView {
           // smoke from a finished building's chimney, furnace or fire: above the building and the hexes behind it
           // (it rises into them), below whatever stands in front of this hex
           if (!dim && l.alpha === 1 && !ledge && !hearsay.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
+          // bees about a finished beehive (in front of it and the hexes round it)
+          if (l.name.endsWith('k_beehive') && !dim && l.alpha === 1 && animate && !hearsay.has(i)) this.ambient.add(x, y, () => this.ambient.hive(x, y - 10, i).map((n) => [n, z(i, 3.06)] as [Container, number]))
           continue
         }
         const f = this.atlas.tex(l.name)
