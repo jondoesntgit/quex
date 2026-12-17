@@ -67,6 +67,19 @@ describe('roads and caravans', () => {
     expect(wild).toBeGreaterThanOrEqual((way.length - 2) * HEX_MINUTES.road) // most of it overland
   })
 
+  it('packs provisions to the ration, and eats only what the trip needs (the rest stays home)', async () => {
+    const { packFood, provisionsFor, PROVISIONS_FROM } = await import('./reducer')
+    const s = setup()
+    const ann = s.villages.v_ann, bob = s.villages.v_bob
+    ann.goods = { grain: 40 }
+    expect(packFood(ann, 2)).toEqual({ grain: 0.2 }) // 2 rations, not a whole load of 10
+    const at = new Date(Date.parse(PROVISIONS_FROM) + 3600_000).toISOString()
+    const need = provisionsFor(1, caravanMinutes(s.players.ann, ann, bob, at, world, s))
+    // packed a whole load of grain by hand: only the trip's rations are eaten
+    expect(run(s, { t: 'act', id: 'cp', at, playerId: 'ann', tokenId: FREE, action: 'caravan', col: bob.col, row: bob.row, to: 'v_bob', goods: { grain: 1 }, crew: 1, food: { grain: 1 } } as GameEvent)).toBeNull()
+    expect(ann.goods.grain).toBeCloseTo(40 - 1 - need / 10, 5)
+  })
+
   it('takes no action at any distance, and goes by night: a there-and-back close by, more nights further off', async () => {
     const { NIGHT_REACH, caravanNights } = await import('./reducer')
     const s = setup()

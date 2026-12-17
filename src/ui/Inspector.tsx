@@ -775,17 +775,25 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
   const last = lastCaravan(game, to)
   // what's left in store to load, once provisions are set aside
   const left = (g: Good) => Math.floor((v.goods[g] ?? 0) - (food[g] ?? 0) - (load[g] ?? 0))
+  // provisions go by the ration (a tenth of a load of grain), what's eaten on the road
+  const ration = (g: Good) => 1 / (FOOD[g]?.value ?? 1)
+  const rationsLeft = (g: Good) => (v.goods[g] ?? 0) - (food[g] ?? 0) - (load[g] ?? 0)
+  const bump = (state: Record<string, number>, g: Good, d: number) => Math.max(0, Math.round(((state[g] ?? 0) + d) * 100) / 100)
   const have = (Object.keys(v.goods) as Good[]).filter((g) => (v.goods[g] ?? 0) >= 1)
   const foods = have.filter((g) => FOOD[g])
   const pct = (x: number) => `${Math.round(x * 100)}%`
-  const stepper = (state: Record<string, number>, set: (x: Record<string, number>) => void, g: Good, all = false) => (
+  const stepper = (state: Record<string, number>, set: (x: Record<string, number>) => void, g: Good, all = false, byRation = false) => {
+    const k = byRation ? ration(g) : stepOf(g)
+    const room = byRation ? rationsLeft(g) + 1e-9 : left(g)
+    return (
     <span className="row">
-      <button className="btn icon" onClick={() => set({ ...state, [g]: Math.max(0, (state[g] ?? 0) - stepOf(g)) })}>−</button>
+      <button className="btn icon" onClick={() => set({ ...state, [g]: bump(state, g, -k) })}>−</button>
       <b style={{ minWidth: 24, textAlign: 'center' }}>{qtyOf(g, state[g] ?? 0)}</b>
-      <button className="btn icon" disabled={left(g) < stepOf(g) || weight + WEIGHT[g] * stepOf(g) > carry.cap} onClick={() => set({ ...state, [g]: (state[g] ?? 0) + stepOf(g) })}>+</button>
+      <button className="btn icon" disabled={room < k || weight + WEIGHT[g] * k > carry.cap} onClick={() => set({ ...state, [g]: bump(state, g, k) })}>+</button>
       {all && <button className="btn small" disabled={most(g) < 1} title="As many as there are and it carries" onClick={() => set({ ...state, [g]: (state[g] ?? 0) + most(g) })}>All</button>}
     </span>
-  )
+    )
+  }
   const send = () => {
     const goods = Object.fromEntries(Object.entries(load).filter(([, n]) => n > 0))
     remember(game, to, goods)
@@ -838,12 +846,12 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
 
       <h4 style={{ margin: '6px 0 2px' }}>Provisions for the road {hand ? <button className="btn small" onClick={() => setHand(null)}>Pack for me</button> : <small className="muted">(packed for you: the lightest food first)</small>}</h4>
       <p className={packed + 1e-9 >= need ? 'deal-yes' : 'deal-no'} style={{ margin: '2px 0' }}>
-        {packed + 1e-9 >= need ? `Packed: food for the trip there and back (${Math.round(packed * 10) / 10} of ${need} needed).` : `Pack ${need} rations of food: ${crew} ${crew === 1 ? 'person' : 'people'}, one ration each a day, there and back. Packed: ${Math.round(packed * 10) / 10}.`}
+        {packed + 1e-9 >= need ? `Packed: food for the trip there and back (${Math.round(packed * 10) / 10} of ${need} needed${packed > need + 0.05 ? '; only what they need is eaten, the rest stays home' : ''}).` : `Pack ${need} rations of food: ${crew} ${crew === 1 ? 'person' : 'people'}, one ration each a day, there and back. Packed: ${Math.round(packed * 10) / 10}.`}
       </p>
       {foods.length ? foods.map((g) => (
         <div key={`f-${g}`} className="row" style={{ justifyContent: 'space-between' }}>
-          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shownStock(g, v.goods[g] ?? 0)} rations, by {shown(FOOD[g]!.value * stepOf(g), STEP)})</span></span>
-          {stepper(food, setFood, g)}
+          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shownStock(g, v.goods[g] ?? 0)} rations)</span></span>
+          {stepper(food, setFood, g, false, true)}
         </div>
       )) : <p className="muted" style={{ margin: 0 }}>No food in store to pack.</p>}
 

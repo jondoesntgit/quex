@@ -3049,12 +3049,29 @@ export function caravanTier(world: World, s: GameState, from: Village, to: Villa
   return 'medium'
 }
 
+/** From this moment a caravan eats only the provisions its trip needs, packed to the ration; before, everything
+ *  packed went (and grain was packed by the ten rations). */
+export const PROVISIONS_FROM = '2026-12-17T15:00:00.000Z'
+/** The provisions a trip needing `need` rations eats, in the order they were packed: the rest isn't touched. */
+export function eatOnly(food: Goods, need: number): Goods {
+  const out: Goods = {}
+  let left = need
+  for (const [g, n] of Object.entries(food) as [Good, number][]) {
+    const per = FOOD[g]?.value ?? 0
+    if (left <= 1e-9 || per <= 0 || n <= 0) continue
+    const k = Math.min(n, left / per)
+    out[g] = round2(k)
+    left -= k * per
+  }
+  return out
+}
+
 /** A caravan sets out: its goods and provisions leave the stores, its people are away until they're home again.
  *  Returns when they're home. */
 function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: Village, id: string, goods: Goods, food: Goods, crew: number, at: string, share = 1, wagons = 0): string {
   addGoods(v, goods, -1)
-  // provisions are eaten on the road
-  addGoods(v, food, -1)
+  // provisions are eaten on the road: from PROVISIONS_FROM only what the trip needs (the rest stays in the stores)
+  addGoods(v, at >= PROVISIONS_FROM ? eatOnly(food, provisionsFor(crew, caravanMinutes(p, v, to, at, world, s))) : food, -1)
   // it goes overnight: a there-and-back in a night when they're close, there and home again over more nights further off
   const nights = caravanNights(p, v, to, at, world, s)
   const arriveAt = nightAfter(p, at, Math.ceil(nights / 2)), homeAt = nightAfter(p, at, nights)
@@ -3075,7 +3092,7 @@ export function cartsFor(world: World, s: GameState, v: Village, to: Village, cr
 }
 
 /** Provisions for the road from the stores (beside `keep`, what's being sent): the lightest food for its worth
- *  first, in whole steps, until there's `need` rations' worth. Null if the stores haven't enough. */
+ *  first, to the ration, until there's `need` rations' worth. Null if the stores haven't enough. */
 export function packFood(v: Village, need: number, keep: Goods = {}): Goods | null {
   const out: Goods = {}
   let left = need
@@ -3083,11 +3100,11 @@ export function packFood(v: Village, need: number, keep: Goods = {}): Goods | nu
     .sort((a, b) => WEIGHT[a] / FOOD[a]!.value - WEIGHT[b] / FOOD[b]!.value || (FOOD[b]!.keeps ? 1 : 0) - (FOOD[a]!.keeps ? 1 : 0))
   for (const g of foods) {
     if (left <= 1e-9) break
-    const step = 1
-    const have = Math.floor(((v.goods[g] ?? 0) - (keep[g] ?? 0)) / step + 1e-9) * step
+    // to the ration, near enough: in hundredths of what the stores count (rounded up, so it's always enough)
+    const have = Math.floor(((v.goods[g] ?? 0) - (keep[g] ?? 0)) * 100 + 1e-6) / 100
     if (have <= 0) continue
-    const n = Math.min(have, Math.ceil(left / FOOD[g]!.value / step - 1e-9) * step)
-    out[g] = round2(n)
+    const n = Math.min(have, Math.ceil((left / FOOD[g]!.value) * 100 - 1e-6) / 100)
+    out[g] = n
     left -= n * FOOD[g]!.value
   }
   return left <= 1e-9 ? out : null
