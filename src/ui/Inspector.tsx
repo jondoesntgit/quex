@@ -3,7 +3,7 @@ import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DE
 import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, maxDepth, mixAt } from '../game/deposits'
@@ -197,6 +197,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     if (cell.tier > 0 && !v.paved?.includes(i) && !inCity && !here) workActs.push('pave')
     if (mine && cell.tier > 0 && !waterAt(world, state, i) && (!hasWater(world, state, i) || (here && THIRSTY.has(here.building.type)))) workActs.push('well')
     if (ownMine && (ownMine.depth ?? 1) < maxDepth(game.world)) acts.unshift('deepen')
+    if (here && here.village.id === v.id && here.building.progress >= 1 && (here.building.level ?? 1) < (BUILDINGS[here.building.type].maxLevel ?? 1)) acts.unshift('improve')
     if (here && here.village.id === v.id && here.building.progress >= 1 && workable(here.building)) acts.unshift('work')
     if (dungeon && dungeon.villageId === v.id && dungeon.raids > 0) acts.unshift('expedition')
   }
@@ -399,6 +400,12 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           </div>
         )
       })()}
+      {here && here.building.type === 'beehive' && here.building.progress >= 1 && (
+        <p className="muted" style={{ margin: '4px 0' }}>
+          🐝 Level {here.building.level ?? 1}: the bees work everything within {hiveReach(here.building)} hexes (anyone's orchards +40%, berries +20%, garden plots +15%, flax +10%; not in winter).
+          {(here.building.level ?? 1) < 2 && ` Improving it to level 2 (2 big tasks${here.building.improving ? `, ${here.building.improving} done` : ''}) takes them out to 3 hexes.`}
+        </p>
+      )}
       {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} sinking={here.building.sinking ?? 0} />}
       {here && BUILDINGS[here.building.type].smelts && here.village.id === v.id && <Works game={game} p={p} station={here.building.type} />}
       {dungeon && (

@@ -960,6 +960,17 @@ def b_hay_barn(_):  # a roofed rick: four posts under a thatched roof, hay piled
     o += mound(0.0, 0.05, 0.3, 0.36, WHEAT, segs=8, top=0.6) + mound(-0.2, -0.36, 0.15, 0.14, WHEAT, segs=7, top=0.4) + mound(0.18, -0.4, 0.11, 0.1, WHEAT, segs=7, top=0.4)
     o.append(bar((0.42, -0.3, 0), (0.36, -0.36, 0.3), 0.01, DKWOOD[0]))
     return o
+SKEP = ('#e8c868', '#c8a448', '#8c7030')
+def b_beehive(_):  # straw skeps on a plank bench, a few in the grass, flowers round about, a beekeeper's hood on a post
+    o = [box((0.0, 0.05, 0.08), (0.62, 0.16, 0.03), WOOD[1], WOOD)]
+    for lx in (-0.26, 0.26): o.append(box((lx, 0.05, 0), (0.04, 0.12, 0.08), DKWOOD[1], DKWOOD))
+    for (x, y, z, r) in ((-0.2, 0.05, 0.11, 0.085), (0.0, 0.05, 0.11, 0.09), (0.2, 0.05, 0.11, 0.085), (-0.32, -0.25, 0.0, 0.08), (0.3, -0.28, 0.0, 0.075)):
+        o.append(cone((x, y, z), r, r * 1.7, SKEP[1], segs=10, r_top=r * 0.18, shade=(SKEP[0], SKEP[2])))
+        o.append(box((x, y - r + 0.005, z + 0.015), (0.03, 0.01, 0.02), DARK, (DARK,) * 3))
+    for (k, (x, y)) in enumerate(((-0.45, 0.3), (-0.1, -0.38), (0.12, -0.42), (0.45, 0.25), (0.42, -0.1), (-0.48, -0.05))):
+        c = ('#e05a8a', '#f0d040', '#9070e0', '#f0f0f0')[k % 4]
+        o.append(box((x, y, 0.02), (0.035, 0.035, 0.03), c, (c, c, c)))
+    return o
 def flatbed():
     """A workshop wagon's bed, side on, no cover, a pennant in the camp's colour at the back."""
     return wagon(0.1, 0.12, top=False) + pennant(0.42, 0.2, 0.13, 0.22, 0.1)

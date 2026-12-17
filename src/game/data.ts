@@ -177,7 +177,7 @@ export const stationOres = (id: BuildingId) => (Object.keys(ORES) as Good[]).fil
 
 /** Hands each building needs to run at full strength (none: houses, walls, halls...). */
 export const WORKERS: Partial<Record<BuildingId, number>> = {
-  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 1,
+  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 1, beehive: 0.2,
   shore_fishery: 2, smokehouse: 1, salt_pans: 1, docks: 3, harbour: 3, shipyard: 3,
   quarry: 2, kiln: 1, mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
   forager_camp: 1, lumber_camp: 2, hunting_lodge: 2, charcoal_kiln: 1, sawmill: 2,
@@ -215,7 +215,7 @@ export const PLAN_SIZES: TaskSize[] = ['big', 'medium', 'medium', 'small', 'smal
 
 export type BuildingId =
   | 'house' | 'granary' | 'palisade' | 'chapel' | 'library' | 'market'
-  | 'garden' | 'field' | 'mill' | 'orchard' | 'irrigation'
+  | 'garden' | 'field' | 'mill' | 'orchard' | 'irrigation' | 'beehive'
   | 'shore_fishery' | 'smokehouse' | 'salt_pans' | 'docks' | 'harbour' | 'shipyard'
   | 'quarry' | 'kiln' | 'mine' | 'smelter' | 'bloomery' | 'bronze_foundry'
   | 'silver_refinery' | 'roasting_heap' | 'stable' | 'cart_shed'
@@ -294,6 +294,8 @@ export interface BuildingDef {
   shallows?: boolean
   /** built over one of your finished buildings of this kind (an upgrade), which it replaces and whose crop state it keeps */
   upgrades?: BuildingId
+  /** how many levels it can be raised to with the Improve action (see BUILDING_LEVELS) */
+  maxLevel?: number
   popCap?: number
   /** no longer built (replaced); existing ones carry on */
   legacy?: boolean
@@ -412,6 +414,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'cornbread', name: 'Cornbread', consumes: { maize: 6 }, produces: { cornbread: 4 } },
       { id: 'quern', name: 'Querns', consumes: { stone: 1 }, produces: { quern: 3 } },
     ] }),
+  beehive: B({ id: 'beehive', name: 'Beehives', role: 'farm', size: 'medium', cost: { timber: 1, planks: 1 }, terrain: ['grass', 'meadow', 'savannah', 'hills'], produces: {}, seasonal: { spring: { honey: 0.1 }, summer: { honey: 0.3 }, autumn: { honey: 0.15 } }, maxLevel: 2, blurb: 'A row of straw skeps and a beekeeper. A little honey, but the bees pollinate what grows round about: orchards bear 40% more, berries 20%, garden plots 15%, flax 10% (wheat, barley and maize are wind-pollinated: no help). Within 2 hexes, 3 once improved to level 2; any village\'s crops, not just yours. Not in winter.' }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
   irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back.' }),
   // port
@@ -606,7 +609,7 @@ export const toolFamiliesOf = (type: BuildingId): ToolFamily[] =>
 
 // ------------------------------------------------------------------ actions
 
-export type ActionKind = 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' | 'clear' | 'plant' | 'road' | 'build' | 'work' | 'siege' | 'deepen' | 'pave' | 'dig_clay' | 'well' | 'caravan' | 'troops' | 'outpost' | 'expedition' | 'cobble' | 'home' | 'upgrade' | 'recon' | 'raid'
+export type ActionKind = 'improve' | 'scout' | 'gather' | 'pick' | 'chop' | 'peat' | 'rice' | 'clear' | 'plant' | 'road' | 'build' | 'work' | 'siege' | 'deepen' | 'pave' | 'dig_clay' | 'well' | 'caravan' | 'troops' | 'outpost' | 'expedition' | 'cobble' | 'home' | 'upgrade' | 'recon' | 'raid'
   // a nomad camp's (see nomad.ts): break camp and roll on, pull a building down, cut hay, fit out a workshop wagon
   | 'move' | 'teardown' | 'hay' | 'refit'
 
@@ -628,6 +631,7 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   upgrade: { size: 'big', name: 'Rebuild as a town house', blurb: 'Pull down a cottage and raise a two-storey town house in its place: room for 24 instead of 12.' },
   home: { size: 'medium', name: 'Build a home', blurb: 'A cottage or town house in your city.' },
   work: { size: 'small', name: 'Work it', blurb: "Put in an extra shift: it makes a night's worth now, if it has what it needs." },
+  improve: { size: 'big', name: 'Improve', blurb: 'Raise a building a level: each level takes as many big tasks as its number (level 2: two).' },
   deepen: { size: 'big', name: 'Sink the shaft', blurb: 'Dig your mine a level deeper, shored up with timber, to reach more ore.' },
   caravan: { size: 'medium', name: 'Caravan', blurb: 'Send goods to a neighbour as a gift: they keep them. (To barter, trade with the merchants who call.)' },
   troops: { size: 'medium', name: 'Send troops', blurb: "Lend people, weapons and armour to a neighbour's palisade, with food to live on." },

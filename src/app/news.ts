@@ -17,8 +17,8 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-17',
-    title: 'Deep mines',
-    items: ['Nomad world: mines go down to level 4 now, and each level takes as many big tasks as its number (2 for level 2, 3 for level 3, 4 for level 4; the shoring timber is paid with the first). A deeper shaft brings up far more with the same crew (×1.6 at level 2, ×2.3 at 3, ×3.2 at 4), and turns up rough gems: 5% of nights at level 2, 15% at 3, 25% at 4. What lives under the mountains is a level deeper too.', 'Nomad world: the folk only tell tales of their own island now. What lies over the sea you\'ll hear about once you get there.'],
+    title: 'Deep mines and beehives',
+    items: ['Beehives (any world): a beekeeper and a row of straw skeps make a little honey, and the bees pollinate everything round about: orchards bear 40% more, foraging camps\' berries 20%, garden plots 15%, flax 10% (wheat, barley and maize are wind-pollinated, so no help), within 2 hexes and for anybody\'s crops, not in winter. Improve a hive to level 2 (two big tasks, with the new Improve action) and the bees reach 3 hexes.', 'Nomad world: mines go down to level 4 now, and each level takes as many big tasks as its number (2 for level 2, 3 for level 3, 4 for level 4; the shoring timber is paid with the first). A deeper shaft brings up far more with the same crew (×1.6 at level 2, ×2.3 at 3, ×3.2 at 4), and turns up rough gems: 5% of nights at level 2, 15% at 3, 25% at 4. What lives under the mountains is a level deeper too.', 'Nomad world: the folk only tell tales of their own island now. What lies over the sea you\'ll hear about once you get there.'],
   },
   {
     date: '2026-12-16',

@@ -1351,6 +1351,15 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       }
       return null
     }
+    case 'improve': {
+      const here = buildingAt(s, ev.col, ev.row)
+      if (!here || here.village.id !== v.id) return 'Only one of your own buildings'
+      const def = BUILDINGS[here.building.type]
+      if (!def.maxLevel) return `A ${def.name.toLowerCase()} can't be improved`
+      if (here.building.progress < 1) return 'Finish building it first'
+      if ((here.building.level ?? 1) >= def.maxLevel) return `It's as good as it gets (level ${def.maxLevel})`
+      return null
+    }
     case 'deepen': {
       const here = buildingAt(s, ev.col, ev.row)
       if (!here || here.village.id !== v.id || !BUILDINGS[here.building.type].mine) return 'Only one of your mines'
@@ -2704,6 +2713,21 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       log(s, ev.at, p.id, `${P(p)} worked an extra shift at the ${BUILDINGS[b.type].name.toLowerCase()}: ${fmtGoods(got) || 'nothing'}.`, 'good')
       break
     }
+    case 'improve': {
+      // a level takes as many big tasks as its number
+      const b = buildingAt(s, ev.col, ev.row)!.building
+      const level = (b.level ?? 1) + 1
+      const name = BUILDINGS[b.type].name.toLowerCase()
+      b.improving = round2((b.improving ?? 0) + k)
+      if (b.improving + 1e-9 < level) {
+        log(s, ev.at, p.id, `${P(p)} worked on the ${name}: ${b.improving} of ${level} big tasks toward level ${level}.`, 'info')
+        break
+      }
+      delete b.improving
+      b.level = level
+      log(s, ev.at, p.id, `${P(p)} raised the ${name} to level ${level}.`, 'good')
+      break
+    }
     case 'deepen': {
       const b = buildingAt(s, ev.col, ev.row)!.building
       const depth = (b.depth ?? 1) + 1
@@ -3744,6 +3768,22 @@ export function riverBeside(world: World, col: number, row: number): boolean {
   })
 }
 
+/** How much bees lift a crop: POLLINATED by the building (flax by its crop), when a working beehive (anybody's) is
+ *  within reach: 2 hexes, 3 at level 2. Several hives don't add up. */
+export const POLLINATED: Partial<Record<BuildingId, number>> = { orchard: 0.4, forager_camp: 0.2, garden: 0.15 }
+export const FLAX_BEES = 0.1
+export const hiveReach = (b: Building) => ((b.level ?? 1) >= 2 ? 3 : 2)
+export function pollination(s: GameState, b: Building, season: WeekSeason): number {
+  if (season === 'winter') return 1
+  const lift = POLLINATED[b.type] ?? (b.type === 'field' && b.order === 'flax' ? FLAX_BEES : 0)
+  if (!lift) return 1
+  for (const o of Object.values(s.villages)) for (const h of o.buildings) {
+    if (h.type !== 'beehive' || h.progress < 1 || distance(h, b) > hiveReach(h)) continue
+    if (staffing(o, h, season) > 0) return 1 + lift
+  }
+  return 1
+}
+
 /** One building's shift at strength k (1 = a full night at a full day's work, before morale).
  *  Rare finds (a mine's byproducts) come whole or not at all: `odds` collects what was expected. */
 export function shift(s: GameState, world: World, v: Village, b: Building, k: number, date: ISODate, at: string, opts: { rain?: boolean; odds?: Odds; roll?: string; why?: Factor[] } = {}): Goods {
@@ -3885,6 +3925,9 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   // ground picked clean of stone grows more
   // loose stone on the ground holds crops back: 10% a stone, down to half (clear ground: full)
   if (def.crop && at >= DEPLETION_FROM) { const c = stoneFactor(world, s, i); if (c < 1) mul('Loose stone on the ground', c); k *= c }
+  // bees from hives nearby pollinate what they can (not in winter; wheat, barley and maize are wind-pollinated)
+  const bees = pollination(s, b, season)
+  if (bees > 1) { mul('Bees from hives nearby', bees); k *= bees }
   if (k <= 0) return made
   // a mill by running water has a wheel to turn its saw: the same crew saws three times the timber
   // in a shift (each log still makes the same planks)
