@@ -114,3 +114,18 @@ export function whelp(v: Village, people: number): number {
   if (pups) v.goods.dog = (v.goods.dog ?? 0) + pups
   return pups
 }
+
+// ------------------------------------------------------------------ dung
+
+/** Dung a night, by the head (in sheep's worth): nothing stored, it goes straight where it's needed. */
+export const DUNG: Partial<Record<Good, number>> = { sheep: 1, donkey: 2, ox: 3 }
+/** What a full night's work takes: nitre beds (saltpetre is leached from dung heaps) and a mine's mushroom beds. */
+export const DUNG_NEED: Partial<Record<string, number>> = { nitre_beds: 20, mushrooms: 6 }
+
+/** The dung the village's animals give a night. */
+export const dungOf = (v: Village, sheep: number) =>
+  sheep * (DUNG.sheep ?? 0) + Math.floor(v.goods.ox ?? 0) * (DUNG.ox ?? 0) + Math.floor(v.goods.donkey ?? 0) * (DUNG.donkey ?? 0)
+/** What the village's nitre beds and mushroom beds need a full night. */
+export const dungNeed = (v: Village) => v.buildings.reduce((a, b) => a + (b.progress < 1 ? 0 : b.type === 'nitre_beds' ? DUNG_NEED.nitre_beds ?? 0 : b.type === 'mine' && b.beds ? DUNG_NEED.mushrooms ?? 0 : 0), 0)
+/** How far the dung goes: 1 if there's enough for all of them, less and they all slow alike. */
+export const dungShare = (v: Village, sheep: number) => { const need = dungNeed(v); return need > 0 ? Math.min(1, dungOf(v, sheep) / need) : 1 }

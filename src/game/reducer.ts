@@ -19,7 +19,7 @@ import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
 import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
-import { beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, HOUND_LIFT, HOUNDS, SHEEPDOG_LIFT, dogJobs, feedDogs, stableRoom, whelp } from './livestock'
+import { beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, HOUND_LIFT, HOUNDS, SHEEPDOG_LIFT, dogJobs, dungNeed, dungOf, dungShare, feedDogs, stableRoom, whelp } from './livestock'
 import { emptyFlock, flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
@@ -3875,7 +3875,13 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     const deep = b.type !== 'mine' ? 1 : world.nomad ? DEPTH_YIELD[depth] ?? 1 : 1 + DEEP_DIG * (depth - 1)
     const got = mineDig(world, s, di, depth, (MINE_RATE[b.type] ?? 0) * deep * thin * k, opts.roll ?? date, opts.odds)
     // deep in a nomad world's mine, a pocket of gems now and then (more likely the deeper it goes)
-    if (b.beds) { const m = { dried_mushrooms: round2(MUSHROOMS * k) }; addGoods(v, m); note(m); why('Mushroom beds', `${MUSHROOMS} rations a full night`) }
+    if (b.beds) {
+      // mushroom beds are made up with dung from the village's animals
+      const dung = dungShare(v, sheepOf(v))
+      const m = { dried_mushrooms: round2(MUSHROOMS * k * dung) }
+      addGoods(v, m); note(m); why('Mushroom beds', `${MUSHROOMS} rations a full night`)
+      if (dung < 1) why('Dung from your animals', `${Math.round(dung * 100)}% of what the beds need`)
+    }
     const gem = b.type === 'mine' && world.nomad ? (GEM_ODDS[depth] ?? 0) * Math.min(1, k) : 0
     if (gem > 0 && Object.keys(got).length) {
       if (opts.odds) opts.odds.expected.gem = round2((opts.odds.expected.gem ?? 0) + gem)
@@ -3969,6 +3975,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     addGoods(v, def.consumes, -k)
   }
   let out: Goods = yields
+  // nitre beds are heaps of dung: as far as the animals give it
+  if (b.type === 'nitre_beds') { const dung = dungShare(v, sheepOf(v)); if (dung < 1) { mul('Dung from your animals', dung); k *= dung } }
   // hounds at a hunting lodge run the game down: more for the same hunters
   if (b.type === 'hunting_lodge') { const h = dogJobs(v).hounds[b.id] ?? 0; if (h) { const x = 1 + HOUND_LIFT * h / HOUNDS; mul(`${h} hound${h === 1 ? '' : 's'}`, x); k *= x } }
   if (HUNTS.has(b.type) && yields.game) {
@@ -4311,6 +4319,9 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     ...(r.need > 1e-6 ? [{ label: 'Ran short by', value: `${round2(r.need)} rations` }] : []),
   ])
   const short = need > 1e-6
+  // dung: when the animals give less than the nitre and mushroom beds need, say so
+  const dungLack = dungNeed(v) > 0 ? dungOf(v, sheepOf(v)) / dungNeed(v) : 1
+  if (dungLack < 1) notes.push(`your animals dung only ${Math.round(dungLack * 100)}% of what the nitre beds and mushroom beds need: they worked that much slower`)
   // the dogs eat what's left, if the people had enough (otherwise they go hungry, and don't work tomorrow)
   const hadDogs = Math.floor(v.goods.dog ?? 0)
   feedDogs(v, short)

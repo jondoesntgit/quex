@@ -106,3 +106,17 @@ describe('dogs', async () => {
     expect(whelp(v, 8)).toBe(0)
   })
 })
+
+describe('dung', async () => {
+  const { dungShare, dungOf, dungNeed } = await import('./livestock')
+  it('goes as far as the animals give it, and slows the nitre and mushroom beds alike', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.buildings.push({ id: 'n', type: 'nitre_beds', col: 0, row: 0, progress: 1 }, { id: 'm', type: 'mine', col: 0, row: 1, progress: 1, beds: true })
+    v.goods = { ox: 2 }
+    expect(dungNeed(v)).toBe(26)
+    expect(dungOf(v, 7)).toBe(13)
+    expect(dungShare(v, 7)).toBe(0.5)
+    expect(dungShare(v, 40)).toBe(1)
+  })
+})
