@@ -19,18 +19,22 @@ describe('beehives', () => {
     const s = setup()
     const v = s.villages.v_ann
     v.buildings.push(at({ type: 'beehive' }, 0))
-    const orchard = at({ type: 'orchard' }, 2), far = at({ type: 'orchard' }, 3), wheat = at({ type: 'field' }, 1), flax = at({ type: 'field', order: 'flax' }, 1)
+    const orchard = at({ type: 'orchard' }, 1), far = at({ type: 'orchard' }, 2), wheat = at({ type: 'field' }, 1), flax = at({ type: 'field', order: 'flax' }, 1)
     expect(pollination(s, orchard, 'summer')).toBeCloseTo(1.4)
     expect(pollination(s, far, 'summer')).toBe(1)
     expect(pollination(s, wheat, 'summer')).toBe(1)
     expect(pollination(s, flax, 'summer')).toBeCloseTo(1.1)
     expect(pollination(s, orchard, 'winter')).toBe(1)
-    // level 2 reaches a hex further
-    v.buildings[v.buildings.length - 1].level = 2
+    // each level reaches a hex further: 1, 2, 3
+    const hive = v.buildings.find((b) => b.type === 'beehive')!
+    hive.level = 2
     expect(pollination(s, far, 'summer')).toBeCloseTo(1.4)
+    expect(pollination(s, at({ type: 'orchard' }, 3), 'summer')).toBe(1)
+    hive.level = 3
+    expect(pollination(s, at({ type: 'orchard' }, 3), 'summer')).toBeCloseTo(1.4)
   })
 
-  it('improve to level 2 with two big tasks', () => {
+  it('improve to level 2 with two big tasks, and 3 with three more', () => {
     const s = setup()
     const v = s.villages.v_ann
     const hive = at({ type: 'beehive' }, 0)
@@ -47,6 +51,8 @@ describe('beehives', () => {
     expect(hive.level ?? 1).toBe(1)
     expect(improve()).toBeNull()
     expect(hive.level).toBe(2)
+    for (let k = 0; k < 3; k++) expect(improve()).toBeNull()
+    expect(hive.level).toBe(3)
     expect(improve()).toMatch(/as good as it gets/)
   })
 })

@@ -3769,14 +3769,15 @@ export function riverBeside(world: World, col: number, row: number): boolean {
 }
 
 /** How much bees lift a crop: POLLINATED by the building (flax by its crop), when a working beehive (anybody's) is
- *  within reach: 2 hexes, 3 at level 2. Several hives don't add up. */
+ *  within reach: as many hexes as its level (1 to 3). Several hives don't add up. `hives`: only these (the map). */
 export const POLLINATED: Partial<Record<BuildingId, number>> = { orchard: 0.4, forager_camp: 0.2, garden: 0.15 }
 export const FLAX_BEES = 0.1
-export const hiveReach = (b: Building) => ((b.level ?? 1) >= 2 ? 3 : 2)
-export function pollination(s: GameState, b: Building, season: WeekSeason): number {
+export const hiveReach = (b: Building) => b.level ?? 1
+export function pollination(s: GameState, b: Building, season: WeekSeason, hives?: Building[]): number {
   if (season === 'winter') return 1
   const lift = POLLINATED[b.type] ?? (b.type === 'field' && b.order === 'flax' ? FLAX_BEES : 0)
   if (!lift) return 1
+  if (hives) return hives.some((h) => distance(h, b) <= hiveReach(h)) ? 1 + lift : 1
   for (const o of Object.values(s.villages)) for (const h of o.buildings) {
     if (h.type !== 'beehive' || h.progress < 1 || distance(h, b) > hiveReach(h)) continue
     if (staffing(o, h, season) > 0) return 1 + lift

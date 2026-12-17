@@ -80,7 +80,7 @@ export class Ambient {
   private puffSurf = new Map<Surf, Puff[]>()
   private fields: Field[] = []
   /** bees round a hive: two pixels each, looping lazily about it */
-  private bees: { g: Graphics; x: number; y: number; r: number; ph: number; sp: number }[] = []
+  private bees: { g: Graphics; x: number; y: number; r: number; ph: number; sp: number; tx?: number; ty?: number }[] = []
   private reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
   private W: number
@@ -272,8 +272,9 @@ export class Ambient {
     return g
   }
 
-  /** A few bees round a beehive at (cx, cy): yellow, black, yellow, three pixels each. */
-  hive(cx: number, cy: number, seed: number, n = 4): Graphics[] {
+  /** Bees about a beehive at (cx, cy): yellow, black, yellow, three pixels each. Some loop round the hive; the rest fly
+   *  out to the crops they pollinate (`to`) and back, so the hive's reach shows. */
+  hive(cx: number, cy: number, seed: number, n = 4, to: { x: number; y: number }[] = []): Graphics[] {
     const out: Graphics[] = []
     for (let k = 0; k < n; k++) {
       const g = new Graphics()
@@ -281,7 +282,9 @@ export class Ambient {
       g.rect(1, 0, 1, 1).fill({ color: BEE_BAND })
       g.rect(2, 0, 1, 1).fill({ color: BEE })
       g.cullable = true
-      this.bees.push({ g, x: cx, y: cy, r: this.W * (0.12 + hash(seed, k + 3) * 0.18), ph: hash(seed, k + 7) * Math.PI * 2, sp: 0.5 + hash(seed, k + 11) * 0.6 })
+      // every other bee works a crop, if there are any in reach
+      const t = to.length && k % 3 !== 0 ? to[(k + Math.floor(hash(seed, 13) * to.length)) % to.length] : null
+      this.bees.push({ g, x: cx, y: cy, r: this.W * (0.1 + hash(seed, k + 3) * 0.12), ph: hash(seed, k + 7) * Math.PI * 2, sp: 0.5 + hash(seed, k + 11) * 0.6, ...(t ? { tx: t.x, ty: t.y } : {}) })
       out.push(g)
     }
     return out
@@ -377,9 +380,19 @@ export class Ambient {
     for (const b of this.bees) {
       // a lazy loop round the hive with a little zigzag, a whole pixel at a time
       const a = t * b.sp + b.ph
-      b.g.x = Math.round(b.x + Math.cos(a) * b.r + Math.sin(a * 3.1) * 2)
-      b.g.y = Math.round(b.y + Math.sin(a) * b.r * 0.5 + Math.cos(a * 2.3) * 2)
-      b.g.scale.x = Math.sin(a) > 0 ? -1 : 1
+      let x = b.x + Math.cos(a) * b.r, y = b.y + Math.sin(a) * b.r * 0.5
+      if (b.tx !== undefined && b.ty !== undefined) {
+        // out to the crop, a while among it, and home again
+        const u = ((t * 0.12 * b.sp + b.ph) % 1 + 1) % 1
+        const f = u < 0.35 ? u / 0.35 : u < 0.65 ? 1 : 1 - (u - 0.65) / 0.35
+        const e = f * f * (3 - 2 * f)
+        x = b.x + (b.tx - b.x) * e + Math.cos(a * 1.7) * b.r * (0.4 + 0.6 * e)
+        y = b.y + (b.ty - b.y) * e + Math.sin(a * 1.7) * b.r * 0.4
+      }
+      const dx = Math.sin(a * 3.1) * 2
+      b.g.x = Math.round(x + dx)
+      b.g.y = Math.round(y + Math.cos(a * 2.3) * 2)
+      b.g.scale.x = Math.cos(a) > 0 ? -1 : 1
     }
     for (const f of this.fields) {
       if (f.g.culled) continue

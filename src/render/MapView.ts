@@ -25,7 +25,7 @@ import { hexToPixel, neighbours, pixelToHex, spiral } from '../world/hex'
 import type { World } from '../world/types'
 import { BUILDINGS, type BuildingId } from '../game/data'
 import type { GameState } from '../game/types'
-import { clayAt, clayRenews, inTerritory, landAt, territoryCells } from '../game/reducer'
+import { clayAt, clayRenews, inTerritory, landAt, pollination, territoryCells } from '../game/reducer'
 import { weekSeason } from '../game/calendar'
 import { strongholdsOf } from '../game/strongholds'
 import { hasWater } from '../game/water'
@@ -448,6 +448,13 @@ export class MapView {
     this.applyCamera()
   }
 
+  /** Where a hex's centre is on screen, in CSS px from the map's top left (for review scripts: e2e/look.mjs). */
+  screenOf(col: number, row: number) {
+    const p = hexToPixel(col, row, this.W)
+    const tier = this.last?.world.cells[row * this.last.world.width + col]?.tier ?? 0
+    return { x: (p.x - this.camX) * this.zoom, y: (p.y - tier * this.atlas.meta.tier - this.camY) * this.zoom, hex: this.W * this.zoom }
+  }
+
   /** yFrac: where on screen the hex should land (0 = top). Phones keep it
    *  above the bottom sheet. */
   centreOn(col: number, row: number, tier = 0, yFrac = this.host.clientWidth < 900 ? 0.27 : 0.5) {
@@ -572,7 +579,7 @@ export class MapView {
     c1 = Math.min(world.width - 1, c1 + M); r1 = Math.min(world.height - 1, r1 + M)
 
     // lookup tables for things standing on hexes
-    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number; /** tents pitched round it */ tents?: number; /** a field's crop rows, tinted by what grows in them */ crop?: number }>()
+    const things = new Map<number, { name: string; alpha?: number; /** a wagon's canvas in its camp's colour */ tint?: number; /** tents pitched round it */ tents?: number; /** a field's crop rows, tinted by what grows in them */ crop?: number; /** a beehive's bees: how many, and the hexes they fly out to */ bees?: { n: number; to: { col: number; row: number }[] } }>()
     /** a camp's colour: the player's own border colour, else the borders' defaults */
     const campColor = (v: { playerId: string }) => {
       const own = state.players[v.playerId]?.colors?.border
@@ -601,13 +608,17 @@ export class MapView {
           ? `k_${b.type}_r${shoreEdge(world, i, W, (j) => inTerritory(v, world.cells[j].col, world.cells[j].row))}`
           : b.type === 'shipyard' ? `k_shipyard_r${waterEdge(world, i, W)}` // its slipway runs down to the water
           // a timbered shaft at level 2, a headframe tower at 3; carts on rails once the village has mine carts
-          : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(3, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`
+          : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(4, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`
+          // a beehive has more skeps at each level
+          : b.type === 'beehive' ? `k_beehive${(b.level ?? 1) > 1 ? `_${b.level}` : ''}`
           // a workshop wagon shows its fitting
           : b.type === 'workshop_wagon' ? `k_workshop_wagon${b.fitting ? `_${b.fitting}` : ''}`
           : this.houses?.tex(`k_${b.type}_${b.order}`) ? `k_${b.type}_${b.order}` : `k_${b.type}` // a workshop shows what it's making
         const tents = b.type === 'living_wagon' && b.progress >= 1 && !train ? pitch(TENTS_PER_WAGON) : 0
         const crop = BUILDINGS[b.type].crops && b.order ? CROP_TINT[b.order] : undefined
-        things.set(i, { name: own(key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}), ...(tents ? { tents } : {}), ...(crop !== undefined ? { crop } : {}) })
+        // bees fly out to the crops they pollinate, as far as the hive reaches
+        const bees = b.type === 'beehive' && b.progress >= 1 ? { n: 2 + 2 * (b.level ?? 1), to: Object.values(state.villages).flatMap((o) => o.buildings).filter((x) => x.progress >= 1 && pollination(state, x, 'summer', [b]) > 1).map((x) => ({ col: x.col, row: x.row })) } : undefined
+        things.set(i, { ...(bees ? { bees } : {}), name: own(key.startsWith('k_mine_4') && !this.houses?.tex(key) ? key.replace('k_mine_4', 'k_mine_3') : key, BUILDING_SPRITE[b.type] ?? 'f_hut'), alpha: b.progress < 1 ? 0.55 : 1, ...(BUILDINGS[b.type].wagon ? { tint: campColor(v) } : {}), ...(tents ? { tents } : {}), ...(crop !== undefined ? { crop } : {}) })
         // a mine at the foot of a mountain digs into it: its way in shows on the slope next door
         if (b.dig !== undefined && b.dig !== i && !things.has(b.dig)) things.set(b.dig, { name: own(key.replace(/_c$/, ''), 'f_mine'), alpha: b.progress < 1 ? 0.55 : 1 })
         // where people and roads can go on the hex, from the building's model (not on a mountainside)
@@ -847,19 +858,19 @@ export class MapView {
         : null
       // mines and quarries are dug into the mountain: keep the peak, put the shaft in front
       const dug = !!thing && DUG.has(thing.name) && (land!.feature === 'mountain' || land!.feature === 'mountain_snow' || land!.feature === 'hills')
-      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number; tents?: number; crop?: number }[] = []
+      const layers: { name: string; alpha: number; dx?: number; dy: number; tint?: number; tents?: number; crop?: number; bees?: { n: number; to: { col: number; row: number }[] } }[] = []
       // an outcrop on open ground says what's in it (on mountains, the ore stains the rock instead)
       const outcrop = deposit && !MOUNTAIN_FEATURE.has(land!.feature ?? '')
       if (outcrop) {
         // the deposit itself is drawn as rocks scattered on the ground (below)
-        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents, crop: thing.crop })
+        if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents, crop: thing.crop, bees: thing.bees })
         else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       }
       // on a mountainside, its way in on the slope as it is (k_…_slope, placed by the height map)
       else if (dug && natural && this.houses?.tex(slopeOf(thing!.name))) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: slopeOf(thing!.name), alpha: thing!.alpha ?? 1, dy: 0 })
       else if (dug && natural) layers.push({ name: natural, alpha: 1, dy: 0 }, { name: thing!.name, alpha: thing!.alpha ?? 1, dy: Math.round(W / 10) })
       else if (dug) layers.push({ name: thing!.name, alpha: thing!.alpha ?? 1, dy: 0 })
-      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents, crop: thing.crop })
+      else if (thing) layers.push({ name: thing.name, alpha: thing.alpha ?? 1, dy: 0, tint: thing.tint, tents: thing.tents, crop: thing.crop, bees: thing.bees })
       else if (natural) layers.push({ name: natural, alpha: 1, dy: 0 })
       // a warlord's stronghold out in the wastes (a ruin once it has fallen)
       const fort = forts.get(i)
@@ -1021,7 +1032,10 @@ export class MapView {
           // (it rises into them), below whatever stands in front of this hex
           if (!dim && l.alpha === 1 && !ledge && !hearsay.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
           // bees about a finished beehive (in front of it and the hexes round it)
-          if (l.name.endsWith('k_beehive') && !dim && l.alpha === 1 && animate && !hearsay.has(i)) this.ambient.add(x, y, () => this.ambient.hive(x, y - 10, i).map((n) => [n, z(i, 3.06)] as [Container, number]))
+          if (l.bees && !dim && animate && !hearsay.has(i)) {
+            const to = l.bees.to.map((t) => { const q = hexToPixel(t.col, t.row, W); return { x: q.x, y: q.y - world.cells[idx(t.col, t.row)].tier * TP - 6 } })
+            this.ambient.add(x, y, () => this.ambient.hive(x, y - 10, i, l.bees!.n, to).map((n) => [n, 1e9] as [Container, number])) // in the air: over everything
+          }
           continue
         }
         const f = this.atlas.tex(l.name)

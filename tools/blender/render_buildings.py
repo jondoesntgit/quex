@@ -609,6 +609,16 @@ def b_mine_3(_):  # level 3: a tall dark headframe tower over the shaft, a big w
     o += mound(-0.48, -0.25, 0.24, 0.2, MINE_SPOIL, segs=7, top=0.3) + mound(-0.3, -0.42, 0.12, 0.1, ROCK, segs=6, top=0.3)
     for (x, y, z, c) in ((-0.45, -0.22, 0.17, '#58b890'), (-0.52, -0.3, 0.14, '#b06040'), (-0.4, -0.28, 0.16, '#e0e4ec')): o.append(box((x, y, z), (0.04, 0.03, 0.025), c, (c, c, c)))
     return o
+def b_mine_4(_):  # level 4: the headframe, a winding engine's tall brick stack by the stone hut, gems glinting in the spoil
+    o = b_mine_3(None)
+    o += chimney(0.6, 0.33, 0.0, 0.75, 0.05, BRICK)  # the engine's tall stack, against the stone hut at the back
+    for (x, y, z, c) in ((-0.55, -0.18, 0.12, '#e04870'), (-0.36, -0.38, 0.1, '#50c0f0'), (-0.46, -0.34, 0.15, '#f0e060')): o.append(box((x, y, z), (0.035, 0.03, 0.03), c, (c, c, c)))
+    return o
+def b_mine_4_c(_): return b_mine_4(None) + _carts(-0.05, -0.05, 0.3, -0.42)
+def b_mine_4_slope(_):  # the hoist over the portal, and lanterns either side of the way in
+    o = b_mine_3_slope(None)
+    for lx in (-0.24, 0.24): o += T(lantern(), lx, -0.06)
+    return o
 def _bigcart(x, y, ore):  # a mine cart a size up, in pale iron, so it reads at a glance
     return [box((x, y, 0.02), (0.12, 0.085, 0.07), '#9aa0aa', ('#b8bec8', '#9aa0aa', '#6a707a')), box((x, y, 0.085), (0.1, 0.065, 0.022), ore[0], ore),
             box((x - 0.04, y - 0.045, 0.0), (0.03, 0.01, 0.03), '#3a3a40', ('#3a3a40',) * 3), box((x + 0.04, y - 0.045, 0.0), (0.03, 0.01, 0.03), '#3a3a40', ('#3a3a40',) * 3)]
@@ -961,15 +971,28 @@ def b_hay_barn(_):  # a roofed rick: four posts under a thatched roof, hay piled
     o.append(bar((0.42, -0.3, 0), (0.36, -0.36, 0.3), 0.01, DKWOOD[0]))
     return o
 SKEP = ('#e8c868', '#c8a448', '#8c7030')
-def b_beehive(_):  # straw skeps on a plank bench, a few in the grass, flowers round about, a beekeeper's hood on a post
-    o = [box((0.0, 0.05, 0.08), (0.62, 0.16, 0.03), WOOD[1], WOOD)]
-    for lx in (-0.26, 0.26): o.append(box((lx, 0.05, 0), (0.04, 0.12, 0.08), DKWOOD[1], DKWOOD))
-    for (x, y, z, r) in ((-0.2, 0.05, 0.11, 0.085), (0.0, 0.05, 0.11, 0.09), (0.2, 0.05, 0.11, 0.085), (-0.32, -0.25, 0.0, 0.08), (0.3, -0.28, 0.0, 0.075)):
+def _apiary(spots, bench=True):
+    """Straw skeps (a door at the foot of each) at `spots` (x, y, on the bench?), flowers round about."""
+    o = []
+    if bench:
+        o.append(box((0.0, 0.05, 0.08), (0.62, 0.16, 0.03), WOOD[1], WOOD))
+        for lx in (-0.26, 0.26): o.append(box((lx, 0.05, 0), (0.04, 0.12, 0.08), DKWOOD[1], DKWOOD))
+    for (x, y, up, r) in spots:
+        z = 0.11 if up else 0.0
         o.append(cone((x, y, z), r, r * 1.7, SKEP[1], segs=10, r_top=r * 0.18, shade=(SKEP[0], SKEP[2])))
         o.append(box((x, y - r + 0.005, z + 0.015), (0.03, 0.01, 0.02), DARK, (DARK,) * 3))
-    for (k, (x, y)) in enumerate(((-0.45, 0.3), (-0.1, -0.38), (0.12, -0.42), (0.45, 0.25), (0.42, -0.1), (-0.48, -0.05))):
+    for (k, (x, y)) in enumerate(((-0.45, 0.3), (-0.1, -0.42), (0.12, -0.46), (0.45, 0.25), (0.46, -0.12), (-0.5, -0.05), (0.0, 0.42))):
         c = ('#e05a8a', '#f0d040', '#9070e0', '#f0f0f0')[k % 4]
         o.append(box((x, y, 0.02), (0.035, 0.035, 0.03), c, (c, c, c)))
+    return o
+def b_beehive(_):  # level 1: two straw skeps on a plank bench, flowers round about
+    return _apiary(((-0.12, 0.05, True, 0.09), (0.12, 0.05, True, 0.09)))
+def b_beehive_2(_):  # level 2: three skeps on the bench and one in the grass
+    return _apiary(((-0.2, 0.05, True, 0.085), (0.0, 0.05, True, 0.09), (0.2, 0.05, True, 0.085), (-0.32, -0.26, False, 0.08)))
+def b_beehive_3(_):  # level 3: a full bench, skeps in the grass, and a little bee-shelter roof over the bench
+    o = _apiary(((-0.2, 0.05, True, 0.085), (0.0, 0.05, True, 0.09), (0.2, 0.05, True, 0.085), (-0.32, -0.26, False, 0.08), (0.3, -0.3, False, 0.075), (0.02, -0.34, False, 0.08)))
+    for lx in (-0.32, 0.32): o.append(bar((lx, 0.2, 0), (lx, 0.2, 0.34), 0.02, DKWOOD[1]))
+    o += T([gable(0.36, 0.12, 0.33, 0.42, ROOFS['thatch'])], 0, 0.14)
     return o
 def flatbed():
     """A workshop wagon's bed, side on, no cover, a pennant in the camp's colour at the back."""

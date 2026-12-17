@@ -402,8 +402,8 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       })()}
       {here && here.building.type === 'beehive' && here.building.progress >= 1 && (
         <p className="muted" style={{ margin: '4px 0' }}>
-          🐝 Level {here.building.level ?? 1}: the bees work everything within {hiveReach(here.building)} hexes (anyone's orchards +40%, berries +20%, garden plots +15%, flax +10%; not in winter).
-          {(here.building.level ?? 1) < 2 && ` Improving it to level 2 (2 big tasks${here.building.improving ? `, ${here.building.improving} done` : ''}) takes them out to 3 hexes.`}
+          🐝 Level {here.building.level ?? 1}: the bees work everything within {hiveReach(here.building)} hex{hiveReach(here.building) === 1 ? '' : 'es'} (anyone's orchards +40%, berries +20%, garden plots +15%, flax +10%; not in winter).
+          {(here.building.level ?? 1) < 3 && ` Improving it to level ${(here.building.level ?? 1) + 1} (${(here.building.level ?? 1) + 1} big tasks${here.building.improving ? `, ${here.building.improving} done` : ''}) adds more skeps, and the bees reach ${(here.building.level ?? 1) + 1} hexes.`}
         </p>
       )}
       {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} sinking={here.building.sinking ?? 0} />}
