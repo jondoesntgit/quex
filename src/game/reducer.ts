@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -4199,7 +4199,10 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     // the rain on what's in the open, the goblins on what's on the ground (cover.ts)
     const w = weatherNight(s, v, (b) => reaches(v, b), ev.at)
     if (Object.keys(w.rotted).length) notes.push(`${fmtGoods(w.rotted)} spoiled in the rain: no room under canvas`)
-    if (Object.keys(w.stolen).length) notes.push(`goblins crept in and carried off ${fmtGoods(w.stolen)} left lying on the ground`)
+    const beasts = Object.fromEntries(Object.entries(w.stolen).filter(([g]) => LIVESTOCK.includes(g as Good))) as Goods
+    const things = Object.fromEntries(Object.entries(w.stolen).filter(([g]) => !LIVESTOCK.includes(g as Good))) as Goods
+    if (Object.keys(things).length) notes.push(`goblins crept in and carried off ${fmtGoods(things)} left lying on the ground`)
+    if (Object.keys(beasts).length) notes.push(`goblins drove off ${fmtGoods(beasts)} in the night`)
   }
   traced('The flock', () => herdsNight(s, world, v, ev.date, notes, grazing), () => notes.slice(herdNotes).map((t) => ({ label: t, value: '' })))
 

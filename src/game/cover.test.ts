@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
 import { apply, foundingProblem, newGame } from './reducer'
-import { CART_CARRY, HANDCART, HAY_BARN, bigWagons, holds, stow, weatherNight, GOBLIN_TAKE, RAIN_ROT } from './cover'
+import { CART_CARRY, HANDCART, HAY_BARN, bigWagons, holds, poisson, stow, weatherNight, GOBLIN_TAKE, RAIN_ROT } from './cover'
 import type { Building, GameEvent, GameState } from './types'
 
 const world = generateWorld('nomad-test')
@@ -68,5 +68,31 @@ describe('a camp\'s goods under canvas, in the open and on the ground', () => {
     // away from the barn, it all goes in the rain
     const away = weatherNight(s, v, () => false, MON)
     expect(away.rotted.hay).toBeGreaterThan(w.rotted.hay!)
+  })
+})
+
+describe('goblins and the animals', () => {
+  it('a Poisson draw averages its mean', () => {
+    let x = 12345
+    const u = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }
+    let sum = 0
+    for (let k = 0; k < 20000; k++) sum += poisson(0.1, u)
+    expect(sum / 20000).toBeGreaterThan(0.08)
+    expect(sum / 20000).toBeLessThan(0.12)
+  })
+
+  it('goblins nearby drive off about one animal in ten nights', () => {
+    const { s, v } = setup()
+    s.lairs = s.lairs.filter((l) => l.kind !== 'goblins')
+    s.lairs.push({ kind: 'goblins', col: v.col + 3, row: v.row, cleared: false } as GameState['lairs'][number])
+    v.goods = { ox: 500, donkey: 500 }
+    let gone = 0
+    for (let d = 0; d < 400; d++) {
+      const w = weatherNight(s, v, all, new Date(Date.parse(MON) + d * 86_400_000).toISOString())
+      gone += (w.stolen.ox ?? 0) + (w.stolen.donkey ?? 0)
+    }
+    expect(gone).toBeGreaterThan(20)
+    expect(gone).toBeLessThan(65)
+    expect(v.goods.ox! + v.goods.donkey!).toBe(1000 - gone)
   })
 })

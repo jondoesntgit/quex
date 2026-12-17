@@ -1257,9 +1257,9 @@ function Stowage({ game, v }: { game: Game; v: Village }) {
       {line('On the ground', st.ground)}
       {away > 0 && <p className="muted" style={{ margin: '2px 0' }}>{away} cart{away === 1 ? '' : 's'} away with a caravan.</p>}
       {Object.keys(wet({ ...st.open, ...st.ground })).length > 0 && <p className="deal-no" style={{ margin: '2px 0' }}>In the rain tonight: {fmtGoods(wet({ ...st.open, ...st.ground }))} (a tenth spoils a night, hay a quarter). A store wagon keeps it dry{st.open.hay || st.ground.hay ? ', and a hay barn keeps hay' : ''}.</p>}
-      {Object.keys(st.ground).length > 0 && (gob
-        ? <p className="deal-no" style={{ margin: '2px 0' }}>Goblins camp {distance(gob, v)} hexes away: they'll steal a tenth of what's on the ground each night.</p>
-        : <p className="muted" style={{ margin: '2px 0' }}>No goblins within {GOBLIN_REACH} hexes to steal what's on the ground.</p>)}
+      {gob
+        ? <p className="deal-no" style={{ margin: '2px 0' }}>Goblins camp {distance(gob, v)} hexes away: they steal a tenth of what's on the ground each night, and drive off an ox, a donkey or a sheep about one night in ten.</p>
+        : Object.keys(st.ground).length > 0 && <p className="muted" style={{ margin: '2px 0' }}>No goblins within {GOBLIN_REACH} hexes to steal what's on the ground.</p>}
     </div>
   )
 }
