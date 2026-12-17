@@ -34,6 +34,8 @@ export const GOODS = [
   'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold',
   // trinkets: left by travellers from far off, drawn by a village's fame (the writing goal, see goals.ts)
   'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe',
+  // rough gems, from deep mines (a nomad world's): light and dear, for the jeweller one day
+  'gem',
   // live sheep, bought from herders: they go straight into a sheep pen's flock
   'sheep',
   // donkeys: pack animals bought from herders, kept in a stable; they carry a caravan's loads (see livestock.ts)
@@ -78,7 +80,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   glass_beads: 'String of glass beads', silk_scarf: 'Silk scarf', spice_box: 'Box of spices', porcelain_cup: 'Porcelain cup', jade_figure: 'Jade figurine', astrolabe: 'Brass astrolabe',
   scythe: 'Scythe', fishing_spear: 'Fishing spear', boat: 'Boat', hunting_bow: 'Hunting bow', mine_cart: 'Mine cart', ploughshare: 'Ploughshare', pot: 'Cooking pot', stove: 'Iron stove', anvil: 'Anvil', musket_barrel: 'Musket barrel', lead: 'Lead', shot: 'Musket shot', pitch: 'Pitch', spear: 'Spear', sword: 'Sword', bow: 'Bow', shield: 'Shield', helmet: 'Helmet', jerkin: 'Leather jerkin', mail: 'Mail shirt', ladder: 'Scaling ladder',
   saltpetre: 'Saltpetre', sulfur: 'Sulfur', gunpowder: 'Gunpowder', cannonballs: 'Cannonballs', musket: 'Musket',
-  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', donkey: 'Donkey', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
+  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', donkey: 'Donkey', gem: 'Rough gems', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
 }
 
 /** Food is counted in rations: one ration feeds one person for a day (EAT = 1). Bulk goods are counted in
@@ -111,7 +113,7 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
 }
 
 /** Trophies from monster camps, loot, and trinkets travellers leave: kept for show, or traded. */
-export const TREASURES: readonly Good[] = ['relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
+export const TREASURES: readonly Good[] = ['gem', 'relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
 /** What comes out of the ground, the woods and the flocks as it is (food apart). */
 const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur']
 /** Live animals: sheep (in their pens), oxen and donkeys. Listed apart from goods, bought from herders. */
@@ -191,7 +193,13 @@ export const DEEP_DIG = 0.25
 /** How deep a mine's shaft can go, in levels. */
 export const MAX_DEPTH = 3
 /** Shoring timber for sinking a shaft to level 2, 3. */
-export const DEEPEN_COST: Record<number, Goods> = { 2: { timber: 4, planks: 2 }, 3: { timber: 6, planks: 4 } }
+export const DEEPEN_COST: Record<number, Goods> = { 2: { timber: 4, planks: 2 }, 3: { timber: 6, planks: 4 }, 4: { timber: 8, planks: 6 } }
+/** A nomad world's mines go down to level 4, and each level takes as many big tasks as its number (a new mine is
+ *  1, level 2 two more, 3 three, 4 four: ten in all). Deeper shafts bring up more for the same crew (DEPTH_YIELD)
+ *  and turn up rough gems now and then (GEM_ODDS, a night). */
+export const NOMAD_MAX_DEPTH = 4
+export const DEPTH_YIELD = [0, 1, 1.6, 2.3, 3.2]
+export const GEM_ODDS = [0, 0, 0.05, 0.15, 0.25]
 
 /** What a gather action on a hex yields. */
 export const GATHER: Partial<Record<Resource, Good>> = {

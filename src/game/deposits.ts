@@ -24,7 +24,10 @@ import { MOUNTAIN_TERRAIN } from '../world/land'
 import type { World } from '../world/types'
 import { daysBetween } from './calendar'
 import { hasWater } from './water'
-import { MAX_DEPTH, type Good, type Goods } from './data'
+import { MAX_DEPTH, NOMAD_MAX_DEPTH, type Good, type Goods } from './data'
+
+/** How many levels a world's mines go down. */
+export const maxDepth = (world: World) => (world.nomad ? NOMAD_MAX_DEPTH : MAX_DEPTH)
 import type { GameState, ISODate } from './types'
 
 export const DEPLETION_FROM = '2026-11-22T06:00:00.000Z'
@@ -178,19 +181,19 @@ export interface Odds { expected: Goods; rolled: Goods }
  *  ores near the surface, sulfides and richer oxides deeper down. Byproducts
  *  (galena in copper) come on top, per unit of ore. */
 const MIX: Partial<Record<Ore, Goods[]>> = {
-  copper: [{ copper_ore: 1 }, { copper_ore: 0.6, chalcopyrite: 0.4 }, { copper_ore: 0.25, chalcopyrite: 0.75 }, { chalcopyrite: 1 }],
-  iron: [{ limonite: 1 }, { limonite: 0.4, iron_ore: 0.6 }, { iron_ore: 0.7, magnetite: 0.3 }, { iron_ore: 0.4, magnetite: 0.6 }],
-  silver: [{ silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }],
+  copper: [{ copper_ore: 1 }, { copper_ore: 0.6, chalcopyrite: 0.4 }, { copper_ore: 0.25, chalcopyrite: 0.75 }, { chalcopyrite: 1 }, { chalcopyrite: 1 }],
+  iron: [{ limonite: 1 }, { limonite: 0.4, iron_ore: 0.6 }, { iron_ore: 0.7, magnetite: 0.3 }, { iron_ore: 0.4, magnetite: 0.6 }, { magnetite: 1 }],
+  silver: [{ silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }],
 }
 const BYPRODUCT: Partial<Record<Ore, Goods[]>> = {
   // brassy pyrite in the deeper seams: a little sulfur for the powder mill
-  coal: [{}, { sulfur: 0.02 }, { sulfur: 0.03 }, { sulfur: 0.04 }],
-  copper: [{}, { silver_ore: 0.03 }, { silver_ore: 0.05 }, { silver_ore: 0.08 }],
+  coal: [{}, { sulfur: 0.02 }, { sulfur: 0.03 }, { sulfur: 0.04 }, { sulfur: 0.05 }],
+  copper: [{}, { silver_ore: 0.03 }, { silver_ore: 0.05 }, { silver_ore: 0.08 }, { silver_ore: 0.12 }],
 }
 
 /** The ore mix at a level of a hex's deposit. */
 export function mixAt(ore: Ore, level: number): Goods {
-  return MIX[ore]?.[Math.min(level, MAX_DEPTH)] ?? { [ORE_GOOD[ore]]: 1 }
+  return MIX[ore]?.[Math.min(level, NOMAD_MAX_DEPTH)] ?? { [ORE_GOOD[ore]]: 1 }
 }
 
 /** How much each level of a hex holds now: [surface, level 1, 2, 3]. */
@@ -198,9 +201,10 @@ export function levels(world: World, s: GameState, i: number): number[] | null {
   const r = reserveAt(world, i)
   if (!r) return null
   const taken = s.dug?.[i] ?? 0
-  const per = r.deep / MAX_DEPTH
+  const D = maxDepth(world)
+  const per = r.deep / D
   const out = [Math.max(0, r.surface - taken)]
-  for (let k = 0; k < MAX_DEPTH; k++) {
+  for (let k = 0; k < D; k++) {
     const top = r.surface + per * k
     out.push(Math.max(0, Math.min(per, top + per - Math.max(top, taken))))
   }
@@ -278,6 +282,7 @@ export function dungeonUnder(world: World, i: number): { kind: DungeonKind; leve
   const rng = rngFor(world.seed, 'dungeon', i)
   if (rng() >= 0.65) return null
   const kind = KINDS[Math.floor(rng() * KINDS.length)]
-  const level = rng() < 0.6 ? 2 : 3
+  // (a nomad world's shafts go a level deeper, and so do the things living down there)
+  const level = (rng() < 0.6 ? 2 : 3) + (world.nomad ? 1 : 0)
   return { kind, level, raids: 3 + Math.floor(rng() * 3), strength: 6 + level * 3 + Math.floor(rng() * 4) }
 }

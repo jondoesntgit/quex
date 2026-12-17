@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
+import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, FOOD, FOOD_SCALE, GATHER, GEM_ODDS, GOOD_LABEL, HEADS, kitCount, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
 import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
-import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
+import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, maxDepth, mixAt } from '../game/deposits'
 import type { Home, Player } from '../game/types'
 import { GEAR, RATION, foodValue, garrison, nightsOf, stationed, troopsAt } from '../game/garrison'
 import { RAID_RANGE, campAt, campsInReach, fittingText, forecast, quartermaster, type Group } from '../game/camps'
@@ -196,7 +196,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     // on a building's hex, paving is offered on the card itself (a road through a field joins two cities)
     if (cell.tier > 0 && !v.paved?.includes(i) && !inCity && !here) workActs.push('pave')
     if (mine && cell.tier > 0 && !waterAt(world, state, i) && (!hasWater(world, state, i) || (here && THIRSTY.has(here.building.type)))) workActs.push('well')
-    if (ownMine && (ownMine.depth ?? 1) < MAX_DEPTH) acts.unshift('deepen')
+    if (ownMine && (ownMine.depth ?? 1) < maxDepth(game.world)) acts.unshift('deepen')
     if (here && here.village.id === v.id && here.building.progress >= 1 && workable(here.building)) acts.unshift('work')
     if (dungeon && dungeon.villageId === v.id && dungeon.raids > 0) acts.unshift('expedition')
   }
@@ -399,7 +399,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           </div>
         )
       })()}
-      {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} />}
+      {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} sinking={here.building.sinking ?? 0} />}
       {here && BUILDINGS[here.building.type].smelts && here.village.id === v.id && <Works game={game} p={p} station={here.building.type} />}
       {dungeon && (
         <p style={{ margin: '4px 0' }}>
@@ -478,12 +478,13 @@ function Siege({ game, p, fort, siege }: { game: Game; p: Player; fort: NonNulla
 }
 
 /** A mine's shaft, level by level: what's left, what it's made of, and how deep it reaches. */
-function Shaft({ game, i, depth }: { game: Game; i: number; depth: number }) {
+function Shaft({ game, i, depth, sinking }: { game: Game; i: number; depth: number; sinking: number }) {
   const lv = levels(game.world, game.state, i)
   const left = leftAt(game.world, game.state, i)
   if (!lv || !left) return null
   const working = lv.findIndex((n) => n > 0.5)
-  const next = depth < MAX_DEPTH ? DEEPEN_COST[depth + 1] : null
+  const next = depth < maxDepth(game.world) ? DEEPEN_COST[depth + 1] : null
+  const nomad = !!game.world.nomad
   return (
     <div className="shaft">
       {lv.map((n, k) => (
@@ -495,7 +496,10 @@ function Shaft({ game, i, depth }: { game: Game; i: number; depth: number }) {
           </span>
         </div>
       ))}
-      {next && <p className="muted" style={{ margin: '4px 0 0' }}>Sinking it to level {depth + 1} takes a big task and {fmtCost(next)} to shore it up.{game.world.cells[i].feature?.startsWith('mountain') ? ' Deep under a mountain, who knows what the miners might break into.' : ''}</p>}
+      {nomad && <p className="muted" style={{ margin: '4px 0 0' }}>Level {depth}: it brings up ×{DEPTH_YIELD[depth]} what a new mine does with the same crew{GEM_ODDS[depth] ? `, and turns up rough gems ${Math.round(GEM_ODDS[depth] * 100)}% of nights` : ''}.</p>}
+      {next && (nomad
+        ? <p className="muted" style={{ margin: '4px 0 0' }}>Sinking it to level {depth + 1} takes {depth + 1} big tasks{sinking ? ` (${sinking} done)` : ''}{sinking ? '' : `, and ${fmtCost(next)} to shore it up with the first`}: then ×{DEPTH_YIELD[depth + 1]} the ore, and gems {Math.round(GEM_ODDS[depth + 1] * 100)}% of nights.{game.world.cells[i].feature?.startsWith('mountain') ? ' Deep under a mountain, who knows what the miners might break into.' : ''}</p>
+        : <p className="muted" style={{ margin: '4px 0 0' }}>Sinking it to level {depth + 1} takes a big task and {fmtCost(next)} to shore it up.{game.world.cells[i].feature?.startsWith('mountain') ? ' Deep under a mountain, who knows what the miners might break into.' : ''}</p>)}
     </div>
   )
 }

@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, DEPTH_YIELD, GEM_ODDS, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -26,7 +26,7 @@ export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
 import { GEAR, OLD_GEAR, PER_PALISADE, RATION, WAIT_DAYS, eat, foodValue, garrison, gearWith, nightsOf, stationed, troopsAt, type Detachment } from './garrison'
 import { CAMP_GROWTH, MAX_INTEL, MAX_PRESSURE, QUIET_DAYS, RAID_PRESSURE, RAID_RANGE, campAt, campsOf, defend, fight, tallyText, type Camp, type Fitting, type Group } from './camps'
 import { STRATEGIES, type Fate } from './battle'
-import { type Odds, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
+import { type Odds, maxDepth, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
 import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
 import { workArea } from '../world/sight'
 import { AID_MORALE, BAREFOOT_MORALE, CLOTHES_FROM, RAGGED_FUEL, RAGGED_MORALE, SICK_EASE, WEAR_NIGHTS, aidProblem, aidedToday, callForAid, todayOf, wear } from './clothes'
@@ -1356,8 +1356,9 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       if (!here || here.village.id !== v.id || !BUILDINGS[here.building.type].mine) return 'Only one of your mines'
       if (here.building.progress < 1) return 'Finish building the mine first'
       const depth = here.building.depth ?? 1
-      if (depth >= MAX_DEPTH) return `The shaft is as deep as it can go (level ${MAX_DEPTH})`
-      if (!hasGoods(v, DEEPEN_COST[depth + 1])) return `Shoring it up takes ${fmtCost(DEEPEN_COST[depth + 1])}`
+      if (depth >= maxDepth(world)) return `The shaft is as deep as it can go (level ${maxDepth(world)})`
+      // (a nomad world's level takes several big tasks: the shoring is paid with the first)
+      if (!here.building.sinking && !hasGoods(v, DEEPEN_COST[depth + 1])) return `Shoring it up takes ${fmtCost(DEEPEN_COST[depth + 1])}`
       return null
     }
     case 'siege': {
@@ -2706,7 +2707,16 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     case 'deepen': {
       const b = buildingAt(s, ev.col, ev.row)!.building
       const depth = (b.depth ?? 1) + 1
-      addGoods(v, DEEPEN_COST[depth], -1)
+      if (!b.sinking) addGoods(v, DEEPEN_COST[depth], -1)
+      if (world.nomad) {
+        // a level takes as many big tasks as its number
+        b.sinking = round2((b.sinking ?? 0) + k)
+        if (b.sinking + 1e-9 < depth) {
+          log(s, ev.at, p.id, `${P(p)}'s miners dug on toward level ${depth}: ${b.sinking} of ${depth} big tasks done.`, 'info')
+          break
+        }
+        delete b.sinking
+      }
       b.depth = depth
       const di = digHex(world, b)
       const lv = levels(world, s, di)
@@ -3797,7 +3807,18 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     // silver lies thin: three-quarters the rate of copper or iron
     const di = digHex(world, b)
     const thin = landAt(world, s, di).resource === 'silver' ? 0.75 : 1
-    const got = mineDig(world, s, di, b.depth ?? 1, (MINE_RATE[b.type] ?? 0) * (b.type === 'mine' ? 1 + DEEP_DIG * ((b.depth ?? 1) - 1) : 1) * thin * k, opts.roll ?? date, opts.odds)
+    const depth = b.depth ?? 1
+    const deep = b.type !== 'mine' ? 1 : world.nomad ? DEPTH_YIELD[depth] ?? 1 : 1 + DEEP_DIG * (depth - 1)
+    const got = mineDig(world, s, di, depth, (MINE_RATE[b.type] ?? 0) * deep * thin * k, opts.roll ?? date, opts.odds)
+    // deep in a nomad world's mine, a pocket of gems now and then (more likely the deeper it goes)
+    const gem = b.type === 'mine' && world.nomad ? (GEM_ODDS[depth] ?? 0) * Math.min(1, k) : 0
+    if (gem > 0 && Object.keys(got).length) {
+      if (opts.odds) opts.odds.expected.gem = round2((opts.odds.expected.gem ?? 0) + gem)
+      if (rngFor(s.worldSeed, 'gem', b.id, opts.roll ?? date)() < gem) {
+        got.gem = (got.gem ?? 0) + 1
+        if (opts.odds) opts.odds.rolled.gem = (opts.odds.rolled.gem ?? 0) + 1
+      }
+    }
     addGoods(v, got)
     note(got)
     return made
