@@ -35,7 +35,7 @@ import { START_RADIUS } from '../world/nomad'
 import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, weakOxen, type GrazeNight } from './graze'
-import { bigWagons, cartCarry, cartsAway, cartsHome, pullers, weatherNight } from './cover'
+import { bigWagons, cartCarry, cartsAway, cartsHome, holds, pullers, weatherNight } from './cover'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, TradeRoute, Village } from './types'
 export type { Factor, Source } from './types'
 
@@ -543,8 +543,9 @@ export function done(v: Village) {
 }
 
 export function storageCap(v: Village) {
-  // a camp's stores are weighed (see carryCap): this is the grain, in rations, its wagons could carry (2 lb each)
-  if (v.nomad) return Math.floor(carryCap(v) / (WEIGHT.grain / FOOD.grain!.value))
+  // a camp's stores are weighed (see carryCap): this is the grain, in rations, its wagons could carry (2 lb each),
+  // the chests apart (they keep finished goods)
+  if (v.nomad) return Math.floor((carryCap(v) - holds(v).chest) / (WEIGHT.grain / FOOD.grain!.value))
   return FOOD_SCALE * (30 + done(v).reduce((a, b) => a + (BUILDINGS[b.type].storage ?? 0), 0) + homesStorage(v))
 }
 
@@ -660,9 +661,9 @@ export function actCost(action: 'home' | 'upgrade' | 'pave' | 'cobble' | 'well',
   return costIn(base, wallsOfAct(action), m)
 }
 
-/** Is building this here reopening an old mine (a nomad world's)? */
+/** Is building this here reopening an old mine, or an old building left standing (a nomad world's)? */
 export function reopens(world: World, s: GameState, v: Village, def: BuildingDef, col: number, row: number): boolean {
-  if (!v.nomad || !def.mine) return false
+  if (!v.nomad) return false
   const m = oldMineAt(world, s, cellIndex(world, col, row))
   return !!m && oldMineKind(world, m) === def.id
 }
@@ -908,6 +909,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       }
       const r = BUILDINGS[b.type].recipes?.find((x) => x.id === ev.recipe)
       if (!r || (r.nomad && !v.nomad)) return "It can't make that"
+      if (r.level && (b.level ?? 1) < r.level) return `Improve it to level ${r.level} first`
       if (r.fitting && r.fitting !== b.fitting) return `Install a ${GOOD_LABEL[r.fitting].toLowerCase()} first`
       return null
     }
@@ -1278,7 +1280,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev0: Ext
         if (!replaced) return 'Something is already built here'
         if (existing.building.type === def.id) return `You already have a ${def.name} here`
       }
-      if (def.needs && !done(v).some((b) => b.type === def.needs)) return `Build a ${BUILDINGS[def.needs].name} first`
+      if (def.needs && !done(v).some((b) => b.type === def.needs && (b.level ?? 1) >= (def.needsLevel ?? 1))) return `Build a ${BUILDINGS[def.needs].name}${def.needsLevel ? ` (level ${def.needsLevel})` : ''} first`
       const cost = buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row }, ev.material)
       // the old building's materials come back first, so they can pay for the new one
       const purse: Village = replaced ? { ...v, goods: { ...v.goods } } : v
@@ -1369,6 +1371,12 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev0: Ext
       if (!def.maxLevel) return `A ${def.name.toLowerCase()} can't be improved`
       if (here.building.progress < 1) return 'Finish building it first'
       if ((here.building.level ?? 1) >= def.maxLevel) return `It's as good as it gets (level ${def.maxLevel})`
+      if (ev.at >= IMPROVE_AT_ONCE_FROM) {
+        const more = improveTokens(p, here.building, [tok.id, ev.tokenId2 ?? ''])
+        if (typeof more === 'string') return more
+        const cost = def.levelCost?.[(here.building.level ?? 1) + 1]
+        if (cost && !hasGoods(v, cost)) return `Level ${(here.building.level ?? 1) + 1} takes ${fmtCost(cost)} too`
+      }
       return null
     }
     case 'deepen': {
@@ -2440,6 +2448,19 @@ function progressInner(s: GameState, p: Player, ev: Extract<GameEvent, { t: 'pro
  *  spent once, wherever it's spent (one task list per person across their worlds: see src/server/ledger.ts). */
 export const tokenKey = (t: { date: ISODate; slot: number }) => `${t.date}:${t.slot}`
 
+/** From this moment a building is raised a level in one go: all the big tasks the level takes (as many as its
+ *  number, less any put toward it before) are spent together, so a level is never left half done. */
+export const IMPROVE_AT_ONCE_FROM = '2026-12-17T12:45:00.000Z'
+/** The other big actions an Improve spends besides the one it's made with (oldest first), or why it can't yet. */
+export function improveTokens(p: Player, b: Building, spent: string[]): string[] | string {
+  const level = (b.level ?? 1) + 1
+  const need = Math.max(1, Math.ceil(level - (b.improving ?? 0) - 1e-9))
+  const more = p.tokens.filter((t) => t.size === 'big' && t.strength >= 1 && !spent.includes(t.id))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.slot - b.slot)
+  if (more.length < need - 1) return `Level ${level} takes ${need} big actions at once: you have ${more.length + 1}`
+  return more.slice(0, need - 1).map((t) => t.id)
+}
+
 function consumeToken(p: Player, id: string) {
   p.tokens = p.tokens.filter((t) => t.id !== id)
 }
@@ -2676,14 +2697,17 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const begun = existing && existing.building.type === def.id && existing.building.progress < 1 ? existing.building : null
       addGoods(v, buildCost(v, def, ev.at, { world, s, col: ev.col, row: ev.row }, begun ? begun.material : ev.material), -k)
       if (old) {
-        // an old mine, shored up again: it digs where it always did, as deep as it went
-        v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), depth: old.depth, reopened: true, ...(ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(old.dig !== i ? { dig: old.dig } : {}) })
-        log(s, ev.at, p.id, `${P(p)} opened up an old ${def.name.toLowerCase()} again, ${old.depth > 1 ? `its shaft still ${old.depth} levels deep` : 'cleared of its rubble'}.`, 'good')
+        // an old mine, shored up again: it digs where it always did, as deep as it went; any other old building
+        // opens again at the level it was left at
+        const kept = old.kind ? ((old.level ?? 1) > 1 ? { level: old.level } : {}) : { depth: old.depth }
+        v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...kept, reopened: true, ...(ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(old.dig !== i ? { dig: old.dig } : {}) })
+        const what = old.kind ? ((old.level ?? 1) > 1 ? `at level ${old.level}` : 'patched up') : old.depth > 1 ? `its shaft still ${old.depth} levels deep` : 'cleared of its rubble'
+        log(s, ev.at, p.id, `${P(p)} opened up an old ${def.name.toLowerCase()} again, ${what}.`, 'good')
         break
       }
       if (existing) existing.building.progress = Math.min(1, existing.building.progress + k)
       // a workshop does nothing until someone picks what it makes (from RAIDS_FROM; '' is nothing picked yet)
-      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(v.nomad && ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(def.herd && ev.at >= LIVESTOCK_FROM ? { herd: emptyFlock() } : {}), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
+      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(v.nomad && ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(def.herd && ev.at >= LIVESTOCK_FROM ? { herd: emptyFlock() } : {}), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: def.startOrder ?? '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
       const b = buildingAt(s, ev.col, ev.row)!.building
       // a crop finished today gives its first crop tomorrow (see shift)
       if (b.progress >= 1 && def.crop) b.builtOn = playerDate(ev.at, p.resetHour, p.tz)
@@ -2734,10 +2758,19 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       break
     }
     case 'improve': {
-      // a level takes as many big tasks as its number
+      // a level takes as many big tasks as its number: from IMPROVE_AT_ONCE_FROM, all of them at once
       const b = buildingAt(s, ev.col, ev.row)!.building
       const level = (b.level ?? 1) + 1
       const name = BUILDINGS[b.type].name.toLowerCase()
+      if (ev.at >= IMPROVE_AT_ONCE_FROM) {
+        const more = improveTokens(p, b, [])
+        if (typeof more !== 'string') for (const id of more) consumeToken(p, id)
+        addGoods(v, BUILDINGS[b.type].levelCost?.[level] ?? {}, -1)
+        delete b.improving
+        b.level = level
+        log(s, ev.at, p.id, `${P(p)} raised the ${name} to level ${level}.`, 'good')
+        break
+      }
       b.improving = round2((b.improving ?? 0) + k)
       if (b.improving + 1e-9 < level) {
         log(s, ev.at, p.id, `${P(p)} worked on the ${name}: ${b.improving} of ${level} big tasks toward level ${level}.`, 'info')
@@ -3322,6 +3355,7 @@ export function upgradeState(s: GameState, world: World, at: string) {
   removeScoutCamps(s, at)
   stockTools(s, at)
   mergeMines(s, at)
+  mergeCokeOvens(s, at)
   seamCoal(s, world)
   moralePercent(s, at)
   shareRumours(s, world)
@@ -3397,6 +3431,17 @@ function mergeMines(s: GameState, at: string) {
   let n = 0
   for (const v of Object.values(s.villages)) for (const b of v.buildings) if (OLD_MINES.has(b.type as string)) { b.type = 'mine'; n++ }
   if (n) log(s, at, null, `The copper, iron and silver mines are all just Mines now: each digs whatever ore lies under it, and grows carts and a headframe tower as the shaft goes deeper. ${n === 1 ? 'The one' : `All ${n}`} standing ${n === 1 ? 'was' : 'were'} renamed; nothing else changed.`, 'info')
+}
+
+/** The coke oven and the charcoal kiln do the same work (fuel baked without air), so they became one building
+ *  (2026-12-17): a charcoal kiln improved to level 2 bakes coke. Every coke oven standing becomes one of those, set
+ *  to coke. */
+function mergeCokeOvens(s: GameState, at: string) {
+  if (s.cokeMerged) return
+  s.cokeMerged = true
+  let n = 0
+  for (const v of Object.values(s.villages)) for (const b of v.buildings) if (b.type === 'coke_oven') { b.type = 'charcoal_kiln'; b.level = 2; b.order = 'coke'; n++ }
+  if (n) log(s, at, null, `Coke ovens and charcoal kilns are one building now: a charcoal kiln at level 2 bakes coal into coke, or wood into charcoal. ${n === 1 ? 'The coke oven standing is' : `The ${n} coke ovens standing are`} level-2 kilns now, still making coke.`, 'info')
 }
 
 /** Tools used to be flags a village made once (`Village.tools`). They are goods now, one a worker, wearing out in use:
@@ -3836,7 +3881,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   // a workshop wagon works at the trade it's fitted for; a forge needs an anvil to work on
   if (b.type === 'workshop_wagon' && !b.fitting) { why('No fitting installed: install a forge, loom, bench, rack or oven', '×0'); return {} }
   if (b.type === 'workshop_wagon' && b.fitting === 'forge_kit' && (v.goods.anvil ?? 0) <= 0) { why('No anvil to work on: buy one from a caravan at a trading post', '×0'); return {} }
-  const options = def0.recipes?.filter((r) => !r.fitting || r.fitting === b.fitting)
+  const options = def0.recipes?.filter((r) => (!r.fitting || r.fitting === b.fitting) && (b.level ?? 1) >= (r.level ?? 1))
   const recipe = options?.length ? options.find((r) => r.id === b.order) ?? options[0] : null
   const crop = def0.crops ? def0.crops.find((c) => c.id === b.order) ?? def0.crops[0] : null
   const def = recipe ? { ...def0, consumes: recipe.consumes, produces: recipe.produces } : crop ? { ...def0, produces: crop.produces } : def0

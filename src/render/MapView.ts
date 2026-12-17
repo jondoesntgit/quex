@@ -27,6 +27,7 @@ import { BUILDINGS, type BuildingId } from '../game/data'
 import type { GameState } from '../game/types'
 import { clayAt, clayRenews, inTerritory, landAt, pollination, territoryCells } from '../game/reducer'
 import { weekSeason } from '../game/calendar'
+import { jobs, needOf } from '../game/workers'
 import { strongholdsOf } from '../game/strongholds'
 import { hasWater } from '../game/water'
 import { isDeposit, MOUNTAIN_TERRAIN } from '../world/land'
@@ -587,6 +588,12 @@ export class MapView {
     }
     /** building hexes' walking grids, by hex */
     const sites = new Map<number, Site>()
+    // a building nobody works in today gives off no smoke or sawdust: the hands every camp or village puts in each
+    const season = input.today ? weekSeason(input.today) : null
+    const worked = new Set<string>()
+    if (season) for (const v of Object.values(state.villages)) for (const [id, n] of Object.entries(jobs(v, season))) if (n > 0) worked.add(id)
+    /** hexes of finished buildings that want hands and have none */
+    const unworked = new Set<number>()
     this.spinners = []
     this.doors = []
     this.smoke.clear()
@@ -615,9 +622,14 @@ export class MapView {
           : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(4, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`
           // a beehive has more skeps at each level
           : b.type === 'beehive' ? `k_beehive${(b.level ?? 1) > 1 ? `_${b.level}` : ''}`
+          // a charcoal kiln at level 2 has brick beehive ovens: the coke oven
+          : b.type === 'charcoal_kiln' && (b.level ?? 1) > 1 ? 'k_coke_oven'
+          // a stable with a hayloft
+          : b.type === 'stable' && (b.level ?? 1) > 1 ? 'k_stable_2'
           // a workshop wagon shows its fitting
           : b.type === 'workshop_wagon' ? `k_workshop_wagon${b.fitting ? `_${b.fitting}` : ''}`
           : this.houses?.tex(`k_${b.type}_${b.order}`) ? `k_${b.type}_${b.order}` : `k_${b.type}` // a workshop shows what it's making
+        if (season && b.progress >= 1 && needOf(b) > 0 && !worked.has(b.id)) unworked.add(i)
         const tents = b.type === 'living_wagon' && b.progress >= 1 && !train ? pitch(TENTS_PER_WAGON) : 0
         const crop = BUILDINGS[b.type].crops && b.order ? CROP_TINT[b.order] : undefined
         // bees fly out to the crops they pollinate, as far as the hive reaches
@@ -649,7 +661,13 @@ export class MapView {
         const key = pl.kind === 'slipway' ? `k_shipyard_r${waterEdge(world, pl.i, W)}` : SPRITE[pl.kind] ?? `k_${pl.kind}`
         things.set(pl.i, { name: own(key, 'f_village') })
       }
-      for (const m of world.nomad.mines) if (revealed.has(m.i) && !things.has(m.i)) things.set(m.i, { name: own('k_mine_old', 'f_mine') })
+      // old buildings left standing: drawn faded (nobody's), at the level they were left at
+      for (const m of world.nomad.mines) if (revealed.has(m.i) && !things.has(m.i)) {
+        const lv = m.level ?? 1
+        const key = m.kind === 'docks' ? `k_docks${lv > 1 ? `_${Math.min(3, lv)}` : ''}_r${shoreEdge(world, m.i, W, (j) => world.cells[j].tier > 0)}`
+          : m.kind === 'beehive' ? `k_beehive${lv > 1 ? `_${lv}` : ''}` : m.kind ? `k_${m.kind}` : 'k_mine_old'
+        things.set(m.i, m.kind ? { name: own(key, BUILDING_SPRITE[m.kind] ?? 'f_hut'), alpha: 0.7 } : { name: own(key, 'f_mine') })
+      }
     }
 
     // cobbled hexes: every village's city (its square, and every hex laid with cobblestone since), and
@@ -1034,7 +1052,7 @@ export class MapView {
           }
           // smoke from a finished building's chimney, furnace or fire: above the building and the hexes behind it
           // (it rises into them), below whatever stands in front of this hex
-          if (!dim && l.alpha === 1 && !ledge && !hearsay.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
+          if (!dim && l.alpha === 1 && !ledge && !hearsay.has(i) && !unworked.has(i)) art.smoke(l.name).forEach((v, n) => this.smoke.add(this.cells, x + v.x, y + v.y, v.size, z(i, 3.03), i * 7 + n, v.dust))
           // bees about a finished beehive (in front of it and the hexes round it)
           if (l.bees && !dim && animate && !hearsay.has(i)) {
             const to = l.bees.to.map((t) => { const q = hexToPixel(t.col, t.row, W); return { x: q.x, y: q.y - world.cells[idx(t.col, t.row)].tier * TP - 6 } })

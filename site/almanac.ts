@@ -6,8 +6,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ACTIONS, BUILDINGS, EAT, FOOD, FOOD_SCALE, FUEL_PEOPLE, GATHER, GOOD_LABEL, GOODS, HABIT_PRESETS, isBulk, KIT,
-  MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, ROAD_TEAM, SIZE_POINTS, STATION_RATE,
+  ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, EAT, FOOD, FOOD_SCALE, FUEL_PEOPLE, GATHER, GOOD_LABEL, GOODS, HABIT_PRESETS, isBulk, KIT,
+  GEM_ODDS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, ROAD_TEAM, SIZE_POINTS, STATION_RATE,
   STREAK_MAX, STREAK_STEP, TOOL_FAMILIES, TOOLS, type BuildingDef, type BuildingId, type Good, type Goods, type TaskSize,
 } from '../src/game/data'
 import { CROP_SEASON, SEASON_WEEKS, type WeekSeason } from '../src/game/calendar'
@@ -123,6 +123,88 @@ export class Almanac {
   }
 
   fact = (name: string) => FACTS[name]
+
+  /** What makes a good: each building (and recipe) that turns out some, with what it takes. Wagons and camp
+   *  buildings only where nothing else makes it, so a settled village's tree isn't doubled by the workshop wagon. */
+  makers(g: Good): { b: BuildingId | 'gather'; takes: Goods; label?: string }[] {
+    const all: { b: BuildingId | 'gather'; takes: Goods; label?: string; camp?: boolean }[] = []
+    for (const def of Object.values(BUILDINGS)) {
+      if (def.legacy) continue
+      const camp = !!def.wagon || !!def.camp
+      // a smelting station's orders name no ore: it works the ores that go to it, with charcoal
+      const ores = def.smelts ? Object.fromEntries([...(Object.keys(ORES) as Good[]).filter((o) => ORES[o]!.station === def.id).map((o) => [o, 1]), ['charcoal', 1]]) : {}
+      for (const r of def.recipes ?? []) if (r.produces[g]) all.push({ b: def.id, takes: Object.keys(r.consumes).length ? r.consumes : ores, label: r.level ? `level ${r.level}` : r.fitting ? GOOD_LABEL[r.fitting].toLowerCase() : undefined, camp })
+      if (!def.recipes && (def.produces?.[g] || SEASONS.some((x) => def.seasonal?.[x]?.[g]))) all.push({ b: def.id, takes: def.consumes ?? {}, camp })
+      if (def.crops?.some((c) => c.produces[g])) all.push({ b: def.id, takes: {}, label: def.crops.find((c) => c.produces[g])!.name.toLowerCase(), camp })
+      if (def.mine && def.resource && (ORES[g] || g === 'coal')) all.push({ b: def.id, takes: {} })
+    }
+    if (g === 'stone') all.push({ b: 'quarry', takes: {} })
+    if (g === 'marble') all.push({ b: 'quarry', takes: {}, label: 'level 3' })
+    for (const [ore, o] of Object.entries(ORES) as [Good, NonNullable<(typeof ORES)[Good]>][]) {
+      if (o.metal === g || o.byproduct?.[g]) all.push({ b: o.station, takes: { [ore]: 1, charcoal: 1 }, label: o.with ? `${GOOD_LABEL[ore].toLowerCase()} roasted at a ${BUILDINGS[o.with].name.toLowerCase()}` : undefined })
+    }
+    if (Object.values(GATHER).includes(g)) all.push({ b: 'gather', takes: {} })
+    const settled = all.filter((m) => !m.camp)
+    return settled.length ? settled : all
+  }
+
+  /** How a good is made (or a building built), traced back to what comes out of the ground: a Mermaid flowchart.
+   *  Goods are rounded, buildings square; an arrow runs from what a building takes to what it makes. */
+  tree = (name: string): string | undefined => {
+    const root = GOODS.includes(name as Good) ? { good: name as Good } : BUILDINGS[name as BuildingId] ? { building: name as BuildingId } : null
+    if (!root) return undefined
+    const q = (x: string) => x.replace(/"/g, '#quot;')
+    const gid = (g: string) => `g_${g}`, bid = (b: string) => `b_${b}`
+    const goods = new Set<Good>(), blds = new Set<BuildingId | 'gather'>(), edges = new Set<string>()
+    const flow = (from: string, to: string, label?: string, dotted = false) => edges.add(`${from} ${dotted ? '-.->' : '-->'}${label ? `|${q(label)}|` : ''} ${to}`)
+    const seen = new Set<Good>()
+    const visit = (g: Good) => {
+      goods.add(g)
+      if (seen.has(g)) return
+      seen.add(g)
+      for (const m of this.makers(g)) {
+        blds.add(m.b)
+        flow(bid(m.b), gid(g), m.label)
+        for (const x of Object.keys(m.takes) as Good[]) { flow(gid(x), bid(m.b)); visit(x) }
+      }
+    }
+    if (root.building) {
+      blds.add(root.building)
+      for (const g of Object.keys(BUILDINGS[root.building].cost) as Good[]) { flow(gid(g), bid(root.building), 'built from', true); visit(g) }
+    } else visit(root.good!)
+    const top = root.good ? gid(root.good) : bid(root.building!)
+    const lines = ['flowchart LR',
+      ...[...blds].map((b) => b === 'gather' ? `  ${bid(b)}["Gathered by hand"]:::bld` : `  ${bid(b)}["${q(BUILDINGS[b].name)}"]:::bld`),
+      ...[...goods].map((g) => `  ${gid(g)}(["${q(GOOD_LABEL[g])}"]):::good`),
+      ...[...edges].map((e) => `  ${e}`),
+      ...[...blds].filter((b) => b !== 'gather').map((b) => `  click ${bid(b)} "${buildingPath(b as BuildingId)}"`),
+      ...[...goods].map((g) => `  click ${gid(g)} "${goodPath(g)}"`),
+      '  classDef bld font-weight:bold,stroke-width:2px',
+      `  style ${top} stroke-width:3px`]
+    const title = root.good ? GOOD_LABEL[root.good] : BUILDINGS[root.building!].name
+    return `<figure class="tree" data-pagefind-ignore><figcaption>${esc(title)}</figcaption><pre class="mermaid">\n${esc(lines.join('\n'))}\n</pre></figure>`
+  }
+
+  /** Whether a good is made from other goods (so it has a tree worth drawing). */
+  hasTree = (g: Good) => this.makers(g).some((m) => Object.keys(m.takes).length > 0)
+
+  /** A building's levels: what each takes, and what it unlocks. */
+  levels(def: BuildingDef): string {
+    if (def.mine) {
+      const rows = [2, 3, 4].filter((d) => DEEPEN_COST[d]).map((d) => `<tr><td>${d}</td><td>${this.amounts(DEEPEN_COST[d], true)}</td><td>${d <= MAX_DEPTH ? '' : 'nomad world only. '}${DEPTH_YIELD[d] ? `×${DEPTH_YIELD[d]} ore a night (nomad world)` : ''}${GEM_ODDS[d] ? `, rough gems ${Math.round(GEM_ODDS[d] * 100)}% of nights` : ''}</td></tr>`).join('')
+      return `<h2>Levels</h2>
+<p>Sink the shaft a level at a time (a big task; in the nomad world a level takes as many big tasks as its number). Each level reaches ore the one above doesn't.</p>
+<div class="table"><table><thead><tr><th>Level</th><th>Shoring</th><th>Gives</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    }
+    if (!def.maxLevel) return ''
+    const rows = Array.from({ length: def.maxLevel - 1 }, (_, k) => k + 2).map((lv) => {
+      const opens = (def.recipes ?? []).filter((r) => r.level === lv).map((r) => esc(r.name))
+      return `<tr><td>${lv}</td><td>${lv} big</td><td>${def.levelCost?.[lv] ? this.amounts(def.levelCost[lv]!, true) : 'nothing more'}</td><td>${opens.length ? `Makes ${opens.join(', ')}` : ''}</td></tr>`
+    }).join('')
+    return `<h2>Levels</h2>
+<p>Raise it a level with the <a href="/almanac/actions/">Improve</a> action: all the big tasks for the level at once, and the goods. What each level does is in the description above.</p>
+<div class="table"><table><thead><tr><th>Level</th><th>Tasks</th><th>Goods</th><th>Opens</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  }
 
   sidebar(here: string): string {
     const item = (path: string, title: string) => `<li><a href="${path}"${path === here ? ' aria-current="page"' : ''}>${esc(title)}</a></li>`
@@ -253,7 +335,7 @@ ${legacy.length ? `<h2>No longer built</h2><p>${legacy.map((b) => this.building(
     const recipes = def.recipes ? `<h2>What it makes</h2>
 <p>It makes one thing at a time: tap it in the game to choose.</p>
 <div class="table"><table><thead><tr><th>Order</th><th>A full night makes</th><th>From</th></tr></thead><tbody>
-${def.recipes.map((r) => `<tr><td>${esc(r.name)}</td><td>${this.amounts(r.produces)}</td><td>${this.amounts(r.consumes)}</td></tr>`).join('')}
+${def.recipes.map((r) => `<tr><td>${esc(r.name)}${r.level ? ` (level ${r.level})` : ''}</td><td>${this.amounts(r.produces)}</td><td>${this.amounts(r.consumes)}</td></tr>`).join('')}
 </tbody></table></div>` : ''
     const usedBy = Object.values(BUILDINGS).filter((b) => b.needs === def.id || b.upgrades === def.id)
     return {
@@ -264,6 +346,7 @@ ${def.legacy ? '<p class="note">No longer built: villages that have one keep it.
 <p class="lede">${inline(esc(def.blurb))}</p>
 <dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 ${recipes}
+${this.levels(def)}
 ${usedBy.length ? `<p>Leads to: ${usedBy.map((b) => this.building(b.id)).join(', ')}.</p>` : ''}
 <p class="muted">A full night is a perfect day's work with a full crew; your score, morale, tools and the weather scale it. The game's morning report shows each step.</p>`,
     }
@@ -331,6 +414,7 @@ ${[...GOODS].sort((a, b) => GOOD_LABEL[a].localeCompare(GOOD_LABEL[b])).map((g) 
       body: `<p class="crumbs"><a href="/almanac/">Almanac</a> › <a href="/almanac/goods/">Goods</a></p>
 <h1>${this.icon(g, 32)} ${esc(GOOD_LABEL[g])}</h1>
 <dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+${this.hasTree(g) ? `<h2>How it's made</h2>\n${this.tree(g)}` : ''}
 ${!made.length && !gathered.length ? '<p class="muted">Not made in any village: it comes from trade, loot or newcomers\' packs.</p>' : ''}`,
     }
   }

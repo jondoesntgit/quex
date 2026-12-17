@@ -18,7 +18,7 @@ import { islandOf } from '../world/modes'
 import { rngFor } from '../world/rng'
 import type { Place, World } from '../world/types'
 import { campsOf } from './camps'
-import { CAMP_RADIUS, oldMineAt } from './nomad'
+import { CAMP_RADIUS, oldMineAt, oldSiteText } from './nomad'
 import type { GameState, ISODate, Village } from './types'
 
 /** Places whose folk will talk. */
@@ -102,7 +102,7 @@ export function rumourAt(world: World, s: GameState, v: Village, place: number, 
     for (const m of world.nomad!.mines) {
       const c = world.cells[m.i]
       if (oldMineAt(world, s, m.i) && unseen(c.col, c.row) && near(c))
-        out.push({ kind: 'mine', col: c.col, row: c.row, radius: 2, text: `There's an old ${world.cells[m.dig].resource === 'stone' ? 'quarry' : 'mine'} ${where(c)}, worked out at the top and left: it would open again for a little timber.` })
+        out.push({ kind: 'mine', col: c.col, row: c.row, radius: 2, text: m.kind ? `There's ${oldSiteText(world, m)}, ${where(c)}, standing empty: it would open again for a little timber.` : `There's an old ${world.cells[m.dig].resource === 'stone' ? 'quarry' : 'mine'} ${where(c)}, worked out at the top and left${m.depth > 1 ? `, its shaft still ${m.depth} levels deep` : ''}: it would open again for a little timber.` })
     }
   }
   if (p.kind === 'mine') { silver(); mines(); dragon() }

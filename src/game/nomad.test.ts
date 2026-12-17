@@ -344,6 +344,30 @@ describe('trading posts, castles, old mines and the forge wagon', () => {
     expect(v.goods.timber).toBe(3)
   })
 
+  it('old lumber camps, lodges, beehives and docks stand on every settled island, and open again at their level', () => {
+    const olds = world.nomad!.mines.filter((m) => m.kind)
+    for (const kind of ['lumber_camp', 'hunting_lodge', 'beehive', 'docks'] as const) expect(olds.some((m) => m.kind === kind), kind).toBe(true)
+    expect(world.nomad!.mines.filter((m) => !m.kind).every((m) => m.depth >= 3)).toBe(true)
+    const { s, v, p } = setup()
+    const m = olds.find((x) => x.kind === 'lumber_camp')!
+    const c = world.cells[m.i]
+    for (const [dc, dr] of [[0, 2], [0, -2], [2, 0], [-2, 0], [1, 2], [-1, -2]]) {
+      v.col = c.col + dc; v.row = c.row + dr
+      if (!campProblem(world, s, landFn(world, s), null, v.col, v.row)) break
+    }
+    v.buildings = []
+    setWork(world, s)
+    v.goods = { timber: 5, planks: 2 }
+    p.tokens = []
+    const e = ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'build', col: c.col, row: c.row, building: 'lumber_camp' })
+    expect(buildSiteError(world, s, v, BUILDINGS.lumber_camp, c.col, c.row)).toBeNull()
+    expect(validate(s, world, e)).toBeNull()
+    apply(s, world, e)
+    const b = v.buildings.find((x) => x.type === 'lumber_camp')!
+    expect(b).toMatchObject({ reopened: true, level: 3 })
+    expect(v.goods.timber).toBe(3)
+  })
+
   it('a workshop wagon fitted with a forge needs an anvil, and wears it down', () => {
     const { s, v } = setup()
     v.buildings.push({ id: 'forge', type: 'workshop_wagon', col: v.col, row: v.row - 1, progress: 1, order: 'helmets', fitting: 'forge_kit' })
@@ -752,7 +776,8 @@ describe('weight and beds', () => {
     const { carried, carryCap } = await import('./nomad')
     const { s, v } = setup()
     seeAll(s)
-    expect(carryCap(v)).toBe(500 + 200 + 2000)
+    // (and the chests: 400 lb in the hearth wagon, 800 in the living wagon, for finished goods)
+    expect(carryCap(v)).toBe(500 + 200 + 2000 + 400 + 800)
     expect(carried(v)).toBeLessThanOrEqual(carryCap(v))
     // oxen walk: they weigh nothing on the wagons
     const before = carried(v)

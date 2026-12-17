@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, MUSHROOMS, FOOD, FOOD_SCALE, GATHER, GEM_ODDS, GOOD_LABEL, HEADS, kitCount, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { CART_LOAD, DONKEY_LOAD, LEADS } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
-import { fmtLb, shown, STEP, stepOf } from '../game/units'
+import { fmtLb, perStep, qtyOf, shown, shownStock, STEP, stepOf } from '../game/units'
 import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanNights, nightAfter, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
@@ -378,7 +378,8 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
           <span className="muted">{here.building.order === '' ? 'Making nothing yet: pick what it makes' : 'Making:'}</span>
           {BUILDINGS[here.building.type].recipes!.filter((r) => (!r.nomad || v.nomad) && (!r.fitting || r.fitting === here.building.fitting)).map((r) => {
             const on = here.building.order !== '' && (here.building.order ?? BUILDINGS[here.building.type].recipes![0].id) === r.id
-            return <button key={r.id} className={`btn ${on ? 'primary' : ''}`} title={`${fmtCost(r.consumes)} → ${fmtGoods(r.produces)} a night`}
+            const locked = !!r.level && (here.building.level ?? 1) < r.level
+            return <button key={r.id} className={`btn ${on ? 'primary' : ''}`} disabled={locked} title={locked ? `Improve it to level ${r.level} first` : `${fmtCost(r.consumes)} → ${fmtGoods(r.produces)} a night`}
               onClick={() => !on && void game.dispatch({ t: 'order', id: eventId(), at: game.now().toISOString(), playerId: p.id, building: here.building.id, recipe: r.id })}>{r.name}</button>
           })}
         </div>
@@ -403,9 +404,16 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       {here && here.building.type === 'beehive' && here.building.progress >= 1 && (
         <p className="muted" style={{ margin: '4px 0' }}>
           🐝 Level {here.building.level ?? 1}: the bees work everything within {hiveReach(here.building)} hex{hiveReach(here.building) === 1 ? '' : 'es'} (anyone's orchards +40%, berries +20%, garden plots +15%, flax +10%; not in winter).
-          {(here.building.level ?? 1) < 3 && ` Improving it to level ${(here.building.level ?? 1) + 1} (${(here.building.level ?? 1) + 1} big tasks${here.building.improving ? `, ${here.building.improving} done` : ''}) adds more skeps, and the bees reach ${(here.building.level ?? 1) + 1} hexes.`}
+          {(here.building.level ?? 1) < 3 && ` At level ${(here.building.level ?? 1) + 1} it has more skeps, and the bees reach ${(here.building.level ?? 1) + 1} hexes.`}
         </p>
       )}
+      {here && here.building.progress >= 1 && BUILDINGS[here.building.type].maxLevel && (() => {
+        // the next level: all its big tasks at once, and what it costs
+        const def = BUILDINGS[here.building.type], lv = here.building.level ?? 1
+        if (lv >= def.maxLevel!) return <p className="muted" style={{ margin: '4px 0' }}>Level {lv}, as high as it goes.</p>
+        const need = Math.max(1, Math.ceil(lv + 1 - (here.building.improving ?? 0) - 1e-9)), cost = def.levelCost?.[lv + 1]
+        return <p className="muted" style={{ margin: '4px 0' }}>Level {lv} of {def.maxLevel}. Improve it to level {lv + 1} with {need} big action{need === 1 ? '' : 's'} at once{cost ? ` and ${fmtCost(cost)}` : ''}.</p>
+      })()}
       {here && BUILDINGS[here.building.type].mine && <Shaft game={game} i={digHex(world, here.building)} depth={here.building.depth ?? 1} sinking={here.building.sinking ?? 0} beds={!!here.building.beds} />}
       {here && BUILDINGS[here.building.type].smelts && here.village.id === v.id && <Works game={game} p={p} station={here.building.type} />}
       {dungeon && (
@@ -770,7 +778,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
   const stepper = (state: Record<string, number>, set: (x: Record<string, number>) => void, g: Good, all = false) => (
     <span className="row">
       <button className="btn icon" onClick={() => set({ ...state, [g]: Math.max(0, (state[g] ?? 0) - stepOf(g)) })}>−</button>
-      <b style={{ width: 24, textAlign: 'center' }}>{state[g] ?? 0}</b>
+      <b style={{ minWidth: 24, textAlign: 'center' }}>{qtyOf(g, state[g] ?? 0)}</b>
       <button className="btn icon" disabled={left(g) < stepOf(g) || weight + WEIGHT[g] * stepOf(g) > carry.cap} onClick={() => set({ ...state, [g]: (state[g] ?? 0) + stepOf(g) })}>+</button>
       {all && <button className="btn small" disabled={most(g) < 1} title="As many as there are and it carries" onClick={() => set({ ...state, [g]: (state[g] ?? 0) + most(g) })}>All</button>}
     </span>
@@ -821,7 +829,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       </p>
       {foods.length ? foods.map((g) => (
         <div key={`f-${g}`} className="row" style={{ justifyContent: 'space-between' }}>
-          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shown(v.goods[g] ?? 0, STEP)} · wagon loads, {FOOD[g]!.value} rations each)</span></span>
+          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shownStock(g, v.goods[g] ?? 0)} rations, by {shown(FOOD[g]!.value * stepOf(g), STEP)})</span></span>
           {stepper(food, setFood, g)}
         </div>
       )) : <p className="muted" style={{ margin: 0 }}>No food in store to pack.</p>}
@@ -830,7 +838,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       {!welcome && last && Object.keys(load).length === 0 && <button className="btn small" style={{ marginBottom: 4 }} onClick={() => setLoad(Object.fromEntries(Object.entries(last).map(([g, n]) => [g, Math.min(n, Math.floor(v.goods[g as Good] ?? 0))]).filter(([, n]) => (n as number) > 0)))}>Same as last time: {fmtGoods(last)}</button>}
       {have.map((g) => (
         <div key={g} className="row" style={{ justifyContent: 'space-between' }}>
-          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({shown(v.goods[g] ?? 0, STEP)} · {WEIGHT[g]} lb each)</span></span>
+          <span><Icon name={g} /> {GOOD_LABEL[g]} <span className="muted">({FOOD[g] ? `${shownStock(g, v.goods[g] ?? 0)} rations` : shown(v.goods[g] ?? 0, STEP)} · {perStep(g).weight})</span></span>
           {stepper(load, setLoad, g, true)}
         </div>
       ))}

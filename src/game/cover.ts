@@ -1,8 +1,10 @@
 /** Where a nomad camp's goods are, and the weather and the goblins on what's left out.
  *
  *  A camp keeps its goods in its wagons. The hearth, living and store wagons are covered (canvas); a workshop wagon's
- *  bed and a cart are open. Each night the goods are stowed: what spoils in the rain (RAIN_SPOILS) under canvas
- *  first, then the rest by worth (the dearest under cover); then the open carts; what's left lies on the ground. A
+ *  bed and a cart are open. Each night the goods are stowed: finished goods (tools, kit, clothes, fittings: see
+ *  isFinished) in the chests of the hearth and living wagons, and nowhere else under cover; then what spoils in the
+ *  rain (RAIN_SPOILS) under canvas, then the rest by worth (the dearest under cover); then the open carts; what's left
+ *  lies on the ground. A
  *  camp hay barn keeps HAY_BARN loads of hay dry while the camp is by it.
  *
  *  In the open (an open cart or the ground), what spoils in the rain loses RAIN_ROT a night (hay HAY_ROT). On the
@@ -12,15 +14,21 @@
  *  handcart, pushed by two people, carrying HANDCART. Carts away with a caravan carry nothing at home.
  *
  *  Pure, like the rest of the rules. Settled worlds don't use any of this. */
-import { BUILDINGS, LIVESTOCK, type Good, type Goods } from './data'
+import { BUILDINGS, goodKind, isBulk, LIVESTOCK, type Good, type Goods } from './data'
 import { VALUE, WAGON_LB, WEIGHT } from './market'
 import { distance } from '../world/hex'
 import { rngFor } from '../world/rng'
 import { dogJobs, WATCH_ALL, WATCH_CUT } from './livestock'
 import type { Building, GameState, Village } from './types'
 
-/** Pounds the hearth wagon carries (covered). */
+/** Pounds the hearth wagon carries (covered), and the finished goods its chest keeps besides. */
 export const HEARTH_CARRY = 500
+export const HEARTH_CHEST = 400
+/** Made things that are raw stuff for another trade, not finished goods: they ride in the store wagons. */
+const MATERIALS: readonly Good[] = ['cloth', 'linen', 'leather', 'copper', 'iron', 'pig_iron', 'bronze', 'steel', 'silver', 'lead', 'pitch', 'gunpowder', 'shot', 'cannonballs', 'cannon', 'ram', 'siege_tower', 'sea_ship']
+/** Finished goods: what's made to be used (tools, kit, clothes and shoes, fittings, wheels, tents) and treasures.
+ *  They're kept in the chests of the hearth and living wagons (HEARTH_CHEST, a living wagon's `chest`). */
+export const isFinished = (g: Good) => (goodKind(g) === 'made' || goodKind(g) === 'treasure') && !isBulk(g) && !MATERIALS.includes(g)
 /** What a cart carries pulled by an ox or a donkey, and pushed by hand. */
 export const CART_CARRY = 1000
 export const HANDCART = 300
@@ -68,16 +76,18 @@ export const pullers = (v: Village) => Math.max(0, Math.floor(v.goods.ox ?? 0) -
 /** What `n` carts carry with the beasts there are (the rest pushed by hand). */
 export const cartCarry = (v: Village, n: number) => Math.min(n, pullers(v)) * CART_CARRY + Math.max(0, n - pullers(v)) * HANDCART
 
-/** What the camp's wagons hold: under canvas, and in the open (wagon beds and the carts at home). */
-export function holds(v: Village, at?: string): { covered: number; open: number } {
-  let covered = HEARTH_CARRY, open = 0
+/** What the camp's wagons hold: finished goods in the chests, the rest under canvas, and in the open (wagon beds
+ *  and the carts at home). */
+export function holds(v: Village, at?: string): { chest: number; covered: number; open: number } {
+  let covered = HEARTH_CARRY, open = 0, chest = HEARTH_CHEST
   for (const b of finished(v)) {
     const def = BUILDINGS[b.type]
     if (!def.wagon || b.type === 'cart') continue
+    chest += def.chest ?? 0
     if (isOpen(b)) open += def.carries ?? 0
     else covered += def.carries ?? 0
   }
-  return { covered, open: open + cartCarry(v, cartsHome(v, at)) }
+  return { chest, covered, open: open + cartCarry(v, cartsHome(v, at)) }
 }
 
 /** The camp's own barns within reach (`near` says what's in reach). */
@@ -85,12 +95,12 @@ const barnsNear = (v: Village, near: (b: Building) => boolean) => finished(v).fi
 /** Oxen and donkeys sheltered from goblins in the barns. */
 export const barnBeasts = (v: Village, near: (b: Building) => boolean) => barnsNear(v, near) * BARN_BEASTS
 
-export interface Stowed { covered: Goods; open: Goods; ground: Goods; barn: Goods }
+export interface Stowed { chest: Goods; covered: Goods; open: Goods; ground: Goods; barn: Goods }
 
 /** Where each good is tonight: rain-spoilers under canvas first, the dearest first, then the open carts, then the
  *  ground (the cheapest for its weight end up there). Animals walk, and aren't stowed. */
 export function stow(v: Village, near: (b: Building) => boolean, at?: string): Stowed {
-  const out: Stowed = { covered: {}, open: {}, ground: {}, barn: {} }
+  const out: Stowed = { chest: {}, covered: {}, open: {}, ground: {}, barn: {} }
   const left: Goods = {}
   for (const [g, n] of Object.entries(v.goods) as [Good, number][]) if (n > 0 && WEIGHT[g] > 0 && !LIVESTOCK.includes(g) && g !== 'sea_ship') left[g] = n
   const room = holds(v, at)
@@ -109,14 +119,16 @@ export function stow(v: Village, near: (b: Building) => boolean, at?: string): S
   // the barns first: hay, then the rest that spoils in the rain (the barn is the place for bulk)
   const barnLb = barnsNear(v, near) * HAY_BARN * WAGON_LB
   if (barnLb > 0) fill(out.barn, barnLb, ['hay', ...(Object.keys(left) as Good[]).filter((g) => g !== 'hay' && RAIN_SPOILS.includes(g)).sort((a, b) => worth(a) - worth(b))])
+  // finished goods in the chests, the dearest first; what doesn't fit can't go in with the freight
+  fill(out.chest, room.chest, (Object.keys(left) as Good[]).filter(isFinished).sort((a, b) => worth(b) - worth(a)))
   const goods = (Object.keys(left) as Good[]).filter((g) => (left[g] ?? 0) > 1e-9)
   const wet = goods.filter((g) => RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
   const dry = goods.filter((g) => !RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
-  fill(out.covered, room.covered, [...wet, ...dry])
+  fill(out.covered, room.covered, [...wet, ...dry.filter((g) => !isFinished(g))])
   // in the open: the dry goods first (they come to no harm there), then what's left of the wet
   fill(out.open, room.open, [...dry, ...wet])
   for (const [g, n] of Object.entries(left) as [Good, number][]) if (n > 1e-6) out.ground[g] = r2(n)
-  for (const k of ['covered', 'open', 'ground', 'barn'] as const) for (const [g, n] of Object.entries(out[k])) if (!((n ?? 0) > 0.005)) delete out[k][g as Good]
+  for (const k of ['chest', 'covered', 'open', 'ground', 'barn'] as const) for (const [g, n] of Object.entries(out[k])) if (!((n ?? 0) > 0.005)) delete out[k][g as Good]
   return out
 }
 

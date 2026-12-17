@@ -55,4 +55,36 @@ describe('beehives', () => {
     expect(hive.level).toBe(3)
     expect(improve()).toMatch(/as good as it gets/)
   })
+
+  it('from IMPROVE_AT_ONCE_FROM, a level needs all its big tasks at once', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    const hive = at({ type: 'beehive' }, 0)
+    v.buildings.push(hive)
+    const LATER = '2026-12-18T15:00:00.000Z'
+    const give = (k: number, size: 'big' | 'medium' = 'big') => { for (let j = 0; j < k; j++) s.players.ann.tokens.push({ id: `u${++n}`, size, strength: 1, date: '2026-12-18', slot: j }) }
+    const improve = () => {
+      const tok = s.players.ann.tokens.find((t) => t.size === 'big')!
+      const ev = { t: 'act', id: `b${++n}`, at: LATER, playerId: 'ann', tokenId: tok.id, action: 'improve', col: hive.col, row: hive.row } as GameEvent
+      const err = validate(s, world, ev)
+      if (!err) apply(s, world, ev)
+      return err
+    }
+    s.players.ann.tokens = []
+    v.goods = { ...v.goods, timber: 10, planks: 10 }
+    give(1); give(1, 'medium')
+    expect(improve()).toMatch(/takes 2 big actions at once: you have 1/)
+    expect(hive.level ?? 1).toBe(1)
+    give(2)
+    expect(improve()).toBeNull()
+    expect(hive.level).toBe(2)
+    // both spent, one big and the medium left
+    expect(s.players.ann.tokens.map((t) => t.size).sort()).toEqual(['big', 'medium'])
+    give(1)
+    expect(improve()).toMatch(/takes 3 big actions at once: you have 2/)
+    give(1)
+    expect(improve()).toBeNull()
+    expect(hive.level).toBe(3)
+    expect(s.players.ann.tokens.map((t) => t.size)).toEqual(['medium'])
+  })
 })

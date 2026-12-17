@@ -86,7 +86,7 @@ interface Kind {
   size: number
 }
 
-import { stableRoom, STABLE_HOLDS } from './livestock'
+import { HAYLOFT_HOLDS, stableRoom, STABLE_HOLDS } from './livestock'
 export const KINDS: Record<MerchantKind, Kind> = {
   ship: {
     name: 'Sea traders', blurb: 'A trading ship from over the horizon.', size: 1.4,
@@ -375,7 +375,7 @@ export function barterProblem(world: World, s: GameState, v: Village, date: ISOD
   if (beasts && !v.nomad) {
     const room = stableRoom(v) - Math.floor(v.goods.ox ?? 0) - Math.floor(v.goods.donkey ?? 0) + (ev.give.ox ?? 0) + (ev.give.donkey ?? 0)
     if (!stableRoom(v)) return 'Build a stable first, to keep them in'
-    if (beasts > room) return `Your stables have room for ${Math.max(0, room)} more (${STABLE_HOLDS} oxen and donkeys a stable)`
+    if (beasts > room) return `Your stables have room for ${Math.max(0, room)} more (${STABLE_HOLDS} oxen and donkeys a stable, ${HAYLOFT_HOLDS} with a hayloft)`
   }
   if (ev.give.sheep) return 'Your sheep are in their pens: herders buy wool, cheese and meat, not the flock'
   if (!m.docked && [...Object.keys(ev.give), ...Object.keys(ev.take)].some((g) => VESSELS.includes(g as Good))) return 'Boats and ships change hands only with a merchant ship, tied up at a harbour'

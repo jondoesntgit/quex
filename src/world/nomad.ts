@@ -7,13 +7,13 @@
  *   4. the waste: a bare landing and nobody else (no villages, no herders); the trains build a ship at the slipway on its east
  *      shore to cross the last sea;
  *   5. the far shore: a bare landing, and Dawnhaven, the goal, on its west side not far inland; a castle beyond.
- *  Old mines are scattered over every island. Each island's places are on its biggest piece of land, so a train
+ *  Old mines are scattered over every island, and old lumber camps, hunting lodges, beehives and docks left standing. Each island's places are on its biggest piece of land, so a train
  *  can always roll from one crossing to the next. */
 import { distance, spiral } from './hex'
 import { cellLand, hasTrees, isOpen, isVillageSite } from './land'
 import { NOMAD_SEAS, type NomadSpec } from './modes'
 import { rngFor } from './rng'
-import type { Cell, Ferry, Lair, NomadWorld, NpcRoad, OldMine, Place } from './types'
+import type { Cell, Ferry, Lair, NomadWorld, NpcRoad, OldBuilding, OldMine, Place } from './types'
 
 /** How far from the start point a player may begin. */
 export const START_RADIUS = 10
@@ -261,7 +261,8 @@ export function placeNomad(seed: string, spec: NomadSpec, cells: Cell[], W: numb
     for (let m = 0; m < 3 && spots.length; m++) {
       const s = spots.splice(Math.floor(rng() * spots.length), 1)[0]
       if (mines.some((o) => distance(cells[o.i], cells[s.i]) < 16 || o.i === s.i) || taken(s.i, 5) || distance(cells[s.i], start) <= START_RADIUS) { m--; continue }
-      s.depth = rng() < 0.4 ? 2 : 1
+      // deep shafts left behind: worth a train's while to stop and work (the draw kept, so nothing else moves)
+      s.depth = rng() < 0.2 ? 4 : 3
       mines.push(s)
     }
   }
@@ -294,7 +295,36 @@ export function placeNomad(seed: string, spec: NomadSpec, cells: Cell[], W: numb
   }
 
   layOutPlaces(seed, places, mines, lairs, cells, W, H, nbrs)
+  mines.push(...oldBuildings())
   return { world: { start, goal: places[0], places, ferries, mines, roads }, lairs }
+
+  /** Buildings left standing at a high level on each island, clear of the places, their streets, the roads, the
+   *  mines and the lairs: worth moving the camp beside. Their own random stream, laid out after everything else, so
+   *  nothing else on the map moves for them. */
+  function oldBuildings(): OldMine[] {
+    const rr = rngFor(seed, 'nomad-old-buildings')
+    const out: OldMine[] = []
+    const busy = new Set<number>([...places.flatMap((p) => [p.i, ...(p.hexes ?? [])]), ...roads.flatMap((r) => r.path), ...mines.flatMap((m) => [m.i, m.dig])])
+    const clear = (i: number) => !busy.has(i) && !taken(i, 5) && distance(cells[i], start) > START_RADIUS + 4
+      && ![...mines, ...out].some((m) => distance(cells[m.i], cells[i]) < 8) && !lairs.some((l) => distance(cells[i], l) < 6)
+    const terr = (i: number) => cellLand(cells[i]).terrain
+    const KINDS: { kind: OldBuilding; level: number; n: number; ok: (k: number, i: number) => boolean }[] = [
+      { kind: 'lumber_camp', level: 3, n: 2, ok: (k, i) => on(k, i) && terr(i) === 'forest' },
+      { kind: 'hunting_lodge', level: 1, n: 2, ok: (k, i) => on(k, i) && ['forest', 'tundra', 'savannah'].includes(terr(i)) },
+      { kind: 'beehive', level: 3, n: 1, ok: (k, i) => on(k, i) && ['grass', 'meadow', 'savannah'].includes(terr(i)) && !hasTrees(cellLand(cells[i])) },
+      { kind: 'docks', level: 3, n: 1, ok: (k, i) => cells[i].tier === 0 && cells[i].terrain === 'shallow' && nbrs(i).some((j) => on(k, j) && isOpen(cellLand(cells[j]))) },
+    ]
+    for (let k = 0; k < mains.length; k++) for (const o of KINDS) {
+      const spots = all.filter((i) => o.ok(k, i))
+      for (let m = 0; m < o.n && spots.length;) {
+        const i = spots.splice(Math.floor(rr() * spots.length), 1)[0]
+        if (!clear(i)) continue
+        out.push({ i, dig: i, depth: 1, kind: o.kind, level: o.level })
+        m++
+      }
+    }
+    return out
+  }
 
   /** The easiest way over the land from one hex to another on the same island (null: none). */
   function roadPath(from: number, to: number, ok: (i: number) => boolean): number[] | null {

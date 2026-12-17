@@ -29,7 +29,7 @@ import { TodosPage } from './Todos'
 import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 import { VacationFor } from './VacationFor'
-import { GOBLIN_REACH, RAIN_SPOILS, barnBeasts, cartsAway, goblinsNear, holds, stow } from '../game/cover'
+import { GOBLIN_REACH, RAIN_SPOILS, barnBeasts, cartsAway, goblinsNear, holds, isFinished, stow } from '../game/cover'
 import { Livestock } from './Livestock'
 import { Routes } from './Routes'
 import { donkeysOf, oxenOf } from '../game/livestock'
@@ -1251,7 +1251,9 @@ function Stowage({ game, v }: { game: Game; v: Village }) {
   const away = cartsAway(v, game.now().toISOString())
   return (
     <div style={{ margin: '4px 0' }}>
+      {line('In the chests (finished goods)', st.chest, ` (${h.chest.toLocaleString('en')} lb: the hearth wagon and each living wagon)`)}
       {line('Under canvas', st.covered, ` (${h.covered.toLocaleString('en')} lb)`)}
+      {Object.keys(st.open).concat(Object.keys(st.ground)).some((g) => isFinished(g as Good)) && <p className="deal-no" style={{ margin: '2px 0' }}>The chests are full: some finished goods are out in the carts or on the ground. Another living wagon has room for {BUILDINGS.living_wagon.chest} lb more.</p>}
       {line('In the barn', st.barn)}
       {line('In open carts and wagon beds', st.open, ` (${h.open.toLocaleString('en')} lb)`)}
       {line('On the ground', st.ground)}

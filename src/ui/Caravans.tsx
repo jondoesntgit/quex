@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { fmtGoods, returnCap, validate } from '../game/reducer'
 import type { Caravan, Player } from '../game/types'
-import { GOOD_LABEL, type Good, type Goods } from '../game/data'
-import { WEIGHT, weightOf } from '../game/market'
-import { shown } from '../game/amount'
-import { fmtLb, stepOf } from '../game/units'
+import { FOOD, GOOD_LABEL, type Good, type Goods } from '../game/data'
+import { weightOf } from '../game/market'
+import { fmtLb, perStep, qtyOf, shownStock, stepOf } from '../game/units'
 import { eventId, type Game } from '../app/store'
 import { Icon } from './Icon'
 import { sendAgain, useGame } from './helpers'
@@ -49,10 +48,10 @@ function SendBack({ game, p, c, onDone }: { game: Game; p: Player; c: Caravan; o
       <p className="muted" style={{ margin: '2px 0' }}>Their crew carries these home for you: no action needed. Room left: {fmtLb(Math.max(0, cap - used))}.</p>
       {goods.map(([g, n]) => (
         <div key={g} className="row barter-row">
-          <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shown(n, 0.01)}</span><small className="muted">{WEIGHT[g]} lb each</small></span></span>
+          <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shownStock(g, n)}{FOOD[g] ? ' rations' : ''}</span><small className="muted">{perStep(g).weight}</small></span></span>
           <span className="row stepper">
             <button className="btn icon" onClick={() => step(g, -1)}>−</button>
-            <b className="qty">{load[g] ?? 0}</b>
+            <b className="qty">{qtyOf(g, load[g] ?? 0)}</b>
             <button className="btn icon" disabled={(load[g] ?? 0) + stepOf(g) > Math.floor(n)} onClick={() => step(g, 1)}>+</button>
           </span>
         </div>

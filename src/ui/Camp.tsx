@@ -4,7 +4,7 @@ import { useState } from 'react'
  *  road, move a wagon here, pull a building down. */
 import { BUILDINGS, FITTINGS, GOOD_LABEL, type ActionKind, type Fitting } from '../game/data'
 import { buildingAt, cellIndex, fmtCost, landFn, refundOf } from '../game/reducer'
-import { SHIP_COST, ferryShut, shipLeft, CAMP_RADIUS, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldMineKind, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
+import { SHIP_COST, ferryShut, shipLeft, CAMP_RADIUS, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldSiteText, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
 import { appetite, campPasture, grassLeft, penPasture } from '../game/graze'
 import { PASTURE } from '../game/herds'
 import { VALUE } from '../game/market'
@@ -123,7 +123,7 @@ export function CampCard({ game, p, col, row, ask, notify }: {
           </div>
         )
       })()}
-      {old && <p className="deposit" style={{ margin: '4px 0' }}>⛏ An old {oldMineKind(world, old) === 'quarry' ? 'quarry' : 'mine'}, worked out at the top and left long ago{old.depth > 1 ? `: its shaft still goes ${old.depth} levels down` : ''}. Opening it again costs {fmtCost(REOPEN_COST)} (a medium task): Build… here.</p>}
+      {old && <p className="deposit" style={{ margin: '4px 0' }}>{old.kind ? '🏚' : '⛏'} {(t => t[0].toUpperCase() + t.slice(1))(oldSiteText(world, old))}, {old.kind ? 'left standing long ago' : 'worked out at the top and left long ago'}. Opening it again costs {fmtCost(REOPEN_COST)} (a medium task): Build… here{old.kind ? ', and it is yours at the level it was left at' : ''}.</p>}
       {grass !== null && <p className="muted" style={{ margin: '4px 0' }}>🌾 Pasture: {grass >= 0.995 ? 'lush' : grass < 0.05 ? 'grazed bare' : `${Math.round(grass * 100)}% of its grass left`}. It grows back over two weeks.</p>}
       {isHearth && v.trek && (
         <>

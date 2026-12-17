@@ -20,6 +20,17 @@ export { shown, shownCost, STEP } from './amount'
 export const stepFor = (_g: Good) => STEP
 /** A stored amount in the units it's shown in (rations for food), rounded down: see shown. */
 export const shownStock = (g: Good, n: number) => shown(rationsOf(g, n), stepFor(g))
+/** A count of a good as a trade screen shows it: food in rations (however many loads it is), the rest as counted. */
+export const qtyOf = (g: Good, n: number) => (FOOD[g] ? shown(rationsOf(g, n), 0.01) : n)
+/** "per 10 rations · 2 lb a ration" for food, "each · 50 lb each" for the rest: the price and weight of one step. */
+export function perStep(g: Good): { per: string; weight: string } {
+  const k = stepOf(g)
+  if (FOOD[g]) {
+    const lb = WEIGHT[g] / FOOD[g]!.value
+    return { per: `per ${shown(rationsOf(g, k), 0.01)} rations`, weight: `${lb >= 1 ? Math.round(lb * 10) / 10 : Math.round(lb * 100) / 100} lb a ration` }
+  }
+  return { per: k > 1 ? `per ${k}` : 'each', weight: `${WEIGHT[g]} lb each` }
+}
 /** An amount of one good: food in rations, bulk in loads. */
 export function fmtAmount(g: Good, n: number): string {
   if (FOOD[g]) return `${shownStock(g, n)} rations`

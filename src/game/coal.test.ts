@@ -69,6 +69,37 @@ describe('coke, pig iron and steel', () => {
     expect(night(s).steel ?? 0).toBeGreaterThan(0)
   })
 
+  it('a charcoal kiln bakes coke only once improved to level 2 (6 bricks, 2 stone); coke ovens become such kilns', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 'k', type: 'charcoal_kiln', col: 0, row: 0, progress: 1 })
+    expect(run(s, { t: 'order', id: `o${++n}`, at: AT, playerId: 'ann', building: 'k', recipe: 'coke' })).toMatch(/level 2 first/)
+    v.goods = { timber: 4, coal: 4 }
+    const first = night(s)
+    expect(first.charcoal ?? 0).toBeGreaterThan(0)
+    expect(first.coke ?? 0).toBe(0)
+    const k = v.buildings.find((b) => b.id === 'k')!
+    // improving it takes 2 big actions at once and the bricks and stone
+    const LATER = '2026-12-18T15:00:00.000Z'
+    s.players.ann.tokens = [0, 1].map((j) => ({ id: `big${j}`, size: 'big' as const, strength: 1, date: '2026-12-18', slot: j }))
+    const improve = { t: 'act', id: `i${++n}`, at: LATER, playerId: 'ann', tokenId: 'big0', action: 'improve', col: k.col, row: k.row } as GameEvent
+    v.goods = { bricks: 5, stone: 2 }
+    expect(validate(s, world, improve)).toMatch(/takes 6 bricks, 2 stone too/)
+    v.goods = { bricks: 6, stone: 2 }
+    expect(run(s, improve)).toBeNull()
+    expect(k.level).toBe(2)
+    expect(v.goods.bricks ?? 0).toBe(0)
+    expect(run(s, { t: 'order', id: `o${++n}`, at: AT, playerId: 'ann', building: 'k', recipe: 'coke' })).toBeNull()
+    v.goods = { coal: 4 }
+    expect(night(s).coke ?? 0).toBeGreaterThan(0)
+    // the one-time merge
+    delete s.cokeMerged
+    v.buildings.push({ id: 'c', type: 'coke_oven', col: 0, row: 1, progress: 1 })
+    upgradeState(s, world, AT)
+    expect(v.buildings.find((b) => b.id === 'c')).toMatchObject({ type: 'charcoal_kiln', level: 2, order: 'coke' })
+  })
+
   it('a steelworks can burn charcoal instead of coke', () => {
     const s = setup()
     const v = s.villages.v_ann

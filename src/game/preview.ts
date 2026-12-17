@@ -239,7 +239,7 @@ export function outcome(world: World, s: GameState, p: Player, action: ActionKin
       const def = BUILDINGS[extra.building!]
       if (!def) break
       const cost = buildCost(v, def, at, { world, s, col, row }, extra.material)
-      if (reopens(world, s, v, def, col, row)) out.notes.push('An old mine, worked out at the top and left long ago: it opens again cheaply, as deep as it went.')
+      if (reopens(world, s, v, def, col, row)) out.notes.push(def.mine ? 'An old mine, worked out at the top and left long ago: it opens again cheaply, as deep as it went.' : `An old ${def.name.toLowerCase()} left standing: it opens again cheaply, at the level it was left at.`)
       const old = buildingAt(s, col, row)
       if (old && old.village.id === v.id && old.building.type !== def.id) {
         const back = refundOf(v, old.building, at)

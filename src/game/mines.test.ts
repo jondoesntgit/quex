@@ -31,7 +31,7 @@ describe('a nomad world\'s mines, level by level', () => {
     const i = oreHex()
     const c = world.cells[i]
     v.buildings.push({ id: 'm', type: 'mine', col: c.col, row: c.row, progress: 1 })
-    v.goods = { timber: 100, planks: 100 }
+    v.goods = { timber: 100, planks: 100, bricks: 100 }
     const deepen = () => {
       const id = `t${++n}`
       s.players.ann.tokens.push({ id, size: 'big', strength: 1, date: '2026-12-07', slot: 0 })

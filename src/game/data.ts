@@ -200,7 +200,8 @@ export const DEEP_DIG = 0.25
 /** How deep a mine's shaft can go, in levels. */
 export const MAX_DEPTH = 3
 /** Shoring timber for sinking a shaft to level 2, 3. */
-export const DEEPEN_COST: Record<number, Goods> = { 2: { timber: 4, planks: 2 }, 3: { timber: 6, planks: 4 }, 4: { timber: 8, planks: 6 } }
+/** Shoring a shaft a level deeper; the fourth level's winding engine stands in a brick engine house. */
+export const DEEPEN_COST: Record<number, Goods> = { 2: { timber: 4, planks: 2 }, 3: { timber: 6, planks: 4 }, 4: { timber: 8, planks: 6, bricks: 6 } }
 /** A nomad world's mines go down to level 4, and each level takes as many big tasks as its number (a new mine is
  *  1, level 2 two more, 3 three, 4 four: ten in all). Deeper shafts bring up more for the same crew (DEPTH_YIELD)
  *  and turn up rough gems now and then (GEM_ODDS, a night). */
@@ -293,6 +294,8 @@ export interface BuildingDef {
   wagon?: boolean
   /** pounds of goods a wagon carries (see carryCap) */
   carries?: number
+  /** a living wagon's chests: pounds of finished goods it keeps (tools, kit, clothes, fittings; see cover.ts) */
+  chest?: number
   /** a wagon open to the weather: what spoils in the rain isn't safe in it (see cover.ts) */
   open?: boolean
   /** only a nomad camp builds one (it doesn't roll with the train) */
@@ -309,6 +312,12 @@ export interface BuildingDef {
   upgrades?: BuildingId
   /** how many levels it can be raised to with the Improve action (see BUILDING_LEVELS) */
   maxLevel?: number
+  /** goods an Improve to a level takes, besides its big tasks, by the level it raises it to */
+  levelCost?: Partial<Record<number, Goods>>
+  /** the level the building it `needs` must be at (unset: any) */
+  needsLevel?: number
+  /** what a building with recipes makes when it's new (unset: nothing until it's ordered) */
+  startOrder?: string
   popCap?: number
   /** no longer built (replaced); existing ones carry on */
   legacy?: boolean
@@ -358,7 +367,7 @@ export function cropYield(def: BuildingDef, order: string | undefined, season: W
 }
 
 /** One thing a workshop can make: what goes in and what comes out in a night's shift. */
-export interface Recipe { id: string; name: string; consumes: Goods; produces: Goods; /** only made in a nomad world */ nomad?: boolean; /** a workshop wagon's: made only with this fitting installed */ fitting?: Fitting }
+export interface Recipe { id: string; name: string; consumes: Goods; produces: Goods; /** only made in a nomad world */ nomad?: boolean; /** only from this level of the building */ level?: number; /** a workshop wagon's: made only with this fitting installed */ fitting?: Fitting }
 /** What a workshop wagon can be fitted with: each a good, installed and taken out with a small action. */
 export const FITTINGS = ['forge_kit', 'loom', 'workbench', 'smoking_rack', 'field_oven'] as const
 export type Fitting = (typeof FITTINGS)[number]
@@ -427,9 +436,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'cornbread', name: 'Cornbread', consumes: { maize: 6 }, produces: { cornbread: 4 } },
       { id: 'quern', name: 'Querns', consumes: { stone: 1 }, produces: { quern: 3 } },
     ] }),
-  beehive: B({ id: 'beehive', name: 'Beehives', role: 'farm', size: 'medium', cost: { timber: 1, planks: 1 }, terrain: ['grass', 'meadow', 'savannah', 'hills'], produces: {}, seasonal: { spring: { honey: 0.1 }, summer: { honey: 0.3 }, autumn: { honey: 0.15 } }, maxLevel: 3, blurb: 'Straw skeps and a beekeeper. A little honey, but the bees pollinate what grows round about: orchards bear 40% more, berries 20%, garden plots 15%, flax 10% (wheat, barley and maize are wind-pollinated: no help). The bees reach as many hexes as the hives\' level: 1 (the hexes round it), 2, then 3 (improve: 2 big tasks for level 2, 3 for level 3); any village\'s crops, not just yours. Not in winter.' }),
+  beehive: B({ id: 'beehive', name: 'Beehives', role: 'farm', size: 'medium', cost: { timber: 1, planks: 1 }, terrain: ['grass', 'meadow', 'savannah', 'hills'], produces: {}, seasonal: { spring: { honey: 0.1 }, summer: { honey: 0.3 }, autumn: { honey: 0.15 } }, maxLevel: 3, levelCost: { 2: { timber: 1, planks: 1 }, 3: { planks: 2, timber: 1 } }, blurb: 'Straw skeps and a beekeeper. A little honey, but the bees pollinate what grows round about: orchards bear 40% more, berries 20%, garden plots 15%, flax 10% (wheat, barley and maize are wind-pollinated: no help). The bees reach as many hexes as the hives\' level: 1 (the hexes round it), 2, then 3 (improve: 2 big tasks for level 2, 3 for level 3); any village\'s crops, not just yours. Not in winter.' }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
-  irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, maxLevel: 2, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back. Improve it to level 2 (2 big tasks) and it is manured: 30% more grain, as far as your animals\' dung goes (it takes 10 a night).' }),
+  irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, maxLevel: 2, levelCost: { 2: { stone: 2, timber: 1 } }, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back. Improve it to level 2 (2 big tasks) and it is manured: 30% more grain, as far as your animals\' dung goes (it takes 10 a night).' }),
   // port
   shore_fishery: B({ id: 'shore_fishery', name: 'Shore fishery', role: 'port', size: 'medium', cost: { timber: 2 }, nearTerrain: ['shallow', 'ocean'], river: true, produces: { fish: 3 }, blurb: 'Lines and shellfish, about 3 rations a worker; on the shore or a river. Fishing spears make it 5, boats 10.' }),
   mason: B({ id: 'mason', name: "Mason's yard", role: 'mining', size: 'medium', cost: { timber: 3, stone: 2 }, recipes: [
@@ -442,7 +451,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'cure', name: 'Cured meat', consumes: { game: 2, salt: 18, timber: 0.5 }, produces: { cured_meat: 18 } },
     ] }),
   salt_pans: B({ id: 'salt_pans', name: 'Salt pans', role: 'port', size: 'medium', cost: { stone: 3 }, terrain: ['beach', 'desert'], produces: { salt: 1.5 * SALT_PER_OLD }, blurb: 'Salt preserves food (one pinch to a ration) and trades well.' }),
-  docks: B({ id: 'docks', name: 'Docks', role: 'port', size: 'big', cost: { planks: 6, stone: 2 }, shallows: true, produces: { fish: 4.5 }, maxLevel: 3, blurb: 'A pier of planks out into the shallows, a big crew on the water. Improve it: level 2 puts up a smokehouse on the quay (half the catch comes in smoked, and keeps), level 3 bigger boats and nets (30% more fish for the same crew). Spears and boats raise its catch like the shore fishery\'s.' }),
+  docks: B({ id: 'docks', name: 'Docks', role: 'port', size: 'big', cost: { planks: 6, stone: 2 }, shallows: true, produces: { fish: 4.5 }, maxLevel: 3, levelCost: { 2: { timber: 4, stone: 2 }, 3: { planks: 6, ashlar: 2, cloth: 2 } }, blurb: 'A pier of planks out into the shallows, a big crew on the water. Improve it: level 2 puts up a smokehouse on the quay (half the catch comes in smoked, and keeps), level 3 bigger boats and nets (30% more fish for the same crew). Spears and boats raise its catch like the shore fishery\'s.' }),
   harbour: B({ id: 'harbour', name: 'Harbour', role: 'port', size: 'big', cost: { planks: 10, iron: 3, cloth: 2, pitch: 2 }, shallows: true, blurb: 'A quay out over the shallows for ocean trade: the big merchant ships tie up here, and NPC trade is at its best rates.' }),
   shipyard: B({ id: 'shipyard', name: 'Shipyard', role: 'port', size: 'big', cost: { planks: 8, timber: 6, iron: 2 }, nearTerrain: ['shallow', 'ocean'], blurb: 'On the shore, with a slipway down into the water. Hulls are built on land and launched: boats for your fishers and your coast.',
     recipes: [
@@ -456,8 +465,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   mine: B({ id: 'mine', name: 'Mine', role: 'mining', size: 'big', cost: { timber: 6, planks: 2 }, resource: ['copper', 'iron', 'silver', 'coal'], mountain: true, mine: true, blurb: 'Digs whatever ore lies under it: copper (malachite, then chalcopyrite), iron (limonite, hematite, then black magnetite), silver (galena) or coal (with a little sulfur from the pyrite in deep seams). Sink the shaft deeper, level by level, to reach richer ore (a timbered shaft at level 2, a headframe tower at 3). Mine carts from a smithy speed the miners.' }),
   kiln: B({ id: 'kiln', name: 'Brick kiln', role: 'mining', size: 'medium', cost: { stone: 3 }, consumes: { clay: 2, timber: 0.5 }, produces: { bricks: 2 }, blurb: 'Fired bricks from river clay.' }),
   // coal and steel: the end of the metal ladder
-  coke_oven: B({ id: 'coke_oven', name: 'Coke oven', role: 'mining', size: 'medium', cost: { bricks: 6, stone: 2 }, consumes: { coal: 2 }, produces: { coke: 1, pitch: 0.25 }, blurb: 'Beehive ovens bake coal without air: the gases burn off (and heat the ovens), leaving coke, a hard clean fuel for the blast furnace, and coal tar, which is pitch.' }),
-  blast_furnace: B({ id: 'blast_furnace', name: 'Blast furnace', role: 'mining', size: 'big', cost: { stone: 10, bricks: 8, iron: 2 }, needs: 'coke_oven', blurb: 'A tall stone stack fed from the top with iron ore, coke and stone (the flux, which carries the dirt off as slag), blown hard from below: pig iron runs out at the foot, far more of it than a bloomery fired hot. Put in an order for which ore.',
+  // (no longer built: a charcoal kiln at level 2 bakes coke; the ones standing became those, see mergeCokeOvens)
+  coke_oven: B({ id: 'coke_oven', name: 'Coke oven', role: 'mining', size: 'medium', cost: { bricks: 6, stone: 2 }, consumes: { coal: 2 }, produces: { coke: 1, pitch: 0.25 }, legacy: true, blurb: 'Beehive ovens bake coal without air: the gases burn off (and heat the ovens), leaving coke, a hard clean fuel for the blast furnace, and coal tar, which is pitch.' }),
+  blast_furnace: B({ id: 'blast_furnace', name: 'Blast furnace', role: 'mining', size: 'big', cost: { stone: 10, bricks: 8, iron: 2 }, needs: 'charcoal_kiln', needsLevel: 2, blurb: 'A tall stone stack fed from the top with iron ore, coke and stone (the flux, which carries the dirt off as slag), blown hard from below: pig iron runs out at the foot, far more of it than a bloomery fired hot. Put in an order for which ore.',
     recipes: [
       { id: 'hematite', name: 'Hematite', consumes: { iron_ore: 2, coke: 1, stone: 0.5 }, produces: { pig_iron: 1.2 } },
       { id: 'magnetite', name: 'Magnetite', consumes: { magnetite: 2, coke: 1.25, stone: 0.5 }, produces: { pig_iron: 1.5 } },
@@ -479,14 +489,18 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   bronze_foundry: B({ id: 'bronze_foundry', name: 'Bronze foundry', role: 'mining', size: 'big', cost: { bricks: 6, copper: 2 }, consumes: { copper: 1.8, tin: 0.2, charcoal: 1 }, produces: { bronze: 2 }, blurb: 'Copper plus traded tin, about 9:1.' }),
   // forestry
   forager_camp: B({ id: 'forager_camp', name: 'Foraging camp', role: 'forestry', size: 'medium', cost: { timber: 1 }, terrain: ['forest', 'swamp', 'tundra'], produces: { berries: 1.5, game: 1 }, blurb: 'Berries, deadwood, game.' }),
-  lumber_camp: B({ id: 'lumber_camp', name: 'Lumber camp', role: 'forestry', size: 'medium', cost: { stone: 1 }, terrain: ['forest'], produces: { timber: 3 }, maxLevel: 3, blurb: 'Logs for everyone, felled tree by tree: its own hex first, then the nearest woods round it, out to 1 hex (2 and 3 once improved). The woods grow back each winter; cut them harder than that and they thin out, and with no trees in reach it cuts nothing.' }),
+  lumber_camp: B({ id: 'lumber_camp', name: 'Lumber camp', role: 'forestry', size: 'medium', cost: { stone: 1 }, terrain: ['forest'], produces: { timber: 3 }, maxLevel: 3, levelCost: { 2: { timber: 2, planks: 2 }, 3: { planks: 4, iron: 1 } }, blurb: 'Logs for everyone, felled tree by tree: its own hex first, then the nearest woods round it, out to 1 hex (2 and 3 once improved). The woods grow back each winter; cut them harder than that and they thin out, and with no trees in reach it cuts nothing.' }),
   hunting_lodge: B({ id: 'hunting_lodge', name: 'Hunting lodge', role: 'forestry', size: 'medium', cost: { timber: 4 }, terrain: ['forest', 'tundra', 'savannah'], produces: { game: 4, leather: 1 }, blurb: 'A small crew in a rich forest brings in about 4 rations a worker, taken from the game within two hexes (never the last of it). Bows make it 6, muskets 8.' }),
-  charcoal_kiln: B({ id: 'charcoal_kiln', name: 'Charcoal kiln', role: 'forestry', size: 'medium', cost: { stone: 3, clay: 2 }, consumes: { timber: 2 }, produces: { charcoal: 2, pitch: 0.25 }, blurb: 'Charcoal for the miners, and the pine tar that runs off it: pitch, to caulk boats and ships.' }),
+  charcoal_kiln: B({ id: 'charcoal_kiln', name: 'Charcoal kiln', role: 'forestry', size: 'medium', cost: { stone: 3, clay: 2 }, maxLevel: 2, levelCost: { 2: { bricks: 6, stone: 2 } }, startOrder: 'charcoal', blurb: 'Wood baked under earth without air: charcoal for the miners, and the pine tar that runs off it, pitch, to caulk boats and ships. Improve it to level 2 (2 big tasks, 6 bricks and 2 stone) and it gets brick beehive ovens that take coal too: coke for the blast furnace, and coal tar (pitch). Coal or wood, it is the same work: the gases burn off and leave clean fuel. Put in an order for which.',
+    recipes: [
+      { id: 'charcoal', name: 'Charcoal', consumes: { timber: 2 }, produces: { charcoal: 2, pitch: 0.25 } },
+      { id: 'coke', name: 'Coke', consumes: { coal: 2 }, produces: { coke: 1, pitch: 0.25 }, level: 2 },
+    ] }),
   sawmill: B({ id: 'sawmill', name: 'Sawmill', role: 'forestry', size: 'big', cost: { timber: 6, copper: 2 }, riverWoods: true, consumes: { timber: 4 }, produces: { planks: 4 }, blurb: 'Any metal blade works; better metal, more planks. Beside a river, a water wheel drives the saw: it gets through three times the timber in a shift. Planks weigh half what the logs did, so a caravan carries twice as many. On a river through the woods, it goes up among the trees with no felling first.' }),
   // herding
   pen: B({ id: 'pen', name: 'Sheep pen', role: 'herding', size: 'medium', cost: { timber: 3 }, terrain: ['hills', 'meadow', 'savannah', 'grass'], produces: { wool: 2 }, herd: true, blurb: 'Keeps a flock of sheep, bought from the herders (it starts empty): wool and cheese all year, mutton at the autumn cull. 5 rations a worker, net of winter feed. The flock grows by half a year but only as far as the pasture within a hex of a well or pen allows.' }),
   dairy: B({ id: 'dairy', name: 'Dairy', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, produces: { cheese: 22.5 }, consumes: { salt: 22.5 }, legacy: true, blurb: 'Cheese keeps, so it trades well. Each ration takes a pinch of salt. (The sheep pen makes cheese now.)' }),
-  stable: B({ id: 'stable', name: 'Stable', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, blurb: 'Keeps up to 16 oxen and donkeys (bought from herders, under Livestock), with a stable hand to every 8; they breed each spring as far as there is room. On a caravan each person leads 3 donkeys (200 lb each) or drives an ox cart from a cart shed.' }),
+  stable: B({ id: 'stable', name: 'Stable', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, maxLevel: 2, levelCost: { 2: { planks: 4, timber: 2 } }, blurb: 'Improve it to level 2 for a hayloft (2 big tasks, 4 planks and 2 timber): fodder over their heads, and room for 24. Keeps up to 16 oxen and donkeys (bought from herders, under Livestock), with a stable hand to every 8; they breed each spring as far as there is room. On a caravan each person leads 3 donkeys (200 lb each) or drives an ox cart from a cart shed.' }),
   cart_shed: B({ id: 'cart_shed', name: 'Cart shed', role: 'herding', size: 'medium', cost: { planks: 4, timber: 2 }, needs: 'stable', blurb: 'Carts for your oxen: each pair pulls a cart carrying 1,000 lb on a caravan, where there are roads to roll on.' }),
   // powder and siege: the end of the ladder
   nitre_beds: B({ id: 'nitre_beds', name: 'Nitre beds', role: 'herding', size: 'medium', cost: { timber: 3, clay: 2 }, needs: 'pen', produces: { saltpetre: 0.5 }, blurb: 'Heaps of dung, turned and watered for weeks: saltpetre crystallises out. It runs on your animals\' dung: a full night takes 20 (a sheep gives 1, a donkey 2, an ox 3), and with less it works that much slower.' }),
@@ -539,7 +553,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { id: 'mail', name: 'Mail shirts', consumes: { iron: 2, charcoal: 1 }, produces: { mail: 1 } },
     ] }),
   // a nomad camp's wagons: they go where the hearth wagon goes (see nomad.ts)
-  living_wagon: B({ id: 'living_wagon', name: 'Living wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 3, cloth: 2 }, wagon: true, popCap: 6, carries: 200, blurb: 'A covered wagon with bunks under its canvas: it sleeps 6, and up to 3 tents are pitched round it when the train makes camp (4 to a tent). It carries 200 lb besides, and rolls with the train.' }),
+  living_wagon: B({ id: 'living_wagon', name: 'Living wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 3, cloth: 2 }, wagon: true, popCap: 6, carries: 200, chest: 800, blurb: 'A covered wagon with bunks under its canvas: it sleeps 6, and up to 3 tents are pitched round it when the train makes camp (4 to a tent). Its chests keep 800 lb of finished goods (tools, kit, clothes and shoes, fittings, wheels and tents): the only place they are safe besides the hearth wagon. It carries 200 lb more besides, and rolls with the train.' }),
   cart: B({ id: 'cart', name: 'Cart', role: 'any', size: 'medium', cost: { wheel: 2, planks: 2 }, wagon: true, open: true, blurb: 'An open two-wheeled cart: pulled by an ox or a donkey (one the big wagons don\'t need) it carries 1,000 lb, pushed by two people 300. Spare carts carry your caravans to other camps. No cover: what spoils in the rain goes under canvas first.' }),
   hay_barn: B({ id: 'hay_barn', name: 'Barn', role: 'any', size: 'medium', cost: { timber: 4, planks: 2 }, camp: true, blurb: 'A roofed barn by the camp: while you camp beside it, it keeps 10 loads dry (hay first, then grain, flour, wool, cloth and the like) and shelters 8 oxen or donkeys from goblins. It stays here when the train moves on, so what\'s in it has to fit in the wagons then (or stay behind).' }),
   store_wagon: B({ id: 'store_wagon', name: 'Store wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 4, cloth: 1 }, wagon: true, carries: 2000, blurb: 'A big freight wagon under canvas: it carries 2,000 lb (about 1,000 rations of grain, or 2 loads of hay). It rolls with the train.' }),
@@ -649,7 +663,7 @@ export const ACTIONS: Record<ActionKind, { size: TaskSize; name: string; blurb: 
   home: { size: 'medium', name: 'Build a home', blurb: 'A cottage or town house in your city.' },
   work: { size: 'small', name: 'Work it', blurb: "Put in an extra shift: it makes a night's worth now, if it has what it needs." },
   mushrooms: { size: 'small', name: 'Lay mushroom beds', blurb: 'Once a mine\'s first level is worked out, lay mushroom beds in the old galleries: one worker grows 3 rations of dried mushrooms a night, light to carry and they keep.' },
-  improve: { size: 'big', name: 'Improve', blurb: 'Raise a building a level: each level takes as many big tasks as its number (level 2: two).' },
+  improve: { size: 'big', name: 'Improve', blurb: 'Raise a building a level: each level takes as many big tasks as its number (level 2: two), all spent at once, so save them up.' },
   deepen: { size: 'big', name: 'Sink the shaft', blurb: 'Dig your mine a level deeper, shored up with timber, to reach more ore.' },
   caravan: { size: 'medium', name: 'Caravan', blurb: 'Send goods to a neighbour as a gift: they keep them. (To barter, trade with the merchants who call.)' },
   troops: { size: 'medium', name: 'Send troops', blurb: "Lend people, weapons and armour to a neighbour's palisade, with food to live on." },

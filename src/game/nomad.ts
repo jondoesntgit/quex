@@ -17,7 +17,7 @@
  *  Pure (the server and every screen agree). Takes the land as a function, so as not to depend on the reducer. */
 import { distance, neighbours, spiral } from '../world/hex'
 import { hasTrees, MOUNTAIN_TERRAIN, type Land } from '../world/land'
-import type { Ferry, Place, World } from '../world/types'
+import type { Ferry, OldMine, Place, World } from '../world/types'
 import { addDays, isSabbath, playerDate } from './calendar'
 import { NOMAD_SEAS, NOMAD_SIZE } from '../world/modes'
 import { BUILDINGS, type Good, type Goods } from './data'
@@ -454,8 +454,15 @@ export function oldMineAt(world: World, s: GameState, i: number) {
   if (Object.values(s.villages).some((v) => v.buildings.some((b) => b.col === c.col && b.row === c.row))) return null
   return m
 }
-/** Which kind of mine an old one is: a quarry for stone, else a mine. */
-export const oldMineKind = (world: World, m: { dig: number }) => (world.cells[m.dig].resource === 'stone' ? 'quarry' : 'mine')
+/** Which building an old one is: an old building's own kind, else a quarry for stone, else a mine. */
+export const oldMineKind = (world: World, m: OldMine) => m.kind ?? (world.cells[m.dig].resource === 'stone' ? 'quarry' : 'mine')
+/** "An old mine, its shaft still 3 levels deep" / "An old lumber camp, left at level 3": what a player is told of it. */
+export function oldSiteText(world: World, m: OldMine): string {
+  const kind = oldMineKind(world, m)
+  const name = kind === 'mine' || kind === 'quarry' ? kind : BUILDINGS[kind].name.toLowerCase()
+  if (!m.kind) return `an old ${name}${m.depth > 1 ? `, its shaft still ${m.depth} levels deep` : ''}`
+  return `an old ${name}${(m.level ?? 1) > 1 ? `, left at level ${m.level}` : ''}`
+}
 
 // ------------------------------------------------------------------ shared buildings
 /** In a nomad world buildings are shared: a camp can put its people to work in any finished building that stands
@@ -538,7 +545,7 @@ export function tentsPitched(v: Village): number {
 /** Pounds a camp's wagons carry: the hearth wagon and each finished wagon. */
 export function carryCap(v: Village, at?: string): number {
   const h = holds(v, at)
-  return h.covered + h.open
+  return h.chest + h.covered + h.open
 }
 /** Pounds of goods a camp has to carry. */
 export function carried(v: Village): number {

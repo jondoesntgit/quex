@@ -1,13 +1,12 @@
-import { shown } from '../game/amount'
 import { useState } from 'react'
-import { GOOD_LABEL, type Good, type Goods } from '../game/data'
+import { FOOD, GOOD_LABEL, type Good, type Goods } from '../game/data'
 import { playerDate } from '../game/calendar'
-import { CARAVAN_ROADS, COPPER_PER_SILVER, WAGON_ROADS, WEIGHT, inCopper, askFor, bidFor, merchants, VESSELS, reach, weigh, type Merchant } from '../game/market'
+import { CARAVAN_ROADS, COPPER_PER_SILVER, WAGON_ROADS, inCopper, askFor, bidFor, merchants, VESSELS, reach, weigh, type Merchant } from '../game/market'
 import { validate } from '../game/reducer'
 import type { Player } from '../game/types'
 import { eventId, type Game } from '../app/store'
 import { Icon } from './Icon'
-import { fmtLb, stepOf } from '../game/units'
+import { fmtAmount, fmtLb, perStep, qtyOf, shownStock, stepOf } from '../game/units'
 
 const n1 = (x: number) => (Math.round(x * 10) / 10).toString()
 /** A worth in coin: "0.25 copper", "4 copper", "1.2 silver". */
@@ -59,7 +58,7 @@ export function Market({ game, p }: { game: Game; p: Player }) {
                   <span><b>{x.name}</b> <span className="muted">· {terms(x.sell)}</span></span>
                   <button className="btn" disabled={!wares.length} onClick={() => setOpen(x.kind)}>Trade</button>
                 </div>
-                <div className="muted">{wares.length ? wares.map(([g, n]) => `${n} ${GOOD_LABEL[g].toLowerCase()}`).join(', ') : 'Sold out for today.'}</div>
+                <div className="muted">{wares.length ? wares.map(([g, n]) => `${fmtAmount(g, n)}${FOOD[g] ? ' of' : ''} ${GOOD_LABEL[g].toLowerCase()}`).join(', ') : 'Sold out for today.'}</div>
                 <div className="muted">Carries up to {fmtLb(x.cap)} · pays double for a little {x.wants.map((g) => GOOD_LABEL[g].toLowerCase()).join(', ')}</div>
               </li>
             )
@@ -110,10 +109,10 @@ function Barter({ game, p, m, onBack }: { game: Game; p: Player; m: Merchant; on
       {theirs.length === 0 && <p className="muted">Sold out for today.</p>}
       {theirs.map(([g, n]) => (
         <div key={g} className="row barter-row">
-          <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{n}</span><small className="muted">{cu(askFor(m, g) * stepOf(g))} {stepOf(g) > 1 ? `per ${stepOf(g)}` : 'each'} · {WEIGHT[g]} lb each</small></span></span>
+          <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shownStock(g, n)}{FOOD[g] ? ' rations' : ''}</span><small className="muted">{cu(askFor(m, g) * stepOf(g))} {perStep(g).per} · {perStep(g).weight}</small></span></span>
           <span className="row stepper">
             <button className="btn icon" onClick={() => step(setTake, take, g, -1, n)}>−</button>
-            <b className="qty">{take[g] ?? 0}</b>
+            <b className="qty">{qtyOf(g, take[g] ?? 0)}</b>
             <button className="btn icon" disabled={(take[g] ?? 0) >= n} onClick={() => step(setTake, take, g, 1, n)}>+</button>
           </span>
         </div>
@@ -127,10 +126,10 @@ function Barter({ game, p, m, onBack }: { game: Game; p: Player; m: Merchant; on
         const wanted = m.wants.includes(g)
         return (
           <div key={g} className="row barter-row">
-            <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shown(n, 0.01)}</span>{left > 0 ? <span className="want"> wanted: {left} more at double</span> : wanted && (m.premium[g] ?? 0) > 0 ? <span className="want"> wanted</span> : null}<small className="muted">{cu(bidFor(m, g, left > 0) * stepOf(g))} {stepOf(g) > 1 ? `per ${stepOf(g)}` : 'each'}{left > 0 && `, then ${cu(bidFor(m, g) * stepOf(g))}`} · {WEIGHT[g]} lb each</small></span></span>
+            <span className="barter-label"><Icon name={g} /> <span>{GOOD_LABEL[g]} <span className="muted">×{shownStock(g, n)}{FOOD[g] ? ' rations' : ''}</span>{left > 0 ? <span className="want"> wanted: {qtyOf(g, left)}{FOOD[g] ? ' rations' : ''} more at double</span> : wanted && (m.premium[g] ?? 0) > 0 ? <span className="want"> wanted</span> : null}<small className="muted">{cu(bidFor(m, g, left > 0) * stepOf(g))} {perStep(g).per}{left > 0 && `, then ${cu(bidFor(m, g) * stepOf(g))}`} · {perStep(g).weight}</small></span></span>
             <span className="row stepper">
               <button className="btn icon" onClick={() => step(setGive, give, g, -1, max)}>−</button>
-              <b className="qty">{give[g] ?? 0}</b>
+              <b className="qty">{qtyOf(g, give[g] ?? 0)}</b>
               <button className="btn icon" disabled={(give[g] ?? 0) >= max} onClick={() => step(setGive, give, g, 1, max)}>+</button>
             </span>
           </div>

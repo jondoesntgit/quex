@@ -10,8 +10,11 @@
 import type { Building, Village } from './types'
 import { FOOD, type Good } from './data'
 
-/** Oxen and donkeys a stable keeps, and how many one stable hand looks after. */
+/** Oxen and donkeys a stable keeps (with a hayloft, level 2, HAYLOFT_HOLDS: fodder enough over its head for more),
+ *  and how many one stable hand looks after. */
 export const STABLE_HOLDS = 16
+export const HAYLOFT_HOLDS = 24
+export const holdsIn = (b: Building) => ((b.level ?? 1) >= 2 ? HAYLOFT_HOLDS : STABLE_HOLDS)
 export const PER_STABLE_HAND = 8
 /** On a caravan, each person leads this many donkeys, or drives one ox cart. */
 export const LEADS = 3
@@ -31,7 +34,7 @@ export const oxenOf = (v: Village) => Math.floor(v.goods.ox ?? 0)
 export const donkeysOf = (v: Village) => Math.floor(v.goods.donkey ?? 0)
 
 /** Room for oxen and donkeys: a settled village's stables (a nomad camp's are only limited by its pasture). */
-export const stableRoom = (v: Village) => finished(v, 'stable').length * STABLE_HOLDS
+export const stableRoom = (v: Village) => finished(v, 'stable').reduce((a, b) => a + holdsIn(b), 0)
 
 /** Which of the village's beasts a caravan can take: donkeys, and oxen with carts. Only the ones a staffed stable
  *  keeps (a nomad camp's all go). */
@@ -139,7 +142,7 @@ export function settleStables(v: Village) {
   const stables = finished(v, 'stable')
   let left = Math.floor(v.goods.ox ?? 0) + Math.floor(v.goods.donkey ?? 0)
   for (const b of stables) {
-    const k = Math.min(STABLE_HOLDS, left)
+    const k = Math.min(holdsIn(b), left)
     if (k) b.keeps = k
     else delete b.keeps
     left -= k

@@ -4,7 +4,7 @@ import { spiral } from '../world/hex'
 import { apply, cellIndex, LIVESTOCK_FROM, newGame, upgradeState, validate } from './reducer'
 import { heads } from './herds'
 import { barterProblem, merchants } from './market'
-import { breed, STABLE_HOLDS } from './livestock'
+import { breed, HAYLOFT_HOLDS, STABLE_HOLDS } from './livestock'
 import type { GameEvent, GameState } from './types'
 
 const world = generateWorld('test-seed')
@@ -76,6 +76,11 @@ describe('livestock', () => {
     v.buildings.push({ id: 'st', type: 'stable', col: 0, row: 0, progress: 1 })
     expect(barterProblem(world, s, v, DAY, buy)).toBeNull()
     v.goods.ox = STABLE_HOLDS
+    expect(barterProblem(world, s, v, DAY, buy)).toMatch(/room for 0 more/)
+    // a hayloft (level 2) makes room for 24
+    v.buildings.find((b) => b.id === 'st')!.level = 2
+    expect(barterProblem(world, s, v, DAY, buy)).toBeNull()
+    v.goods.ox = HAYLOFT_HOLDS
     expect(barterProblem(world, s, v, DAY, buy)).toMatch(/room for 0 more/)
   })
 })

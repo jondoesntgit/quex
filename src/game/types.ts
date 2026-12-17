@@ -424,6 +424,8 @@ export interface GameState {
   staffGiven?: boolean
   /** the copper, iron and silver mines have been renamed to Mines (see mergeMines) */
   minesMerged?: boolean
+  /** the coke ovens standing have become charcoal kilns at level 2, baking coke (see mergeCokeOvens) */
+  cokeMerged?: boolean
   /** the old tool flags have been turned into tool goods (see stockTools) */
   toolsStocked?: boolean
   /** the scout camps have been pulled down and refunded (see removeScoutCamps) */

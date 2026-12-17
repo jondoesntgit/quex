@@ -126,13 +126,18 @@ export interface Ferry {
   camps?: number[]
 }
 
-/** A mine worked out and left long ago: a player can open it again cheaply, at its old depth. */
+/** A mine worked out and left long ago, or another building left standing: a player can open it again cheaply,
+ *  at its old depth (a mine or quarry) or level (the rest). */
 export interface OldMine {
   /** where its head stands (open ground) and the deposit it digs (that hex, or the mountain next to it) */
   i: number
   dig: number
   depth: number
+  /** a building other than a mine or quarry (dig is then its own hex), and the level it was left at */
+  kind?: OldBuilding
+  level?: number
 }
+export type OldBuilding = 'lumber_camp' | 'hunting_lodge' | 'beehive' | 'docks'
 
 export interface NomadWorld {
   /** where the trains set out from (the far west), and how far around it a player may start */

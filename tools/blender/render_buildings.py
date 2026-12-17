@@ -782,6 +782,27 @@ def b_stable(_):  # a long low stable, stall doors open
         o.append(box((x, 0.005, 0), (0.1, 0.02, 0.14), DARK, (DARK,) * 3)); o.append(box((x, -0.003, 0), (0.1, 0.02, 0.07), DOORC, (DOORC,) * 3))
     o += [box((-0.3, -0.3, 0), (0.2, 0.06, 0.06), WOOD[0], WOOD)] + mound(0.4, -0.3, 0.1, 0.08, WHEAT, 6, 0.3)
     return o + fence([(-0.65, -0.45), (-0.3, -0.45)], closed=False)
+def b_stable_2(_):  # level 2: a hayloft: the stable raised a storey, a gabled loft hood out over the middle stalls with
+    # its hay door open and hay showing, a hoist beam with a bale on the rope, and bales stacked by the end wall
+    o = [box((0, 0.15, 0), (0.8, 0.28, 0.3), PLANK[1], PLANK), gable(0.43, 0.19, 0.29, 0.48, ROOFS['thatch'], 0.15)]
+    o[-1].location.y += 0.15
+    for k in range(4):
+        x = -0.3 + k * 0.2
+        o.append(box((x, 0.005, 0), (0.1, 0.02, 0.14), DARK, (DARK,) * 3)); o.append(box((x, -0.003, 0), (0.1, 0.02, 0.07), DOORC, (DOORC,) * 3))
+    # the loft hood: a gabled box out over the stalls, ridge running toward us
+    o.append(box((0.0, 0.0, 0.17), (0.26, 0.26, 0.32), PLANK[0], PLANK))
+    o += T([gable(0.16, 0.15, 0.48, 0.66, ROOFS['shingle'])], 0.0, 0.0, math.pi / 2)
+    o.append(box((0.0, -0.13, 0.24), (0.14, 0.02, 0.16), DARK, (DARK,) * 3))
+    o.append(box((0.0, -0.138, 0.24), (0.12, 0.02, 0.08), WHEAT[0], WHEAT))
+    # the hoist beam under the hood's ridge, a rope down, a bale on its way up
+    o.append(bar((0.0, -0.05, 0.6), (0.0, -0.32, 0.6), 0.035, DKWOOD[2]))
+    o.append(bar((0.0, -0.31, 0.6), (0.0, -0.31, 0.26), 0.012, '#e8d8b0'))
+    o.append(box((0.0, -0.31, 0.18), (0.12, 0.09, 0.08), WHEAT[1], WHEAT))
+    # bales stacked by the end wall
+    for (x, y, z) in ((0.52, -0.08, 0), (0.52, -0.22, 0), (0.38, -0.3, 0), (0.52, -0.15, 0.08)):
+        o.append(box((x, y, z), (0.12, 0.13, 0.08), WHEAT[1], WHEAT))
+    o += [box((-0.3, -0.3, 0), (0.2, 0.06, 0.06), WOOD[0], WOOD)]
+    return o + fence([(-0.65, -0.45), (-0.3, -0.45)], closed=False)
 def b_cart_shed(_):
     o = shed(0.0, 0.15, 0.32, 0.18, 0.22, 0.12, 'shingle')
     o += cart(-0.1, 0.05) + cart(0.45, -0.3) + T(wheel(0, 0, 0.06, 0.06, plane='yz', col=DKWOOD, spokes=6, paddles=False), -0.45, -0.25)

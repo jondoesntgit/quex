@@ -55,10 +55,20 @@ ${o.body}
   <a href="/">Quex</a> · <a href="/game/">Play</a> · <a href="/news/">News</a> · <a href="/almanac/">The Almanac</a> · <a href="/news/feed.xml">RSS</a> · <a href="/support/">Support</a> · <a href="/privacy/">Privacy</a>
 </footer>
 ${o.sidebar ? SEARCH : ''}
+${o.body.includes('class="mermaid"') ? MERMAID : ''}
 </body>
 </html>
 `
 }
+
+/** Draws the tech trees ({{TREE …}}, pre.mermaid) in the browser, in the site's light or dark colours; building
+ *  boxes link to their pages. */
+const MERMAID = `<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs'
+const dark = matchMedia('(prefers-color-scheme: dark)').matches
+mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: dark ? 'dark' : 'neutral', flowchart: { htmlLabels: true, curve: 'basis' } })
+await mermaid.run({ querySelector: 'pre.mermaid' })
+</script>`
 
 /** Pagefind's search box (its files are made after the build; without them the box just stays empty). */
 const SEARCH = `<script>

@@ -71,6 +71,12 @@ main { min-width: 0; }
 .muted, .date { color: var(--soft); }
 .date { font-family: var(--body); font-size: 14px; }
 .note { background: var(--bg-2); border-left: 4px solid var(--accent); padding: 8px 12px; }
+/* tech trees: drawn by Mermaid; wide ones scroll sideways on a phone */
+.tree { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 12px 0; }
+.tree figcaption { font-weight: bold; margin: 0 0 4px; }
+.tree pre.mermaid { margin: 0; background: none; font-size: 14px; text-align: center; }
+.tree pre.mermaid:not([data-processed]) { color: transparent; min-height: 120px; }
+.tree svg { max-width: none !important; }
 
 .cards { list-style: none; padding: 0; display: grid; gap: 8px; }
 .cards li { background: var(--card); border: 2px solid var(--line); border-radius: 6px; padding: 10px 14px; }

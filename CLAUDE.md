@@ -49,6 +49,8 @@ and `scripts/app-index.mjs`), and `npm run ios` / `npm run android` build, sync 
   first, then raise `minBuild` in `public/app.json`: older builds then show "Time to update" (`src/ui/Update.tsx`).
 - Every store release: bump `APP_BUILD` (and `APP_VERSION`) in `src/app/version.ts`; `build:app` copies them into
   Xcode and Gradle (`scripts/app-version.mjs`). The App Store id (6844535753) is in `STORE_URL`.
+- Xcode Cloud builds from a fresh clone: `ios/App/ci_scripts/ci_post_clone.sh` installs Node, runs `npm run build:app` and
+  `npx cap sync ios`, since the web bundle, `capacitor.config.json` and `config.xml` are generated and gitignored.
 - Icons and splash: `npm run app:assets` (from `tools/make_icons.py` → `assets/`).
 - Android needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home` and
   `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools` for `./gradlew`; Play signing reads

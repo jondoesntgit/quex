@@ -32,6 +32,20 @@ describe('a camp\'s goods under canvas, in the open and on the ground', () => {
     expect(st.ground.stone).toBe(1)
   })
 
+  it('keeps finished goods only in the chests (400 lb in the hearth wagon, 800 in a living wagon): past that they lie out', () => {
+    const { v } = setup()
+    v.goods = { anvil: 4, scythe: 10, grain: 5 } // 600 lb of anvils, 60 of scythes: more than the hearth wagon's chest
+    let st = stow(v, all)
+    expect(st.chest.scythe).toBe(10) // the dearest for their weight first
+    expect(st.covered.anvil).toBeUndefined() // not in with the freight, though there's room under canvas
+    expect(st.covered.grain).toBe(5)
+    expect((st.ground.anvil ?? 0) + (st.open.anvil ?? 0)).toBeGreaterThan(0)
+    add(v, 'living_wagon')
+    st = stow(v, all)
+    expect(st.chest.anvil).toBe(4)
+    expect(st.ground.anvil).toBeUndefined()
+  })
+
   it('a cart carries 1,000 lb with a beast to pull it, 300 pushed by hand, and needs no yoke of oxen', () => {
     const { v } = setup()
     v.goods = { ox: bigWagons(v) * 2 }

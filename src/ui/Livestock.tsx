@@ -3,7 +3,7 @@ import { GOOD_LABEL, type Good, type Goods } from '../game/data'
 import { playerDate } from '../game/calendar'
 import { askFor, coinFor, COPPER_PER_SILVER, inCopper, merchants } from '../game/market'
 import { heads } from '../game/herds'
-import { CART_LOAD, DOG_EATS, DONKEY_BIRTH, DONKEY_LOAD, HOUND_LIFT, HOUNDS, OX_BIRTH, SHEEPDOG_LIFT, STABLE_HOLDS, dogJobs, dogsOf, donkeysOf, fedDogs, oxenOf, stableRoom } from '../game/livestock'
+import { CART_LOAD, DOG_EATS, DONKEY_BIRTH, DONKEY_LOAD, HOUND_LIFT, HOUNDS, OX_BIRTH, SHEEPDOG_LIFT, STABLE_HOLDS, HAYLOFT_HOLDS, dogJobs, dogsOf, donkeysOf, fedDogs, oxenOf, stableRoom } from '../game/livestock'
 import { validate } from '../game/reducer'
 import type { Player } from '../game/types'
 import { eventId, type Game } from '../app/store'
@@ -49,7 +49,7 @@ export function Livestock({ game, p }: { game: Game; p: Player }) {
     <div>
       <p className="muted" style={{ marginTop: 0 }}>
         Animals come from the herders, and then from your own herds: sheep, oxen and donkeys each have young in spring, as
-        far as there's room (pasture for sheep{v.nomad ? ', and for a camp\'s oxen and donkeys too' : `; a Stable keeps ${STABLE_HOLDS} oxen and donkeys`}).
+        far as there's room (pasture for sheep{v.nomad ? ', and for a camp\'s oxen and donkeys too' : `; a Stable keeps ${STABLE_HOLDS} oxen and donkeys, ${HAYLOFT_HOLDS} once it has a hayloft`}).
       </p>
       {ANIMALS.map((g) => (
         <div key={g} className="row barter-row">
