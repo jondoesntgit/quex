@@ -96,3 +96,18 @@ describe('goblins and the animals', () => {
     expect(v.goods.ox! + v.goods.donkey!).toBe(1000 - gone)
   })
 })
+
+describe('the barn', () => {
+  it('keeps other rain-spoilers dry after the hay, and shelters oxen and donkeys from goblins', () => {
+    const { s, v } = setup()
+    add(v, 'hay_barn')
+    v.goods = { hay: 4, flour: 100 } // 4 loads of hay and 2,000 lb of flour: all in the barn
+    const st = stow(v, all)
+    expect(st.barn).toMatchObject({ hay: 4, flour: 100 })
+    s.lairs = s.lairs.filter((l) => l.kind !== 'goblins')
+    s.lairs.push({ kind: 'goblins', col: v.col + 3, row: v.row, cleared: false } as GameState['lairs'][number])
+    v.goods = { ox: 5, donkey: 3 }
+    for (let d = 0; d < 300; d++) weatherNight(s, v, all, new Date(Date.parse(MON) + d * 86_400_000).toISOString())
+    expect(v.goods).toMatchObject({ ox: 5, donkey: 3 })
+  })
+})

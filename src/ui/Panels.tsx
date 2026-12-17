@@ -29,7 +29,7 @@ import { TodosPage } from './Todos'
 import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 import { VacationFor } from './VacationFor'
-import { GOBLIN_REACH, RAIN_SPOILS, cartsAway, goblinsNear, holds, stow } from '../game/cover'
+import { GOBLIN_REACH, RAIN_SPOILS, barnBeasts, cartsAway, goblinsNear, holds, stow } from '../game/cover'
 import { Livestock } from './Livestock'
 import { Routes } from './Routes'
 import { donkeysOf, oxenOf } from '../game/livestock'
@@ -1252,13 +1252,13 @@ function Stowage({ game, v }: { game: Game; v: Village }) {
   return (
     <div style={{ margin: '4px 0' }}>
       {line('Under canvas', st.covered, ` (${h.covered.toLocaleString('en')} lb)`)}
-      {line('In the hay barn', st.barn)}
+      {line('In the barn', st.barn)}
       {line('In open carts and wagon beds', st.open, ` (${h.open.toLocaleString('en')} lb)`)}
       {line('On the ground', st.ground)}
       {away > 0 && <p className="muted" style={{ margin: '2px 0' }}>{away} cart{away === 1 ? '' : 's'} away with a caravan.</p>}
-      {Object.keys(wet({ ...st.open, ...st.ground })).length > 0 && <p className="deal-no" style={{ margin: '2px 0' }}>In the rain tonight: {fmtGoods(wet({ ...st.open, ...st.ground }))} (a tenth spoils a night, hay a quarter). A store wagon keeps it dry{st.open.hay || st.ground.hay ? ', and a hay barn keeps hay' : ''}.</p>}
+      {Object.keys(wet({ ...st.open, ...st.ground })).length > 0 && <p className="deal-no" style={{ margin: '2px 0' }}>In the rain tonight: {fmtGoods(wet({ ...st.open, ...st.ground }))} (a tenth spoils a night, hay a quarter). A store wagon or a barn keeps it dry.</p>}
       {gob
-        ? <p className="deal-no" style={{ margin: '2px 0' }}>Goblins camp {distance(gob, v)} hexes away: they steal a tenth of what's on the ground each night, and drive off an ox, a donkey or a sheep about one night in ten.</p>
+        ? <p className="deal-no" style={{ margin: '2px 0' }}>Goblins camp {distance(gob, v)} hexes away: they steal a tenth of what's on the ground each night, and drive off an ox, a donkey or a sheep about one night in ten{barnBeasts(v, (b) => reaches(v, b)) ? ` (your barn shelters ${barnBeasts(v, (b) => reaches(v, b))} oxen and donkeys)` : ': a barn shelters 8 oxen and donkeys'}.</p>
         : Object.keys(st.ground).length > 0 && <p className="muted" style={{ margin: '2px 0' }}>No goblins within {GOBLIN_REACH} hexes to steal what's on the ground.</p>}
     </div>
   )

@@ -217,7 +217,7 @@ export type BuildingId =
   | 'outfitter' | 'smithy'
   // a nomad camp's wagons (see nomad.ts): they roll with the train
   | 'living_wagon' | 'store_wagon' | 'workshop_wagon' | 'cart'
-  // a nomad camp's hay barn: it stays where it's built (see cover.ts)
+  // a nomad camp's barn (kept id: it was the hay barn): it stays where it's built (see cover.ts)
   | 'hay_barn'
 
 /** People are counted one by one. Until the conversion at CITY_FROM a "person" was a household of this
@@ -513,7 +513,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // a nomad camp's wagons: they go where the hearth wagon goes (see nomad.ts)
   living_wagon: B({ id: 'living_wagon', name: 'Living wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 3, cloth: 2 }, wagon: true, popCap: 6, carries: 200, blurb: 'A covered wagon with bunks under its canvas: it sleeps 6, and up to 3 tents are pitched round it when the train makes camp (4 to a tent). It carries 200 lb besides, and rolls with the train.' }),
   cart: B({ id: 'cart', name: 'Cart', role: 'any', size: 'medium', cost: { wheel: 2, planks: 2 }, wagon: true, open: true, blurb: 'An open two-wheeled cart: pulled by an ox or a donkey (one the big wagons don\'t need) it carries 1,000 lb, pushed by two people 300. Spare carts carry your caravans to other camps. No cover: what spoils in the rain goes under canvas first.' }),
-  hay_barn: B({ id: 'hay_barn', name: 'Hay barn', role: 'any', size: 'medium', cost: { timber: 4, planks: 2 }, camp: true, blurb: 'A roofed rick by the camp: it keeps 10 loads of hay dry while you camp beside it. It stays here when the train moves on, so the hay has to fit in the wagons then (or stay behind).' }),
+  hay_barn: B({ id: 'hay_barn', name: 'Barn', role: 'any', size: 'medium', cost: { timber: 4, planks: 2 }, camp: true, blurb: 'A roofed barn by the camp: while you camp beside it, it keeps 10 loads dry (hay first, then grain, flour, wool, cloth and the like) and shelters 8 oxen or donkeys from goblins. It stays here when the train moves on, so what\'s in it has to fit in the wagons then (or stay behind).' }),
   store_wagon: B({ id: 'store_wagon', name: 'Store wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 4, cloth: 1 }, wagon: true, carries: 2000, blurb: 'A big freight wagon under canvas: it carries 2,000 lb (about 1,000 rations of grain, or 2 loads of hay). It rolls with the train.' }),
   workshop_wagon: B({ id: 'workshop_wagon', name: 'Workshop wagon', role: 'any', size: 'medium', cost: { wheel: 4, planks: 4 }, wagon: true, open: true, carries: 200, blurb: 'A flatbed wagon fitted out as a workshop: install a fitting (a forge, a loom, a carpenter\'s bench, a butcher\'s smoking rack or a field oven) and it works at that trade; take it out again (a small action each) to switch. Fittings are goods: made at the carpenter\'s bench or the forge, or bought at a trading post. Put in an order for what it makes.',
     recipes: [

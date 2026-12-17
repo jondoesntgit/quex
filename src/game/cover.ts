@@ -26,8 +26,10 @@ export const CART_CARRY = 1000
 export const HANDCART = 300
 /** Oxen to each big wagon (the hearth wagon's too); a cart takes one ox or donkey. */
 export const OXEN_PER_WAGON = 2
-/** Loads of hay a camp hay barn keeps dry. */
+/** Loads a camp barn keeps dry (hay first, then the rest that spoils in the rain), and the oxen and donkeys it
+ *  shelters from goblins. */
 export const HAY_BARN = 10
+export const BARN_BEASTS = 8
 /** Goods that spoil in the rain, and how much a night in the open. */
 export const RAIN_SPOILS: readonly Good[] = ['hay', 'grain', 'barley', 'maize', 'flour', 'barley_flour', 'cornmeal', 'bread', 'barley_bread', 'cornbread', 'biscuit', 'wool', 'cloth', 'linen']
 export const RAIN_ROT = 0.1
@@ -78,9 +80,10 @@ export function holds(v: Village, at?: string): { covered: number; open: number 
   return { covered, open: open + cartCarry(v, cartsHome(v, at)) }
 }
 
-/** Hay kept dry in the camp's own hay barns within reach (`near` says what's in reach). */
-export const barnHay = (v: Village, near: (b: Building) => boolean) =>
-  Math.min(v.goods.hay ?? 0, finished(v).filter((b) => b.type === 'hay_barn' && near(b)).length * HAY_BARN)
+/** The camp's own barns within reach (`near` says what's in reach). */
+const barnsNear = (v: Village, near: (b: Building) => boolean) => finished(v).filter((b) => b.type === 'hay_barn' && near(b)).length
+/** Oxen and donkeys sheltered from goblins in the barns. */
+export const barnBeasts = (v: Village, near: (b: Building) => boolean) => barnsNear(v, near) * BARN_BEASTS
 
 export interface Stowed { covered: Goods; open: Goods; ground: Goods; barn: Goods }
 
@@ -90,8 +93,6 @@ export function stow(v: Village, near: (b: Building) => boolean, at?: string): S
   const out: Stowed = { covered: {}, open: {}, ground: {}, barn: {} }
   const left: Goods = {}
   for (const [g, n] of Object.entries(v.goods) as [Good, number][]) if (n > 0 && WEIGHT[g] > 0 && !LIVESTOCK.includes(g) && g !== 'sea_ship') left[g] = n
-  const barn = barnHay(v, near)
-  if (barn > 0) { out.barn.hay = r2(barn); left.hay = r2((left.hay ?? 0) - barn); if ((left.hay ?? 0) <= 1e-9) delete left.hay }
   const room = holds(v, at)
   const worth = (g: Good) => VALUE[g] / Math.max(1e-9, WEIGHT[g])
   const fill = (into: Goods, lb: number, order: Good[]) => {
@@ -105,7 +106,10 @@ export function stow(v: Village, near: (b: Building) => boolean, at?: string): S
       lb -= k * WEIGHT[g]
     }
   }
-  const goods = Object.keys(left) as Good[]
+  // the barns first: hay, then the rest that spoils in the rain (the barn is the place for bulk)
+  const barnLb = barnsNear(v, near) * HAY_BARN * WAGON_LB
+  if (barnLb > 0) fill(out.barn, barnLb, ['hay', ...(Object.keys(left) as Good[]).filter((g) => g !== 'hay' && RAIN_SPOILS.includes(g)).sort((a, b) => worth(a) - worth(b))])
+  const goods = (Object.keys(left) as Good[]).filter((g) => (left[g] ?? 0) > 1e-9)
   const wet = goods.filter((g) => RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
   const dry = goods.filter((g) => !RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
   fill(out.covered, room.covered, [...wet, ...dry])
@@ -140,7 +144,11 @@ export function weatherNight(s: GameState, v: Village, near: (b: Building) => bo
     const rng = rngFor(s.worldSeed, 'goblin-beasts', v.id, at)
     const pens = finished(v).filter((b) => b.type === 'pen' && b.progress >= 1)
     for (let k = poisson(GOBLIN_BEASTS, rng); k > 0; k--) {
-      const herd = [Math.floor(v.goods.ox ?? 0), Math.floor(v.goods.donkey ?? 0), ...pens.map((b) => heads(b))]
+      // the barns shelter oxen first, then donkeys
+      let safe = barnBeasts(v, near)
+      const ox = Math.max(0, Math.floor(v.goods.ox ?? 0) - safe)
+      safe = Math.max(0, safe - Math.floor(v.goods.ox ?? 0))
+      const herd = [ox, Math.max(0, Math.floor(v.goods.donkey ?? 0) - safe), ...pens.map((b) => heads(b))]
       const all = herd.reduce((a, n) => a + n, 0)
       if (!all) break
       let pick = Math.floor(rng() * all), j = 0
