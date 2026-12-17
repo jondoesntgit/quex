@@ -3,17 +3,18 @@ import { GOOD_LABEL, type Good, type Goods } from '../game/data'
 import { playerDate } from '../game/calendar'
 import { askFor, coinFor, COPPER_PER_SILVER, inCopper, merchants } from '../game/market'
 import { heads } from '../game/herds'
-import { CART_LOAD, DONKEY_BIRTH, DONKEY_LOAD, OX_BIRTH, STABLE_HOLDS, donkeysOf, oxenOf, stableRoom } from '../game/livestock'
+import { CART_LOAD, DOG_EATS, DONKEY_BIRTH, DONKEY_LOAD, HOUND_LIFT, HOUNDS, OX_BIRTH, SHEEPDOG_LIFT, STABLE_HOLDS, dogJobs, dogsOf, donkeysOf, fedDogs, oxenOf, stableRoom } from '../game/livestock'
 import { validate } from '../game/reducer'
 import type { Player } from '../game/types'
 import { eventId, type Game } from '../app/store'
 import { Icon } from './Icon'
 
-const ANIMALS: Good[] = ['sheep', 'ox', 'donkey']
+const ANIMALS: Good[] = ['sheep', 'ox', 'donkey', 'dog']
 const WHAT: Record<string, string> = {
   sheep: 'Wool and milk all year, lambs each spring, mutton at the autumn cull. They live in a sheep pen.',
   ox: `Pull carts: with a Cart shed each pair carries ${CART_LOAD.toLocaleString()} lb on a caravan where there are roads. Calves each spring.`,
   donkey: `Carry ${DONKEY_LOAD} lb each on a caravan, roads or not. Foals each spring. Never kept for meat.`,
+  dog: `Hounds at a hunting lodge (${HOUNDS} each: +${HOUND_LIFT * 100}% game), a sheepdog at each pen (+${SHEEPDOG_LIFT * 100}%), the rest watchdogs (they halve what goblins take). Each eats ${DOG_EATS} ration a night of meat, fish or bread, only what's left once everyone has eaten. Pups each spring.`,
 }
 
 const coinText = (g: Goods) => [g.silver && `${g.silver} silver`, g.copper && `${g.copper} copper`].filter(Boolean).join(' and ') || 'nothing'
@@ -27,7 +28,9 @@ export function Livestock({ game, p }: { game: Game; p: Player }) {
   const herders = merchants(game.world, game.state, v, date).find((m) => m.kind === 'herder')
   const pens = v.buildings.filter((b) => b.type === 'pen' && b.progress >= 1)
   const sheep = pens.reduce((a, b) => a + heads(b), 0)
-  const have: Record<string, number> = { sheep, ox: oxenOf(v), donkey: donkeysOf(v) }
+  const have: Record<string, number> = { sheep, ox: oxenOf(v), donkey: donkeysOf(v), dog: dogsOf(v) }
+  const dj = dogJobs(v)
+  const houndsAt = Object.values(dj.hounds).reduce((a, n) => a + n, 0), sheepdogs = Object.keys(dj.sheepdogs).length
   const room = stableRoom(v)
   const kept = oxenOf(v) + donkeysOf(v)
 
@@ -53,6 +56,7 @@ export function Livestock({ game, p }: { game: Game; p: Player }) {
           <span className="barter-label"><Icon name={g} /> <span><b>{GOOD_LABEL[g]}</b> <span className="muted">×{have[g]}</span><small className="muted">{WHAT[g]}</small></span></span>
         </div>
       ))}
+      {dogsOf(v) > 0 && <p className="muted" style={{ margin: '4px 0' }}>🐕 {houndsAt ? `${houndsAt} hound${houndsAt === 1 ? '' : 's'}, ` : ''}{sheepdogs ? `${sheepdogs} sheepdog${sheepdogs === 1 ? '' : 's'}, ` : ''}{dj.watch} on watch.{fedDogs(v) < dogsOf(v) ? ` ${dogsOf(v) - fedDogs(v)} went hungry last night and won't work today.` : ''}</p>}
       {!v.nomad && <p className="muted" style={{ margin: '4px 0' }}>
         {room ? `Stables: ${kept} of ${room} places taken.` : 'No stable yet: build one to keep oxen and donkeys.'}
         {' '}{pens.length ? `${pens.length} sheep pen${pens.length === 1 ? '' : 's'}.` : 'No sheep pen yet: build one to keep sheep.'}

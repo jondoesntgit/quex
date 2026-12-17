@@ -7,8 +7,8 @@
  *
  *  What they do: a caravan's donkeys carry DONKEY_LOAD each; oxen pull carts (a pair to a cart, CART_LOAD a cart)
  *  where there's road to roll on and a cart shed to keep the carts. Pure, like the rest of the rules. */
-import type { Village } from './types'
-import type { Building } from './types'
+import type { Building, Village } from './types'
+import { FOOD, type Good } from './data'
 
 /** Oxen and donkeys a stable keeps. */
 export const STABLE_HOLDS = 16
@@ -53,4 +53,64 @@ export function breed(v: Village, room: number): { ox: number; donkey: number } 
   if (ox) v.goods.ox = (v.goods.ox ?? 0) + ox
   if (donkey) v.goods.donkey = (v.goods.donkey ?? 0) + donkey
   return { ox, donkey }
+}
+
+// ------------------------------------------------------------------ dogs
+
+/** What a dog eats a night (rations), from these: never raw grain. Dogs eat only from what's left once everyone has
+ *  eaten; short of that, they go hungry so the people don't. */
+export const DOG_EATS = 0.5
+export const DOG_FOOD: readonly Good[] = ['game', 'cured_meat', 'fish', 'smoked_fish', 'bread', 'barley_bread', 'cornbread', 'biscuit', 'milk']
+/** Pups each spring, as a share of the pack (two or more), as far as there are no more dogs than PEOPLE_PER_DOG allow. */
+export const DOG_BIRTH = 0.5
+export const PEOPLE_PER_DOG = 4
+/** Hounds a hunting lodge keeps, and what they bring in; a sheepdog to each pen, and what it adds. */
+export const HOUNDS = 2
+export const HOUND_LIFT = 0.3
+export const SHEEPDOG_LIFT = 0.2
+/** Watchdogs halve what goblins take a night, and with WATCH_ALL of them no beast goes. */
+export const WATCH_CUT = 0.5
+export const WATCH_ALL = 3
+
+export const dogsOf = (v: Village) => Math.floor(v.goods.dog ?? 0)
+/** Dogs that ate last night (only they work). */
+export const fedDogs = (v: Village) => Math.floor(dogsOf(v) * (v.dogsFed ?? 1) + 1e-9)
+
+/** Where the fed dogs work: hounds at the hunting lodges, a sheepdog at each sheep pen, the rest on watch. */
+export function dogJobs(v: Village): { hounds: Record<string, number>; sheepdogs: Record<string, number>; watch: number } {
+  let left = fedDogs(v)
+  const hounds: Record<string, number> = {}, sheepdogs: Record<string, number> = {}
+  for (const b of finished(v, 'hunting_lodge')) { const n = Math.min(HOUNDS, left); if (n) hounds[b.id] = n; left -= n }
+  for (const b of finished(v, 'pen')) { if (left <= 0) break; sheepdogs[b.id] = 1; left-- }
+  return { hounds, sheepdogs, watch: left }
+}
+
+/** After the people have eaten: the dogs eat from what's left (DOG_FOOD). Records the share that ate. */
+export function feedDogs(v: Village, peopleShort: boolean): number {
+  const n = dogsOf(v)
+  if (!n) { delete v.dogsFed; return 0 }
+  if (peopleShort) { v.dogsFed = 0; return 0 }
+  let need = n * DOG_EATS
+  for (const g of DOG_FOOD) {
+    const f = FOOD[g]
+    if (!f || need <= 1e-9) continue
+    const k = Math.min(v.goods[g] ?? 0, need / f.value)
+    if (k <= 0) continue
+    v.goods[g] = Math.round(((v.goods[g] ?? 0) - k) * 1000) / 1000
+    if ((v.goods[g] ?? 0) <= 1e-9) delete v.goods[g]
+    need -= k * f.value
+  }
+  const fed = Math.max(0, Math.min(1, 1 - need / (n * DOG_EATS)))
+  if (fed >= 1) delete v.dogsFed
+  else v.dogsFed = Math.round(fed * 100) / 100
+  return n * DOG_EATS - Math.max(0, need)
+}
+
+/** Spring: pups, as far as the village has people to keep them. */
+export function whelp(v: Village, people: number): number {
+  const n = dogsOf(v)
+  if (n < 2) return 0
+  const pups = Math.max(0, Math.min(Math.floor(n * DOG_BIRTH), Math.floor(people / PEOPLE_PER_DOG) - n))
+  if (pups) v.goods.dog = (v.goods.dog ?? 0) + pups
+  return pups
 }

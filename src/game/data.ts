@@ -42,6 +42,8 @@ export const GOODS = [
   'sheep',
   // donkeys: pack animals bought from herders, kept in a stable; they carry a caravan's loads (see livestock.ts)
   'donkey',
+  // dogs: hounds at the hunting lodges, sheepdogs at the pens, watchdogs against goblins (see livestock.ts)
+  'dog',
   // a seagoing ship from a shipyard (a nomad world's): it carries a wagon train over one of the first two seas
   'sea_ship',
   // a nomad world's wagon parts and draught oxen (two to a wagon), and the fittings a workshop wagon takes
@@ -82,7 +84,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   glass_beads: 'String of glass beads', silk_scarf: 'Silk scarf', spice_box: 'Box of spices', porcelain_cup: 'Porcelain cup', jade_figure: 'Jade figurine', astrolabe: 'Brass astrolabe',
   scythe: 'Scythe', fishing_spear: 'Fishing spear', boat: 'Boat', hunting_bow: 'Hunting bow', mine_cart: 'Mine cart', ploughshare: 'Ploughshare', pot: 'Cooking pot', stove: 'Iron stove', anvil: 'Anvil', musket_barrel: 'Musket barrel', lead: 'Lead', shot: 'Musket shot', pitch: 'Pitch', spear: 'Spear', sword: 'Sword', bow: 'Bow', shield: 'Shield', helmet: 'Helmet', jerkin: 'Leather jerkin', mail: 'Mail shirt', ladder: 'Scaling ladder',
   saltpetre: 'Saltpetre', sulfur: 'Sulfur', gunpowder: 'Gunpowder', cannonballs: 'Cannonballs', musket: 'Musket',
-  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', donkey: 'Donkey', gem: 'Rough gems', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
+  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', donkey: 'Donkey', dog: 'Dog', gem: 'Rough gems', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
 }
 
 /** Food is counted in rations: one ration feeds one person for a day (EAT = 1). Bulk goods are counted in
@@ -120,7 +122,7 @@ export const TREASURES: readonly Good[] = ['gem', 'relic', 'dragon_scale', 'tusk
 /** What comes out of the ground, the woods and the flocks as it is (food apart). */
 const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur']
 /** Live animals: sheep (in their pens), oxen and donkeys. Listed apart from goods, bought from herders. */
-export const LIVESTOCK: readonly Good[] = ['sheep', 'ox', 'donkey']
+export const LIVESTOCK: readonly Good[] = ['sheep', 'ox', 'donkey', 'dog']
 /** How the stores sort a good: food, raw materials, things made, or treasures. */
 export type GoodKind = 'food' | 'raw' | 'made' | 'treasure' | 'livestock'
 export function goodKind(g: Good): GoodKind {

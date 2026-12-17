@@ -16,6 +16,7 @@ import { BUILDINGS, LIVESTOCK, type Good, type Goods } from './data'
 import { VALUE, WAGON_LB, WEIGHT } from './market'
 import { distance } from '../world/hex'
 import { rngFor } from '../world/rng'
+import { dogJobs, WATCH_ALL, WATCH_CUT } from './livestock'
 import type { Building, GameState, Village } from './types'
 
 /** Pounds the hearth wagon carries (covered). */
@@ -138,10 +139,13 @@ export function weatherNight(s: GameState, v: Village, near: (b: Building) => bo
   for (const where of [st.open, st.ground]) for (const [g, n] of Object.entries(where) as [Good, number][]) {
     if (RAIN_SPOILS.includes(g)) take(g, n * (g === 'hay' ? HAY_ROT : RAIN_ROT), rotted)
   }
-  if (goblinsNear(s, v)) {
+  // watchdogs bark them off: half as much goes, and with enough of them no beast at all
+  const watch = goblinsNear(s, v) ? dogJobs(v).watch : 0
+  const cut = watch > 0 ? WATCH_CUT : 1
+  if (goblinsNear(s, v) && watch < WATCH_ALL) {
     // and they drive off an animal now and then
     const rng = rngFor(s.worldSeed, 'goblin-beasts', v.id, at)
-    for (let k = poisson(GOBLIN_BEASTS, rng); k > 0; k--) {
+    for (let k = poisson(GOBLIN_BEASTS * cut, rng); k > 0; k--) {
       // the barns shelter oxen first, then donkeys
       let safe = barnBeasts(v, near)
       const ox = Math.max(0, Math.floor(v.goods.ox ?? 0) - safe)
@@ -158,7 +162,7 @@ export function weatherNight(s: GameState, v: Village, near: (b: Building) => bo
   if (goblinsNear(s, v)) for (const [g, n] of Object.entries(st.ground) as [Good, number][]) {
     const still = Math.min(n, v.goods[g] ?? 0)
     // whole things go whole (a goblin can't carry off half an anvil): a bulk good by the tenth of a load
-    const k = WEIGHT[g] >= WAGON_LB / 2 ? r2(still * GOBLIN_TAKE) : Math.floor(still * GOBLIN_TAKE)
+    const k = WEIGHT[g] >= WAGON_LB / 2 ? r2(still * GOBLIN_TAKE * cut) : Math.floor(still * GOBLIN_TAKE * cut)
     if (k > 0) take(g, k, stolen)
   }
   return { rotted, stolen }

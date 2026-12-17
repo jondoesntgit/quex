@@ -19,7 +19,7 @@ import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
 import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
-import { beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, stableRoom } from './livestock'
+import { beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, HOUND_LIFT, HOUNDS, SHEEPDOG_LIFT, dogJobs, feedDogs, stableRoom, whelp } from './livestock'
 import { emptyFlock, flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
@@ -3917,6 +3917,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     // a flock: cheese (a pinch of salt a ration) and wool, from every sheep, all year
     const y = dailyYield(heads(b), season)
     why(`${heads(b)} sheep × ${CHEESE_PER_HEAD} milk, ${WOOL_PER_HEAD} wool`, `${round2(y.cheese)} milk, ${round2(y.wool)} wool`)
+    // a sheepdog keeps the flock together: more grazing, more milk and wool
+    if (dogJobs(v).sheepdogs[b.id]) { mul('A sheepdog', 1 + SHEEPDOG_LIFT); k *= 1 + SHEEPDOG_LIFT }
     why('All together', times(k))
     const milked = y.cheese * k
     const cheese = Math.min(milked, v.goods.salt ?? 0)
@@ -3967,6 +3969,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     addGoods(v, def.consumes, -k)
   }
   let out: Goods = yields
+  // hounds at a hunting lodge run the game down: more for the same hunters
+  if (b.type === 'hunting_lodge') { const h = dogJobs(v).hounds[b.id] ?? 0; if (h) { const x = 1 + HOUND_LIFT * h / HOUNDS; mul(`${h} hound${h === 1 ? '' : 's'}`, x); k *= x } }
   if (HUNTS.has(b.type) && yields.game) {
     // the game within two hexes limits what the crew brings back (and the hides with it), but is never all taken
     const want = yields.game * k
@@ -4121,6 +4125,10 @@ function herdsNight(s: GameState, world: World, v: Village, date: ISODate, notes
   if (weekSeason(date) === 'winter') for (const b of v.buildings) if (BUILDINGS[b.type].harvest) { b.sown = 0; delete b.sownWet }
   const season = weekSeason(date)
   const day = weekday(date)
+  if (day === 0 && season === 'spring') {
+    const pups = whelp(v, people(v))
+    if (pups) notes.push(`${pups} pup${pups === 1 ? '' : 's'} born`)
+  }
   if (day === 0 && season === 'spring' && (v.goods.ox ?? 0) + (v.goods.donkey ?? 0) >= 2) {
     // calves and foals, as far as the stables (a camp: its pasture, in oxen) have room
     const room = v.nomad
@@ -4303,6 +4311,10 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     ...(r.need > 1e-6 ? [{ label: 'Ran short by', value: `${round2(r.need)} rations` }] : []),
   ])
   const short = need > 1e-6
+  // the dogs eat what's left, if the people had enough (otherwise they go hungry, and don't work tomorrow)
+  const hadDogs = Math.floor(v.goods.dog ?? 0)
+  feedDogs(v, short)
+  if (hadDogs && (v.dogsFed ?? 1) < 1) notes.push(`the dogs went ${short || !v.dogsFed ? 'hungry' : 'half fed'}: no meat, fish or bread to spare for them`)
   if (short && winter) v.hungryWinter = ev.date
   const variety = eaten.size
   const moraleTarget = moraleParts(v, p, d, score, variety, pop ? pottage / (pop * EAT) : 0).reduce((a, x) => a + x.value, 0)

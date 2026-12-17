@@ -79,3 +79,30 @@ describe('livestock', () => {
     expect(barterProblem(world, s, v, DAY, buy)).toMatch(/room for 0 more/)
   })
 })
+
+describe('dogs', async () => {
+  const { feedDogs, dogJobs, whelp, fedDogs, HOUNDS } = await import('./livestock')
+  it('eat only what is left once everyone has eaten, and never grain', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods = { dog: 4, grain: 100, game: 0.1 } // 1 ration of game for 2 rations of dog food
+    feedDogs(v, false)
+    expect(v.goods.grain).toBe(100)
+    expect(v.dogsFed).toBe(0.5)
+    expect(fedDogs(v)).toBe(2)
+    // the people went short: the dogs go hungry
+    v.goods.game = 10
+    feedDogs(v, true)
+    expect(v.goods.game).toBe(10)
+    expect(fedDogs(v)).toBe(0)
+  })
+  it('work as hounds, then sheepdogs, then on watch; and have pups in spring as far as there are people', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods = { dog: 5 }
+    v.buildings.push({ id: 'h', type: 'hunting_lodge', col: 0, row: 0, progress: 1 }, { id: 'p', type: 'pen', col: 0, row: 1, progress: 1 })
+    expect(dogJobs(v)).toEqual({ hounds: { h: HOUNDS }, sheepdogs: { p: 1 }, watch: 5 - HOUNDS - 1 })
+    expect(whelp(v, 24)).toBe(1) // 24 people keep 6 dogs
+    expect(whelp(v, 8)).toBe(0)
+  })
+})
