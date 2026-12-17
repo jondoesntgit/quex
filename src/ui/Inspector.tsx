@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, MUSHROOMS, FOOD, FOOD_SCALE, GATHER, GEM_ODDS, GOOD_LABEL, HEADS, kitCount, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
-import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
+import { CART_LOAD, DONKEY_LOAD, LEADS } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
 import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
@@ -758,8 +758,9 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
   const most = (g: Good) => Math.max(0, Math.min(left(g), Math.floor(room / Math.max(1e-9, WEIGHT[g]))))
   const limit = room > 1 ? `Room for ${fmtLb(room)} more.`
     : `Full.${!carry.donkeys && !carry.carts ? ' Donkeys (Village → Livestock) would carry far more.' : ''}${crew < free ? ` More people (${CARRY_EACH} lb each) would carry more.` : ''}${carry.carts && carry.road < 1 ? ' A road the whole way lets the carts carry their all.' : ''}`
-  // the people it takes to carry what's loaded (with the animals), as far as people are free
-  const crewFor = Math.min(free, Math.max(1, crew + Math.ceil((weight - carry.cap) / CARRY_EACH - 1e-9)))
+  // the people it takes to carry what's loaded (each leads donkeys or drives a cart), as far as people are free
+  let crewFor = Math.max(1, crew)
+  while (crewFor < free && caravanCarry(game.world, game.state, v, dest, crewFor).cap < weight) crewFor++
   const last = lastCaravan(game, to)
   // what's left in store to load, once provisions are set aside
   const left = (g: Good) => Math.floor((v.goods[g] ?? 0) - (food[g] ?? 0) - (load[g] ?? 0))
@@ -811,7 +812,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       {crewFor > crew && <button className="btn small" onClick={() => setCrew(crewFor)}>Take {crewFor} to carry it all</button>}
       <p className="muted" style={{ margin: '2px 0' }}>
         {free < 1 ? <span className="deal-no">Nobody is free to go: take someone off a building in the Village tab (Workers). </span> : null}
-        Each carries {CARRY_EACH} lb{carry.donkeys ? `; your ${carry.donkeys} donkey${carry.donkeys === 1 ? '' : 's'} carry ${DONKEY_LOAD} lb each` : ''}{carry.carts ? (v.nomad ? `; your ${carry.carts} cart${carry.carts === 1 ? '' : 's'} carry ${CART_LOAD} lb each with an ox or donkey to pull, ${HANDCART} pushed by hand` : `; your ${carry.carts} ox cart${carry.carts === 1 ? '' : 's'} carry up to ${CART_LOAD} lb each on roads (${pct(carry.road)} of this way)`) : ''}{carry.paved > 0 ? '; paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
+        Each carries {CARRY_EACH} lb, and leads {LEADS} donkeys or drives a cart{carry.donkeys ? `; ${carry.donkeys} donkey${carry.donkeys === 1 ? '' : 's'} go along, ${DONKEY_LOAD} lb each` : ''}{carry.carts ? (v.nomad ? `; ${carry.carts} cart${carry.carts === 1 ? '' : 's'} go along, carrying ${CART_LOAD} lb each with an ox or donkey to pull, ${HANDCART} pushed by hand` : `; ${carry.carts} ox cart${carry.carts === 1 ? '' : 's'} go along, up to ${CART_LOAD} lb each on roads (${pct(carry.road)} of this way)`) : ''}{carry.paved > 0 ? '; paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
         {!carry.donkeys && !carry.carts ? ' Donkeys (from herders, kept in a stable) carry far more than people: see Livestock in the Village tab.' : ''}
         {carry.thirsty ? ' (Your animals are thirsty: a well by the stable lets them carry more.)' : ''}
       </p>

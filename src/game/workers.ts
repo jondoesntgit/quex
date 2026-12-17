@@ -11,6 +11,7 @@
 import { BUILDINGS, EAT, FOOD, FOOD_SCALE, GRAINS, HEADS, isGrain, producesIn, TOOLS, TOOL_FAMILIES, toolFamiliesOf, WORKERS, type BuildingId, type Good, type Goods, type ToolFamily } from './data'
 import type { WeekSeason } from './calendar'
 import { penCrew } from './herds'
+import { PER_STABLE_HAND } from './livestock'
 import { builderOf, reaches, sharedFor, sharersOf } from './nomad'
 import type { Building, Village } from './types'
 
@@ -22,10 +23,11 @@ export const CARRY_EACH = 40
  *  season (a field takes half a crew to sow in spring, none in summer, a full crew to reap in autumn). */
 /** A workshop nobody has told what to make yet (from RAIDS_FROM): it makes nothing and needs no hands. */
 export const idle = (b: { type: BuildingId; order?: string }) => b.order === '' && !!BUILDINGS[b.type].recipes
-export function needOf(b: { type: BuildingId; herd?: number[]; order?: string; beds?: boolean; workedOut?: boolean }, season?: WeekSeason): number {
+export function needOf(b: { type: BuildingId; herd?: number[]; order?: string; beds?: boolean; workedOut?: boolean; keeps?: number }, season?: WeekSeason): number {
   if (idle(b)) return 0
   // a mine with mushroom beds takes one more (and only that one once its ore is all dug)
-  const base = b.type === 'pen' ? penCrew(b as Building) : b.type === 'mine' && b.beds ? (b.workedOut ? 0 : (WORKERS.mine ?? 0) * HEADS) + 1 : (WORKERS[b.type] ?? 0) * HEADS
+  // a stable: a hand to every PER_STABLE_HAND oxen and donkeys it keeps
+  const base = b.type === 'stable' ? Math.max(0, Math.ceil((b.keeps ?? 0) / PER_STABLE_HAND - 1e-9)) : b.type === 'pen' ? penCrew(b as Building) : b.type === 'mine' && b.beds ? (b.workedOut ? 0 : (WORKERS.mine ?? 0) * HEADS) + 1 : (WORKERS[b.type] ?? 0) * HEADS
   if (!season) return base
   return Math.ceil(base * (BUILDINGS[b.type].labor?.[season] ?? 1) - 1e-9) || 0
 }

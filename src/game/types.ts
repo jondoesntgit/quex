@@ -128,6 +128,8 @@ export interface Building {
   depth?: number
   /** a nomad world's mine: big tasks put toward sinking it to the next level (see NOMAD_MAX_DEPTH) */
   sinking?: number
+  /** a stable: the oxen and donkeys it keeps (its crew: a hand to every PER_STABLE_HAND; see settleStables) */
+  keeps?: number
   /** a mine's mushroom beds in its worked-out first level (one more worker), and whether its ore is all dug */
   beds?: boolean
   workedOut?: boolean

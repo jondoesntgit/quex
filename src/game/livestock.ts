@@ -10,8 +10,11 @@
 import type { Building, Village } from './types'
 import { FOOD, type Good } from './data'
 
-/** Oxen and donkeys a stable keeps. */
+/** Oxen and donkeys a stable keeps, and how many one stable hand looks after. */
 export const STABLE_HOLDS = 16
+export const PER_STABLE_HAND = 8
+/** On a caravan, each person leads this many donkeys, or drives one ox cart. */
+export const LEADS = 3
 /** What a donkey carries on a caravan, in pounds. */
 export const DONKEY_LOAD = 200
 /** What an ox cart carries on the road (a pair of oxen to each), in pounds. */
@@ -129,3 +132,26 @@ export const dungOf = (v: Village, sheep: number) =>
 export const dungNeed = (v: Village) => v.buildings.reduce((a, b) => a + (b.progress < 1 ? 0 : b.type === 'nitre_beds' ? DUNG_NEED.nitre_beds ?? 0 : b.type === 'mine' && b.beds ? DUNG_NEED.mushrooms ?? 0 : 0), 0)
 /** How far the dung goes: 1 if there's enough for all of them, less and they all slow alike. */
 export const dungShare = (v: Village, sheep: number) => { const need = dungNeed(v); return need > 0 ? Math.min(1, dungOf(v, sheep) / need) : 1 }
+
+/** Share the village's oxen and donkeys among its stables (each keeps a count, for its crew: see needOf). */
+export function settleStables(v: Village) {
+  if (v.nomad) return
+  const stables = finished(v, 'stable')
+  let left = Math.floor(v.goods.ox ?? 0) + Math.floor(v.goods.donkey ?? 0)
+  for (const b of stables) {
+    const k = Math.min(STABLE_HOLDS, left)
+    if (k) b.keeps = k
+    else delete b.keeps
+    left -= k
+  }
+}
+
+/** Who does what on a caravan of `crew` people: carts first where a cart carries more than a string of donkeys
+ *  (on good road), donkeys first otherwise. */
+export function leadOut(crew: number, carts: number, donkeys: number, cartLb: number, donkeyLb: number) {
+  const cartFirst = cartLb >= LEADS * donkeyLb
+  let people = crew, c = 0, d = 0
+  if (cartFirst) { c = Math.min(carts, people); people -= c; d = Math.min(donkeys, people * LEADS) }
+  else { d = Math.min(donkeys, people * LEADS); people -= Math.ceil(d / LEADS); c = Math.min(carts, Math.max(0, people)) }
+  return { carts: c, donkeys: d }
+}

@@ -38,22 +38,24 @@ describe('caravans carry by weight', () => {
     expect(caravanCarry(world, s, ann, bob, 5 * HEADS)).toMatchObject({ animals: 'foot', cap: 1000 }) // 25 people, 40 lb each
     ann.buildings.push({ id: 'st', type: 'stable', col: ann.col, row: ann.row, progress: 1 })
     s.wells = { [cellIndex(world, ann.col, ann.row)]: true }
-    // a stable with no animals in it carries nothing
-    expect(caravanCarry(world, s, ann, bob, 0)).toMatchObject({ animals: 'foot', cap: 0 })
+    // a stable with no animals in it adds nothing
+    expect(caravanCarry(world, s, ann, bob, 4)).toMatchObject({ animals: 'foot', cap: 160 })
     ann.goods.donkey = 10
-    expect(caravanCarry(world, s, ann, bob, 0)).toMatchObject({ animals: 'mules', cap: 2000 })
+    // four people lead three donkeys each: all ten go
+    expect(caravanCarry(world, s, ann, bob, 4)).toMatchObject({ animals: 'mules', cap: 2160, donkeys: 10 })
+    // one person leads only three
+    expect(caravanCarry(world, s, ann, bob, 1)).toMatchObject({ donkeys: 3, cap: 640 })
     ann.buildings.push({ id: 'cs', type: 'cart_shed', col: 0, row: 1, progress: 1 })
     ann.goods.ox = 4
-    const offRoad = caravanCarry(world, s, ann, bob, 0)
-    expect(offRoad.animals).toBe('carts')
-    expect(offRoad.cap).toBeLessThan(4000)
-    // a road the whole way, then paved
+    // off the road a cart carries little: the people lead donkeys instead
+    expect(caravanCarry(world, s, ann, bob, 4).cap).toBeLessThan(4000)
+    // a road the whole way, then paved: two drive the carts, four lead the donkeys
     const way = line(ann, bob).map((o) => cellIndex(world, o.col, o.row))
     ann.roads = way
     expect(route(world, s, ann, bob).road).toBe(1)
-    expect(caravanCarry(world, s, ann, bob, 0).cap).toBe(4000) // ten donkeys and two carts: four wagon loads
+    expect(caravanCarry(world, s, ann, bob, 6)).toMatchObject({ animals: 'carts', carts: 2, donkeys: 10, cap: 4240 })
     ann.paved = way
-    expect(caravanCarry(world, s, ann, bob, 0).cap).toBe(6000)
+    expect(caravanCarry(world, s, ann, bob, 6).cap).toBe(6360)
   })
 
   it('refuses a load that is too heavy', () => {
@@ -325,7 +327,7 @@ describe('trade routes', () => {
     tick(s, mon) // the night into Tuesday
     const c = s.caravans.at(-1)!
     expect(s.caravans.length).toBe(before + 1)
-    expect(c).toMatchObject({ from: 'v_ann', to: 'v_bob', goods: { timber: 1 }, crew: 1 }) // ten donkeys carry it
+    expect(c).toMatchObject({ from: 'v_ann', to: 'v_bob', goods: { timber: 1 }, crew: 2 }) // two people leading six donkeys carry it
     expect(ann.goods.timber ?? 0).toBe(0)
     expect(ann.goods.grain).toBeLessThan(50) // provisions
     // nothing left to send next week: it says so in the log

@@ -19,7 +19,7 @@ import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
 import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
-import { beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, HOUND_LIFT, HOUNDS, SHEEPDOG_LIFT, dogJobs, dungNeed, dungOf, dungShare, feedDogs, stableRoom, whelp } from './livestock'
+import { leadOut, settleStables, beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, HOUND_LIFT, HOUNDS, SHEEPDOG_LIFT, dogJobs, dungNeed, dungOf, dungShare, feedDogs, stableRoom, whelp } from './livestock'
 import { emptyFlock, flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
@@ -1566,6 +1566,8 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
   linkCamps(s)
   levelWorld(world, s.levelled, s.coal, s.placed)
   upgradeState(s, world, ev.at)
+  // each stable's count of the beasts it keeps, for its crew (they change with trades, births and losses)
+  for (const o of Object.values(s.villages)) settleStables(o)
   const err = validate(s, world, ev)
   s.version++
   deliverCaravans(s, ev.at)
@@ -3088,17 +3090,15 @@ export function routeProblem(world: World, s: GameState, p: Player, v: Village, 
     if (Math.min(n, have) > 0) goods[g] = round2(Math.min(n, have))
   }
   if (!Object.keys(goods).length) return 'none of the goods were in store'
-  // as few people as carry it (with the village's donkeys and carts), as many as are free
+  // as few people as carry it (leading the village's donkeys and driving its carts), as many as are free
   let crew = 1, food: Goods | null = null, cap = 0
-  for (let k = 0; k < 4; k++) {
+  for (; crew <= free; crew++) {
     food = packFood(v, provisionsFor(crew, mins), goods)
     if (!food) break
     cap = caravanCarry(world, s, v, to, crew).cap - weightOf(food)
-    const over = weightOf(goods) - cap
-    const more = Math.min(free, crew + Math.ceil(over / CARRY_EACH - 1e-9))
-    if (over <= 1e-9 || more <= crew) break
-    crew = more
+    if (weightOf(goods) <= cap + 1e-9 || crew === free) break
   }
+  crew = Math.min(crew, free)
   if (!food) return 'not enough food for the road'
   for (const g of Object.keys(goods).sort((a, b) => WEIGHT[b as Good] - WEIGHT[a as Good]) as Good[]) {
     while ((goods[g] ?? 0) > 0 && weightOf(goods) > cap + 1e-9) goods[g] = round2((goods[g] ?? 0) - 1)
@@ -3223,13 +3223,17 @@ export function caravanCarry(world: World, s: GameState, from: Village, to: Vill
   const r = route(world, s, from, to)
   if (from.nomad) {
     // a camp sends its carts at home (an ox or a donkey to each, or pushed by hand), and pack donkeys besides
-    const carts = cartsHome(from)
-    const donkeys = Math.min(Math.floor(from.goods.donkey ?? 0), Math.max(0, pullers(from) - carts))
+    // each person leads LEADS donkeys or drives a cart
+    const home = cartsHome(from)
+    const spareDonkeys = Math.min(Math.floor(from.goods.donkey ?? 0), Math.max(0, pullers(from) - home))
+    const { carts, donkeys } = leadOut(crew, home, spareDonkeys, home ? cartCarry(from, home) / home : 0, DONKEY_LOAD)
     const beasts = cartCarry(from, carts) + donkeys * DONKEY_LOAD
     const animals: 'carts' | 'mules' | 'foot' = carts > 0 ? 'carts' : donkeys > 0 ? 'mules' : 'foot'
     return { cap: Math.floor((crew * CARRY_EACH + beasts) * (1 + 0.5 * r.paved)), animals, thirsty: false, donkeys, carts, people: crew * CARRY_EACH, beasts, ...r }
   }
-  const { donkeys, carts } = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
+  const kept = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
+  // each person leads LEADS donkeys or drives an ox cart (off the road a cart carries nothing)
+  const { donkeys, carts } = leadOut(crew, kept.carts, kept.donkeys, CART_LOAD * r.road, DONKEY_LOAD)
   const backs = donkeys * DONKEY_LOAD
   // off the road, carts bog down: only the donkeys carry
   const wheels = carts * CART_LOAD * r.road

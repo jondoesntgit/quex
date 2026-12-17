@@ -120,3 +120,20 @@ describe('dung', async () => {
     expect(dungShare(v, 40)).toBe(1)
   })
 })
+
+describe('stable hands', async () => {
+  const { settleStables } = await import('./livestock')
+  const { needOf } = await import('./workers')
+  it('one to every eight oxen and donkeys a stable keeps', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    const a = { id: 'a', type: 'stable' as const, col: 0, row: 0, progress: 1 }, b = { id: 'b', type: 'stable' as const, col: 0, row: 1, progress: 1 }
+    v.buildings.push(a, b)
+    v.goods = { ox: 12, donkey: 8 }
+    settleStables(v)
+    expect([a, b].map((x) => needOf(x))).toEqual([2, 1]) // 16 and 4
+    v.goods = {}
+    settleStables(v)
+    expect(needOf(a)).toBe(0)
+  })
+})
