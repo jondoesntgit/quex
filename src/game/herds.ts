@@ -18,7 +18,7 @@ import type { Building, GameState, Village } from './types'
 
 /** Sheep a crew of one slot can tend. */
 export const PEN_PER_SLOT = 20
-/** The flock a new pen starts with: six adults. */
+/** The flock a pen built before LIVESTOCK_FROM started with: six adults. */
 export const START_FLOCK = [0, 3, 3, 0, 0]
 export const AGES = 5
 /** Growth each spring, as a share of the flock. */
@@ -42,6 +42,9 @@ export const LEAN_CULL = 0.25
 /** Sheep a hex of each terrain feeds. */
 export const PASTURE: Record<string, number> = { meadow: 12, grass: 10, savannah: 8, hills: 6 }
 
+/** A pen built from LIVESTOCK_FROM starts with no sheep (they're bought from herders): an older pen without a
+ *  flock on record has START_FLOCK. */
+export const emptyFlock = () => new Array(AGES).fill(0) as number[]
 export const flock = (b: Building): number[] => (b.herd ? [...b.herd] : [...START_FLOCK])
 export const heads = (b: Building) => flock(b).reduce((a, n) => a + n, 0)
 export const sheepOf = (v: Village) => v.buildings.filter((b) => b.progress >= 1 && b.type === 'pen').reduce((a, b) => a + heads(b), 0)
@@ -49,7 +52,7 @@ export const sheepOf = (v: Village) => v.buildings.filter((b) => b.progress >= 1
 /** Sheep one shepherd tends. */
 export const SHEEP_PER_SHEPHERD = PEN_PER_SLOT / HEADS
 /** Crew a pen needs: a shepherd for every SHEEP_PER_SHEPHERD sheep (at least one), so a small flock needs few. */
-export const penCrew = (b: Building) => Math.max(1, Math.ceil(heads(b) / SHEEP_PER_SHEPHERD - 1e-9))
+export const penCrew = (b: Building) => (heads(b) ? Math.max(1, Math.ceil(heads(b) / SHEEP_PER_SHEPHERD - 1e-9)) : 0)
 
 /** Sheep the pasture around a village's wells and pens feeds, all its pens together. */
 export function pastureCap(world: World, s: GameState, v: Village, inside: (col: number, row: number) => boolean): number {

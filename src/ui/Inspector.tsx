@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
+import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, CARRY, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -366,6 +367,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       )}
       {here && here.village.id === v.id && here.building.progress >= 1 && BUILDINGS[here.building.type].herd && (
         <p className="muted" style={{ margin: '4px 0' }}>
+          {heads(here.building) === 0 && <b>No sheep yet: buy some from the herders (Village → Livestock). </b>}
           🐑 {heads(here.building)} sheep, a shepherd to every {SHEEP_PER_SHEPHERD}: {penCrew(here.building)} to tend them.{!v.nomad && ` Your pasture feeds ${pastureCap(world, state, v, (c, r) => inTerritory(v, c, r))} in all (the hexes within a hex of a well or pen that have nothing built on them).`} The flock grows by half each spring, and the oldest tenth is culled each autumn.
         </p>
       )}
@@ -752,7 +754,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       {welcome && <p className="deal-yes" style={{ margin: '4px 0' }}>A welcoming caravan for new neighbours: it needs no action, and sending it lifts your village's morale by {WELCOME_MORALE}%. One to each new village, in its first {WELCOME_DAYS} days.</p>}
       <p className="muted" style={{ margin: '4px 0' }}>
         {welcome ? '' : tier === 'free'
-          ? (carry.animals === 'carts' ? (v.oxenBack && v.oxenBack > now.toISOString() ? `Paved road all the way, but your oxen are on the road home until ${clockTime(new Date(v.oxenBack), now)}: it takes a small task till then.` : 'Paved road all the way: your ox carts go without a task, then walk home before they go again.') : 'Paved road all the way: with ox carts (a Cart shed) it would cost no task at all. For now, a small task.')
+          ? (carry.animals === 'carts' ? (v.oxenBack && v.oxenBack > now.toISOString() ? `Paved road all the way, but your oxen are on the road home until ${clockTime(new Date(v.oxenBack), now)}: it takes a small task till then.` : 'Paved road all the way: your ox carts go without a task, then walk home before they go again.') : 'Paved road all the way: with ox carts (a pair of oxen and a Cart shed) it would cost no task at all. For now, a small task.')
           : tier === 'small' ? 'A road connects you: a small task. Pave it all the way and ox carts go for free.' : 'No road connects you: a medium task, and a slow trek. A road makes it a small task and three times as fast.'}
         {' '}{pct(carry.road)} of the way is on roads{carry.paved > 0 ? `, ${pct(carry.paved)} paved` : ''}.
       </p>
@@ -772,8 +774,9 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       </div>
       <p className="muted" style={{ margin: '2px 0' }}>
         {free < 1 ? <span className="deal-no">Nobody is free to go: take someone off a building in the Village tab (Workers). </span> : null}
-        Each carries {CARRY_EACH} lb{carry.animals === 'mules' ? `, and the pack mules carry ${CARRY.mules} lb more` : carry.animals === 'carts' ? `, and the ox carts carry ${CARRY.mules} to ${CARRY.carts} lb more (more on roads)` : `; a Mule stable adds ${CARRY.mules} lb`}{carry.paved > 0 ? ', and paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
-        {carry.thirsty ? ' (Your mules are thirsty: a well by the stable lets them carry more.)' : ''}
+        Each carries {CARRY_EACH} lb{carry.donkeys ? `; your ${carry.donkeys} donkey${carry.donkeys === 1 ? '' : 's'} carry ${DONKEY_LOAD} lb each` : ''}{carry.carts ? `; your ${carry.carts} ox cart${carry.carts === 1 ? '' : 's'} carry up to ${CART_LOAD} lb each on roads (${pct(carry.road)} of this way)` : ''}{carry.paved > 0 ? '; paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
+        {!carry.donkeys && !carry.carts ? ' Donkeys (from herders, kept in a stable) carry far more than people: see Livestock in the Village tab.' : ''}
+        {carry.thirsty ? ' (Your animals are thirsty: a well by the stable lets them carry more.)' : ''}
       </p>
 
       <h4 style={{ margin: '6px 0 2px' }}>Provisions for the road</h4>

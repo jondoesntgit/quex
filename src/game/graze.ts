@@ -18,6 +18,7 @@ import type { World } from '../world/types'
 import { daysBetween, weekSeason } from './calendar'
 import { FOOD, type Goods } from './data'
 import { FEED_PER_HEAD, PASTURE, sheepOf } from './herds'
+import { DONKEY_SHEEP } from './livestock'
 import { isMobile, type LandFn } from './nomad'
 import type { GameState, ISODate, Village } from './types'
 
@@ -102,7 +103,8 @@ export function campPasture(world: World, s: GameState, land: LandFn, v: Village
 export function appetite(v: Village): { oxen: number; sheep: number } {
   // the oxen the camp keeps (two to a wagon pull it)
   const oxen = v.goods.ox ?? 0
-  return { oxen: oxen * OX_SHEEP, sheep: sheepOf(v) }
+  // (their donkeys eat with the oxen)
+  return { oxen: oxen * OX_SHEEP + (v.goods.donkey ?? 0) * DONKEY_SHEEP, sheep: sheepOf(v) }
 }
 
 export interface GrazeNight {

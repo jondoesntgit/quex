@@ -36,6 +36,8 @@ export const GOODS = [
   'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe',
   // live sheep, bought from herders: they go straight into a sheep pen's flock
   'sheep',
+  // donkeys: pack animals bought from herders, kept in a stable; they carry a caravan's loads (see livestock.ts)
+  'donkey',
   // a seagoing ship from a shipyard (a nomad world's): it carries a wagon train over one of the first two seas
   'sea_ship',
   // a nomad world's wagon parts and draught oxen (two to a wagon), and the fittings a workshop wagon takes
@@ -76,7 +78,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   glass_beads: 'String of glass beads', silk_scarf: 'Silk scarf', spice_box: 'Box of spices', porcelain_cup: 'Porcelain cup', jade_figure: 'Jade figurine', astrolabe: 'Brass astrolabe',
   scythe: 'Scythe', fishing_spear: 'Fishing spear', boat: 'Boat', hunting_bow: 'Hunting bow', mine_cart: 'Mine cart', ploughshare: 'Ploughshare', pot: 'Cooking pot', stove: 'Iron stove', anvil: 'Anvil', musket_barrel: 'Musket barrel', lead: 'Lead', shot: 'Musket shot', pitch: 'Pitch', spear: 'Spear', sword: 'Sword', bow: 'Bow', shield: 'Shield', helmet: 'Helmet', jerkin: 'Leather jerkin', mail: 'Mail shirt', ladder: 'Scaling ladder',
   saltpetre: 'Saltpetre', sulfur: 'Sulfur', gunpowder: 'Gunpowder', cannonballs: 'Cannonballs', musket: 'Musket',
-  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
+  cannon: 'Cannon', ram: 'Battering ram', siege_tower: 'Siege tower', sheep: 'Sheep', donkey: 'Donkey', sea_ship: 'Seagoing ship', wheel: 'Wagon wheel', ox: 'Ox', forge_kit: 'Forge fitting', loom: 'Loom', workbench: "Carpenter's bench", smoking_rack: "Butcher's smoking rack", field_oven: 'Field oven', tent: 'Tent',
 }
 
 /** Food is counted in rations: one ration feeds one person for a day (EAT = 1). Bulk goods are counted in
@@ -111,15 +113,18 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
 /** Trophies from monster camps, loot, and trinkets travellers leave: kept for show, or traded. */
 export const TREASURES: readonly Good[] = ['relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
 /** What comes out of the ground, the woods and the flocks as it is (food apart). */
-const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'sheep', 'ox']
+const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur']
+/** Live animals: sheep (in their pens), oxen and donkeys. Listed apart from goods, bought from herders. */
+export const LIVESTOCK: readonly Good[] = ['sheep', 'ox', 'donkey']
 /** How the stores sort a good: food, raw materials, things made, or treasures. */
-export type GoodKind = 'food' | 'raw' | 'made' | 'treasure'
+export type GoodKind = 'food' | 'raw' | 'made' | 'treasure' | 'livestock'
 export function goodKind(g: Good): GoodKind {
   if (FOOD[g]) return 'food'
+  if (LIVESTOCK.includes(g)) return 'livestock'
   if (TREASURES.includes(g)) return 'treasure'
   return RAW.includes(g) ? 'raw' : 'made'
 }
-export const GOOD_KIND_LABEL: Record<GoodKind, string> = { food: 'Food', raw: 'Raw materials', made: 'Made goods', treasure: 'Treasures' }
+export const GOOD_KIND_LABEL: Record<GoodKind, string> = { food: 'Food', raw: 'Raw materials', made: 'Made goods', treasure: 'Treasures', livestock: 'Livestock' }
 
 /** Salt is counted so that one unit salts one ration of food (a pinch, about a twentieth of a pound). Before the
  *  change a unit of salt was this many of them. */
@@ -445,10 +450,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   charcoal_kiln: B({ id: 'charcoal_kiln', name: 'Charcoal kiln', role: 'forestry', size: 'medium', cost: { stone: 3, clay: 2 }, consumes: { timber: 2 }, produces: { charcoal: 2, pitch: 0.25 }, blurb: 'Charcoal for the miners, and the pine tar that runs off it: pitch, to caulk boats and ships.' }),
   sawmill: B({ id: 'sawmill', name: 'Sawmill', role: 'forestry', size: 'big', cost: { timber: 6, copper: 2 }, riverWoods: true, consumes: { timber: 4 }, produces: { planks: 4 }, blurb: 'Any metal blade works; better metal, more planks. Beside a river, a water wheel drives the saw: it gets through three times the timber in a shift. Planks weigh half what the logs did, so a caravan carries twice as many. On a river through the woods, it goes up among the trees with no felling first.' }),
   // herding
-  pen: B({ id: 'pen', name: 'Sheep pen', role: 'herding', size: 'medium', cost: { timber: 3 }, terrain: ['hills', 'meadow', 'savannah', 'grass'], produces: { wool: 2 }, herd: true, blurb: 'A flock of sheep: wool and cheese all year, mutton at the autumn cull. 5 rations a worker, net of winter feed. The flock grows by half a year but only as far as the pasture within a hex of a well or pen allows.' }),
+  pen: B({ id: 'pen', name: 'Sheep pen', role: 'herding', size: 'medium', cost: { timber: 3 }, terrain: ['hills', 'meadow', 'savannah', 'grass'], produces: { wool: 2 }, herd: true, blurb: 'Keeps a flock of sheep, bought from the herders (it starts empty): wool and cheese all year, mutton at the autumn cull. 5 rations a worker, net of winter feed. The flock grows by half a year but only as far as the pasture within a hex of a well or pen allows.' }),
   dairy: B({ id: 'dairy', name: 'Dairy', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, produces: { cheese: 22.5 }, consumes: { salt: 22.5 }, legacy: true, blurb: 'Cheese keeps, so it trades well. Each ration takes a pinch of salt. (The sheep pen makes cheese now.)' }),
-  stable: B({ id: 'stable', name: 'Mule stable', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, blurb: 'Pack mules: caravans carry twice the weight.' }),
-  cart_shed: B({ id: 'cart_shed', name: 'Cart shed', role: 'herding', size: 'medium', cost: { planks: 4, timber: 2 }, needs: 'stable', blurb: 'Ox carts: caravans carry far more, where there are roads to roll on.' }),
+  stable: B({ id: 'stable', name: 'Stable', role: 'herding', size: 'medium', cost: { timber: 4, stone: 2 }, blurb: 'Keeps up to 16 oxen and donkeys (bought from herders, under Livestock), and they breed each spring as far as there is room. Donkeys carry 200 lb each on a caravan; oxen pull carts from a cart shed.' }),
+  cart_shed: B({ id: 'cart_shed', name: 'Cart shed', role: 'herding', size: 'medium', cost: { planks: 4, timber: 2 }, needs: 'stable', blurb: 'Carts for your oxen: each pair pulls a cart carrying 1,000 lb on a caravan, where there are roads to roll on.' }),
   // powder and siege: the end of the ladder
   nitre_beds: B({ id: 'nitre_beds', name: 'Nitre beds', role: 'herding', size: 'medium', cost: { timber: 3, clay: 2 }, needs: 'pen', produces: { saltpetre: 0.5 }, blurb: 'Heaps of dung, turned and watered for weeks: saltpetre crystallises out. It costs nothing but work, but needs a Sheep pen for the dung.' }),
   powder_mill: B({ id: 'powder_mill', name: 'Powder mill', role: 'mining', size: 'big', cost: { stone: 6, planks: 4, bricks: 2 }, consumes: { saltpetre: 1.5, sulfur: 0.25, charcoal: 0.25 }, produces: { gunpowder: 2 }, blurb: 'Saltpetre, sulfur and charcoal, ground wet so nothing sparks. Gunpowder for muskets and cannon.' }),

@@ -30,7 +30,7 @@ export function fmtAmount(g: Good, n: number): string {
  *  a pinch of salt, a piece of anything else. `lb` in pounds, `copper` in copper coins. */
 export function unitOf(g: Good): { unit: string; lb: number; copper: number } {
   const per = FOOD[g]?.value ?? 1
-  const unit = FOOD[g] ? 'ration' : g === 'salt' ? 'pinch' : isBulk(g) ? 'load' : g === 'ox' || g === 'sheep' ? 'head' : 'piece'
+  const unit = FOOD[g] ? 'ration' : g === 'salt' ? 'pinch' : isBulk(g) ? 'load' : g === 'ox' || g === 'sheep' || g === 'donkey' ? 'head' : 'piece'
   return { unit, lb: WEIGHT[g] / per, copper: VALUE[g] / per / VALUE.copper }
 }
 /** "2 lb · 0.1 copper a ration" */

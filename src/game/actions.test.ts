@@ -81,7 +81,7 @@ describe('roads and caravans', () => {
     ann.paved = way
     expect(caravanTier(world, s, ann, bob)).toBe('free')
     expect(send(FREE, 'c3')).toMatch(/ox carts/)
-    ann.buildings.push({ id: 'st', type: 'stable', col: 0, row: 0, progress: 1 }, { id: 'cs', type: 'cart_shed', col: 0, row: 1, progress: 1 })
+    ann.buildings.push({ id: 'st', type: 'stable', col: 0, row: 0, progress: 1 }, { id: 'cs', type: 'cart_shed', col: 0, row: 1, progress: 1 }); ann.goods.ox = 2
     expect(send(FREE, 'c4')).toBeNull()
     expect(send(FREE, 'c5')).toMatch(/oxen are still on the road/)
     // a free pass works only for that caravan

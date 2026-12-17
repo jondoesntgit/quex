@@ -29,7 +29,7 @@ function act(s: GameState, action: string, col: number, row: number, extra: obje
 }
 
 describe('caravans carry by weight', () => {
-  it('porters, then mules, then carts (on roads), and paving carries more', () => {
+  it('porters, then donkeys, then ox carts (on roads), and paving carries more', () => {
     const s = setup()
     const ann = s.villages.v_ann, bob = s.villages.v_bob
     // (no cobbled cities: their cobblestone is paved road, see below)
@@ -37,8 +37,12 @@ describe('caravans carry by weight', () => {
     expect(caravanCarry(world, s, ann, bob, 5 * HEADS)).toMatchObject({ animals: 'foot', cap: 1000 }) // 25 people, 40 lb each
     ann.buildings.push({ id: 'st', type: 'stable', col: ann.col, row: ann.row, progress: 1 })
     s.wells = { [cellIndex(world, ann.col, ann.row)]: true }
+    // a stable with no animals in it carries nothing
+    expect(caravanCarry(world, s, ann, bob, 0)).toMatchObject({ animals: 'foot', cap: 0 })
+    ann.goods.donkey = 10
     expect(caravanCarry(world, s, ann, bob, 0)).toMatchObject({ animals: 'mules', cap: 2000 })
     ann.buildings.push({ id: 'cs', type: 'cart_shed', col: 0, row: 1, progress: 1 })
+    ann.goods.ox = 4
     const offRoad = caravanCarry(world, s, ann, bob, 0)
     expect(offRoad.animals).toBe('carts')
     expect(offRoad.cap).toBeLessThan(4000)
@@ -46,7 +50,7 @@ describe('caravans carry by weight', () => {
     const way = line(ann, bob).map((o) => cellIndex(world, o.col, o.row))
     ann.roads = way
     expect(route(world, s, ann, bob).road).toBe(1)
-    expect(caravanCarry(world, s, ann, bob, 0).cap).toBe(4000) // four wagon loads
+    expect(caravanCarry(world, s, ann, bob, 0).cap).toBe(4000) // ten donkeys and two carts: four wagon loads
     ann.paved = way
     expect(caravanCarry(world, s, ann, bob, 0).cap).toBe(6000)
   })
@@ -68,7 +72,7 @@ describe('caravans carry by weight', () => {
     const c = spiral(ann, 2).map((o) => world.cells[cellIndex(world, o.col, o.row)])
       .find((x) => x.tier > 0 && !x.feature && ['grass', 'meadow', 'savannah'].includes(x.terrain) && (x.col !== ann.col || x.row !== ann.row))
     if (!c) return
-    expect(act(s, 'build', c.col, c.row, { building: 'cart_shed' }, 'medium')).toMatch(/Mule stable first/)
+    expect(act(s, 'build', c.col, c.row, { building: 'cart_shed' }, 'medium')).toMatch(/Stable first/)
   })
 })
 

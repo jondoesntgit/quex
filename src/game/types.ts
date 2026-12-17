@@ -344,6 +344,8 @@ export interface GameState {
   wellsMoved?: boolean
   /** morale is a percentage (see moralePercent) */
   moralePercent?: boolean
+  /** stables' mules and carts became donkeys and oxen (see giveLivestock) */
+  livestock?: boolean
   /** the fingerprint of the rules the game server that saved this state ran (scripts/rules.mjs, src/game/rules.ts) */
   rules?: string
   /** hexes raised or lowered so a city's square stands on one level: hex -> level (see levelWorld) */

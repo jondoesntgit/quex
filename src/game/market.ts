@@ -35,7 +35,7 @@ export const BASE_VALUE: Record<Good, number> = {
   tusk_ivory: 45, warg_pelt: 30, war_banner: 35, black_iron: 40, amber: 30, chieftain_torc: 60, war_horn: 35, troll_pearl: 70, goblin_gold: 50,
   glass_beads: 12, silk_scarf: 18, spice_box: 22, porcelain_cup: 35, jade_figure: 45, astrolabe: 80,
   saltpetre: 4, sulfur: 4, gunpowder: 12, cannonballs: 6, musket: 25, cannon: 120, ram: 30, siege_tower: 60,
-  flax: 1.2, linen: 3.5, clothes: 0.6, shoes: 0.4, sheep: 14, sea_ship: 60, tent: 12, wheel: 2, ox: 30, forge_kit: 30, loom: 12, workbench: 14, smoking_rack: 8, field_oven: 20, scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
+  flax: 1.2, linen: 3.5, clothes: 0.6, shoes: 0.4, sheep: 14, donkey: 12, sea_ship: 60, tent: 12, wheel: 2, ox: 30, forge_kit: 30, loom: 12, workbench: 14, smoking_rack: 8, field_oven: 20, scythe: 8, fishing_spear: 6, boat: 25, hunting_bow: 5, mine_cart: 12, ploughshare: 9, pot: 4, stove: 18, anvil: 25, musket_barrel: 10, lead: 6, shot: 0.6, pitch: 3, spear: 5, sword: 14, bow: 4, shield: 5, helmet: 5, jerkin: 5, mail: 22, ladder: 2,
 }
 
 /** What a good is worth to a merchant, in grain (see prices.ts). Copper and silver are the currency (no gold in
@@ -62,11 +62,11 @@ export const WEIGHT: Record<Good, number> = {
   tusk_ivory: 20, warg_pelt: 15, war_banner: 10, black_iron: 50, amber: 2, chieftain_torc: 3, war_horn: 25, troll_pearl: 1, goblin_gold: 12,
   glass_beads: 0.5, silk_scarf: 0.3, spice_box: 3, porcelain_cup: 1, jade_figure: 2, astrolabe: 6,
   saltpetre: 200, sulfur: 200, gunpowder: 200, cannonballs: 1000, musket: 20, cannon: 1500, ram: 800, siege_tower: 4000,
-  flax: 400, linen: 150, clothes: 6, shoes: 2, sheep: 120, sea_ship: 20000, tent: 40, wheel: 60, ox: 1500, forge_kit: 400, loom: 200, workbench: 200, smoking_rack: 100, field_oven: 300, scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 150, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
+  flax: 400, linen: 150, clothes: 6, shoes: 2, sheep: 120, donkey: 400, sea_ship: 20000, tent: 40, wheel: 60, ox: 1500, forge_kit: 400, loom: 200, workbench: 200, smoking_rack: 100, field_oven: 300, scythe: 6, fishing_spear: 8, boat: 3, hunting_bow: 6, mine_cart: 4, ploughshare: 6, pot: 12, stove: 3, anvil: 150, musket_barrel: 10, lead: 50, shot: 500, pitch: 40, spear: 6, sword: 4, bow: 3, shield: 10, helmet: 5, jerkin: 8, mail: 25, ladder: 40,
 }
 
 /** Goods that go on their own feet (or float): never part of a load. */
-export const WALKS: readonly Good[] = ['ox', 'sheep', 'sea_ship']
+export const WALKS: readonly Good[] = ['ox', 'sheep', 'donkey', 'sea_ship']
 /** Boats and ships: bought and sold only with a merchant ship tied up at a harbour (see Merchant.docked), and never
  *  sent by caravan. */
 export const VESSELS: readonly Good[] = ['boat', 'sea_ship']
@@ -86,6 +86,7 @@ interface Kind {
   size: number
 }
 
+import { stableRoom, STABLE_HOLDS } from './livestock'
 export const KINDS: Record<MerchantKind, Kind> = {
   ship: {
     name: 'Sea traders', blurb: 'A trading ship from over the horizon.', size: 1.4,
@@ -103,7 +104,7 @@ export const KINDS: Record<MerchantKind, Kind> = {
     wants: ['bread', 'smoked_fish', 'cured_meat', 'linen', 'planks', 'war_banner', 'war_horn', 'tusk_ivory', 'chieftain_torc', 'glass_beads', 'silk_scarf', 'spice_box'],
   },
   herder: {
-    name: 'Herders', blurb: 'Herdsmen driving their flocks: cheese, wool and meat, and a few sheep they can spare.', size: 0.9,
+    name: 'Herders', blurb: 'Herdsmen driving their flocks: cheese, wool and meat, and sheep, oxen and donkeys to sell.', size: 0.9,
     pool: ['cheese', 'wool', 'cured_meat', 'leather'],
     wants: ['bread', 'cloth', 'shoes', 'pot', 'scythe', 'hunting_bow', 'biscuit'],
   },
@@ -270,7 +271,8 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
   kinds.push('pedlar')
   // herders camped nearby come to trade too (a nomad world's), with the sheep they can still spare
   const herders = v.nomad ? herdersNear(world, v) : null
-  if (herders) kinds.push('herder')
+  // in a settled world herders come by every day with sheep, oxen and donkeys to sell (see livestock.ts)
+  if (herders || !v.nomad) kinds.push('herder')
   // so do miners from an outpost, and woodsmen from a sawmill village
   const miners = v.nomad ? nearOf(world, v, 'mine') : null, woods = v.nomad ? nearOf(world, v, 'lumber') : null
   if (miners) kinds.push('miner')
@@ -290,7 +292,8 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
       // the caravans at a trading post always have anvils, hay, oxen and wheels
       : kind === 'caravan' && v.nomad ? { anvil: 1 + Math.floor(rng() * 2), hay: 4, ox: 2 + Math.floor(rng() * 3), wheel: 4 + Math.floor(rng() * 5), ...islandSeed(world, post) }
       : kind === 'woodsman' ? { wheel: 2 + Math.floor(rng() * 4) }
-      : kind === 'herder' && herders ? { ox: 1 + Math.floor(rng() * 2), ...(herdLeft(s, world.nomad!.places.indexOf(herders)) > 0 ? { sheep: Math.min(6, herdLeft(s, world.nomad!.places.indexOf(herders))) } : {}) } : {}
+      : kind === 'herder' && herders ? { ox: 1 + Math.floor(rng() * 2), donkey: 1 + Math.floor(rng() * 3), ...(herdLeft(s, world.nomad!.places.indexOf(herders)) > 0 ? { sheep: Math.min(6, herdLeft(s, world.nomad!.places.indexOf(herders))) } : {}) }
+      : kind === 'herder' ? { sheep: 4 + Math.floor(rng() * 5), ox: 1 + Math.floor(rng() * 3), donkey: 2 + Math.floor(rng() * 4) } : {}
     for (let j = 0; j < n; j++) {
       const g = pool.splice(Math.floor(rng() * pool.length), 1)[0]
       if (staples[g]) continue
@@ -368,6 +371,12 @@ export function barterProblem(world: World, s: GameState, v: Village, date: ISOD
   for (const [x, n] of Object.entries(ev.take)) if ((m.wares[x as Good] ?? 0) < (n ?? 0)) return `${m.name} hasn't that much ${x.replace('_', ' ')}`
   for (const [x, n] of Object.entries(ev.give)) if ((v.goods[x as Good] ?? 0) + 1e-9 < (n ?? 0)) return `Not enough ${x.replace('_', ' ')}`
   if (ev.take.sheep && !v.buildings.some((b) => b.type === 'pen' && b.progress >= 1)) return 'Build a sheep pen first, to keep them in'
+  const beasts = (ev.take.ox ?? 0) + (ev.take.donkey ?? 0)
+  if (beasts && !v.nomad) {
+    const room = stableRoom(v) - Math.floor(v.goods.ox ?? 0) - Math.floor(v.goods.donkey ?? 0) + (ev.give.ox ?? 0) + (ev.give.donkey ?? 0)
+    if (!stableRoom(v)) return 'Build a stable first, to keep them in'
+    if (beasts > room) return `Your stables have room for ${Math.max(0, room)} more (${STABLE_HOLDS} oxen and donkeys a stable)`
+  }
   if (ev.give.sheep) return 'Your sheep are in their pens: herders buy wool, cheese and meat, not the flock'
   if (!m.docked && [...Object.keys(ev.give), ...Object.keys(ev.take)].some((g) => VESSELS.includes(g as Good))) return 'Boats and ships change hands only with a merchant ship, tied up at a harbour'
   const w = weigh(m, ev.give, ev.take)

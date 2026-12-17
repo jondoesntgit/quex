@@ -17,8 +17,8 @@ export interface NewsEntry {
 export const NEWS: NewsEntry[] = [
   {
     date: '2026-12-16',
-    title: 'Vacation for someone else',
-    items: ['Woods run out in every world now: gathering or cutting wood fells trees (a tree for a small task, 3 loads from a forest, 1 from a lone tree), so a hex never gives more wood than clearing it would. Felled woods spread back each winter.', 'Parents and world admins can put a player on vacation (or bring them back) from the Party tab, starting today or up to a week back. The nights already gone stay as they went; from then on the player\'s villages in every world wait for them, and the days since count as days away.'],
+    title: 'Livestock, woods, and vacation for someone else',
+    items: ['Livestock: a new Livestock page in the Village tab shows your sheep, oxen and donkeys, and lets you buy them from the herders, who now come by every village every day (not on the Sabbath). Animals no longer come from nothing: a new sheep pen starts empty, so buy a few sheep to start your flock. Oxen, donkeys and sheep have young each spring, as far as there\'s room: pasture for sheep, and a Stable (16 places) for oxen and donkeys. Donkeys are never slaughtered.', 'Caravans carry by their animals now: each donkey carries 200 lb, and with a Cart shed each pair of oxen pulls a cart of 1,000 lb where there are roads. The Mule stable is now just the Stable, and every stable\'s mules became 10 donkeys (and every cart shed\'s carts, 4 oxen), so your caravans carry what they did.', 'Woods run out in every world now: gathering or cutting wood fells trees (a tree for a small task, 3 loads from a forest, 1 from a lone tree), so a hex never gives more wood than clearing it would. Felled woods spread back each winter.', 'Parents and world admins can put a player on vacation (or bring them back) from the Party tab, starting today or up to a week back. The nights already gone stay as they went; from then on the player\'s villages in every world wait for them, and the days since count as days away.'],
   },
   {
     date: '2026-12-15',

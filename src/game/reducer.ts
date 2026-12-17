@@ -19,7 +19,8 @@ import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
 import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
-import { flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
+import { beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, stableRoom } from './livestock'
+import { emptyFlock, flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
 export { clayAt, clayLeft, clayRenews, mountainSpring } from './water'
 import { GEAR, OLD_GEAR, PER_PALISADE, RATION, WAIT_DAYS, eat, foodValue, garrison, gearWith, nightsOf, stationed, troopsAt, type Detachment } from './garrison'
@@ -33,7 +34,7 @@ import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagon
 import { START_RADIUS } from '../world/nomad'
 import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
-import { OXEN_PER_WAGON, WEAK_OXEN, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
+import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, Village } from './types'
 export type { Factor, Source } from './types'
 
@@ -44,6 +45,7 @@ export function newGame(world: World, seasonStart: ISODate): GameState {
     startersPlaced: true,
     wellsMoved: true,
     moralePercent: true,
+    livestock: true,
     orcWarning: true,
     foodUpdate: true,
     worldSeed: world.seed,
@@ -1059,7 +1061,7 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
     if (tok.id !== FREE) return 'A welcoming caravan needs no action'
   } else if (tok.id === FREE) {
     if (tier !== 'free') return 'Only a caravan on paved road the whole way goes without a task'
-    if (!done(v).some((b) => b.type === 'cart_shed') || !done(v).some((b) => b.type === 'stable')) return 'A caravan without a task needs ox carts (a Mule stable and a Cart shed)'
+    if (!beastsAtWork(v, (b) => staffing(v, b, 'summer') > 0).carts) return 'A caravan without a task needs ox carts: a pair of oxen, a stable and a cart shed'
     if (v.oxenBack && ev.at < v.oxenBack) return 'Your oxen are still on the road home'
   }
   const need = ev.welcome ? 'small' : tier ? (tier === 'medium' ? 'medium' : 'small') : actionSize(world, ev.action, ev.col, ev.row, ev.at, v)
@@ -2622,7 +2624,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       }
       if (existing) existing.building.progress = Math.min(1, existing.building.progress + k)
       // a workshop does nothing until someone picks what it makes (from RAIDS_FROM; '' is nothing picked yet)
-      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(v.nomad && ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
+      else v.buildings.push({ id: ev.id, type: def.id, col: ev.col, row: ev.row, progress: Math.min(1, k), ...(v.nomad && ev.at >= SHARE_FROM ? { closed: true as const } : {}), ...(def.herd && ev.at >= LIVESTOCK_FROM ? { herd: emptyFlock() } : {}), ...(ev.material && def.walls ? { material: ev.material } : {}), ...digOf(def), ...(def.recipes && !def.smelts && ev.at >= RAIDS_FROM ? { order: '' } : {}), ...(carried.sown !== undefined ? carried : {}) })
       const b = buildingAt(s, ev.col, ev.row)!.building
       // a crop finished today gives its first crop tomorrow (see shift)
       if (b.progress >= 1 && def.crop) b.builtOn = playerDate(ev.at, p.resetHour, p.tz)
@@ -3031,9 +3033,9 @@ export function route(world: World, s: GameState, from: Village, to: Village) {
   return { road: way.filter((i) => roads.has(i)).length / way.length, paved: way.filter((i) => paved.has(i)).length / way.length }
 }
 
-/** What a caravan carries, by weight: what its people carry on their backs (CARRY_EACH each), plus
- *  pack mules or ox carts (which need roads to roll on); paved roads let it carry up to half again. */
-export const CARRY = { mules: 2000, carts: 4000 } as const
+/** What a caravan carries, by weight: what its people carry on their backs (CARRY_EACH each), plus the village's
+ *  donkeys (DONKEY_LOAD each) and ox carts (CART_LOAD a pair of oxen, only where there's road to roll on); paved
+ *  roads let it carry up to half again. The beasts need a stable hand to keep them (see livestock.ts). */
 /** What a caravan can carry home for its hosts (lb): as much as it carried there (older caravans: from its crew). */
 export function returnCap(world: World, s: GameState, c: Caravan): number {
   const from = s.villages[c.from], to = s.villages[c.to]
@@ -3042,17 +3044,18 @@ export function returnCap(world: World, s: GameState, c: Caravan): number {
 }
 
 export function caravanCarry(world: World, s: GameState, from: Village, to: Village, crew = 1) {
-  // animals need a stable hand to keep them
-  const has = (t: string) => done(from).some((b) => b.type === t && staffing(from, b, 'summer') > 0)
-  const animals: keyof typeof CARRY | 'foot' = has('cart_shed') && has('stable') ? 'carts' : has('stable') ? 'mules' : 'foot'
+  const { donkeys, carts } = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
   const r = route(world, s, from, to)
-  // off the road, carts bog down to what the mules could carry
-  let base = crew * CARRY_EACH + (animals === 'foot' ? 0 : animals === 'carts' ? CARRY.mules + (CARRY.carts - CARRY.mules) * r.road : CARRY[animals])
+  const backs = donkeys * DONKEY_LOAD
+  // off the road, carts bog down: only the donkeys carry
+  const wheels = carts * CART_LOAD * r.road
+  const animals: 'carts' | 'mules' | 'foot' = carts > 0 ? 'carts' : donkeys > 0 ? 'mules' : 'foot'
   // thirsty animals carry less
   const stable = done(from).find((b) => b.type === 'stable')
   const thirsty = animals !== 'foot' && !!stable && !hasWater(world, s, cellIndex(world, stable.col, stable.row))
-  if (thirsty) base -= (base - crew * CARRY_EACH) * 0.25
-  return { cap: Math.floor(base * (1 + 0.5 * r.paved)), animals, thirsty, ...r }
+  const beasts = (backs + wheels) * (thirsty ? 0.75 : 1)
+  const base = crew * CARRY_EACH + beasts
+  return { cap: Math.floor(base * (1 + 0.5 * r.paved)), animals, thirsty, donkeys, carts, people: crew * CARRY_EACH, beasts: Math.floor(beasts), ...r }
 }
 
 /** From this moment every village has a purse to barter with: the ones
@@ -3111,12 +3114,33 @@ export function siegeEngines(world: World, s: GameState, v: Village, i: number):
  *  ore mines, tool flags). They run before anything reads the state: on every event (before it is checked), and when a
  *  client or the server loads a saved state, so nothing meets an id that isn't in BUILDINGS. Each runs once (flags). */
 export function upgradeState(s: GameState, world: World, at: string) {
+  giveLivestock(s, at)
   removeScoutCamps(s, at)
   stockTools(s, at)
   mergeMines(s, at)
   seamCoal(s, world)
   moralePercent(s, at)
   shareRumours(s, world)
+}
+
+/** From this moment animals are counted and bought (see livestock.ts): a new sheep pen starts empty (older pens
+ *  keep the flock they were given), and the Mule stable's mules and the Cart shed's carts are donkeys and oxen. */
+export const LIVESTOCK_FROM = '2026-12-16T12:00:00.000Z'
+/** Donkeys and oxen that carry what a stable's mules (2,000 lb) and a cart shed's carts (2,000 lb more on roads) did. */
+const MULES_AS_DONKEYS = 10, CARTS_AS_OXEN = 4
+/** The one time: every village with a stable gets the donkeys (and with a cart shed, the oxen) its mules and
+ *  carts were. */
+function giveLivestock(s: GameState, at: string) {
+  if (s.livestock || at < LIVESTOCK_FROM) return
+  s.livestock = true
+  let n = 0
+  for (const v of Object.values(s.villages)) {
+    const has = (t: string) => v.buildings.some((b) => b.type === t && b.progress >= 1)
+    if (!has('stable')) continue
+    addGoods(v, { donkey: MULES_AS_DONKEYS, ...(has('cart_shed') ? { ox: CARTS_AS_OXEN } : {}) })
+    n++
+  }
+  if (n) log(s, LIVESTOCK_FROM, null, `Animals are counted now: each stable's pack mules became ${MULES_AS_DONKEYS} donkeys, and each cart shed's carts ${CARTS_AS_OXEN} oxen. Buy more from the herders (Village → Livestock), and they breed in spring.`, 'good')
 }
 
 /** Rumours became each player's own (2026-12-09): before, every hex anyone had heard of was on everyone's map
@@ -3868,9 +3892,18 @@ function herdsNight(s: GameState, world: World, v: Village, date: ISODate, notes
   const pens = done(v).filter((b) => b.type === 'pen')
   // fields start the new year unsown
   if (weekSeason(date) === 'winter') for (const b of v.buildings) if (BUILDINGS[b.type].harvest) { b.sown = 0; delete b.sownWet }
-  if (!pens.length) return
   const season = weekSeason(date)
   const day = weekday(date)
+  if (day === 0 && season === 'spring' && (v.goods.ox ?? 0) + (v.goods.donkey ?? 0) >= 2) {
+    // calves and foals, as far as the stables (a camp: its pasture, in oxen) have room
+    const room = v.nomad
+      ? (campPasture(world, s, landFn(world, s), v, date) - sheepOf(v) - appetite(v).oxen) / OX_SHEEP
+      : stableRoom(v) - (v.goods.ox ?? 0) - (v.goods.donkey ?? 0)
+    const born = breed(v, room)
+    const said = [born.ox && `${born.ox} calf${born.ox === 1 ? '' : 'ves'}`, born.donkey && `${born.donkey} foal${born.donkey === 1 ? '' : 's'}`].filter(Boolean)
+    if (said.length) notes.push(`${said.join(' and ')} born`)
+  }
+  if (!pens.length) return
   const cap = v.nomad ? campPasture(world, s, landFn(world, s), v, date) : pastureCap(world, s, v, (c, r) => inTerritory(v, c, r))
   const kill = (b: Building, n: number, why: string) => {
     n = Math.min(Math.floor(n), Math.max(0, heads(b) - 2))

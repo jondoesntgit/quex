@@ -28,6 +28,9 @@ import { TodosPage } from './Todos'
 import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 import { VacationFor } from './VacationFor'
+import { Livestock } from './Livestock'
+import { donkeysOf, oxenOf } from '../game/livestock'
+import { sheepOf } from '../game/herds'
 
 /** A page's heading inside a tab, with the way back. */
 export function PageHead({ title, back, onBack }: { title: string; back: string; onBack: () => void }) {
@@ -462,8 +465,8 @@ function LabelInput({ game, pid, date, slot, placeholder, readOnly, onRepeat }: 
   )
 }
 
-export type VillagePage = 'advice' | 'goods' | 'food' | 'workers' | 'defence' | 'tools' | 'roads' | 'trade'
-const VILLAGE_PAGES: Record<VillagePage, string> = { advice: 'What to focus on', goods: 'Goods', food: 'Food & winter', workers: 'Workers', defence: 'Defence', tools: 'Tools', roads: 'Roads', trade: 'Trade & neighbours' }
+export type VillagePage = 'advice' | 'goods' | 'livestock' | 'food' | 'workers' | 'defence' | 'tools' | 'roads' | 'trade'
+const VILLAGE_PAGES: Record<VillagePage, string> = { advice: 'What to focus on', goods: 'Goods', livestock: 'Livestock', food: 'Food & winter', workers: 'Workers', defence: 'Defence', tools: 'Tools', roads: 'Roads', trade: 'Trade & neighbours' }
 
 /** The Village tab: a summary and a row for each part of the village, each opening its own page. */
 export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player; notify: (s: string) => void; start?: VillagePage }) {
@@ -478,6 +481,7 @@ export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player
       <PageHead title={VILLAGE_PAGES[page]} back={v.name} onBack={() => setPage(null)} />
       {page === 'advice' && <><Focus game={game} p={p} /><OreHints v={v} /></>}
       {page === 'goods' && <Stores game={game} p={p} goods={goods} />}
+      {page === 'livestock' && <Livestock game={game} p={p} />}
       {page === 'food' && <><WinterPrepCard game={game} p={p} o={outlook} /><Growth game={game} p={p} o={outlook} /></>}
       {page === 'workers' && <Workers game={game} p={p} />}
       {page === 'defence' && <Garrison game={game} p={p} />}
@@ -521,6 +525,7 @@ export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player
         {row('advice', short.length ? `light on ${short.slice(0, 2).map((f) => NEED_NAME[f.need]).join(', ')}` : 'nothing pressing', short.length > 0)}
         {row('food', `winter: ${outlook.fed ? 'fed' : 'hungry'} (forecast)`, !outlook.fed)}
         {row('goods', goods.length ? (['food', 'raw', 'made', 'treasure'] as const).filter((k) => kinds.get(k)).map((k) => `${kinds.get(k)} ${GOOD_KIND_LABEL[k].toLowerCase()}`).join(' · ') : 'nothing in store')}
+        {row('livestock', livestockLine(v))}
         {row('workers', `${people(v)} at home${v.jobs ? ' · by hand' : ''}`)}
         {row('defence', `${defence(v)}${troops ? ` + ${troops} troops` : ''}`)}
         {row('tools', 'what your workers work with')}
@@ -530,6 +535,12 @@ export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player
       <LastNightButton v={v} />
     </div>
   )
+}
+
+/** The Livestock row: what the village keeps. */
+function livestockLine(v: Village) {
+  const n = [[sheepOf(v), 'sheep'], [oxenOf(v), 'oxen'], [donkeysOf(v), 'donkeys']].filter(([k]) => (k as number) > 0).map(([k, w]) => `${k} ${w}`)
+  return n.length ? n.join(' · ') : 'none yet: buy from the herders'
 }
 
 /** Abandon the village and start over (under More). */

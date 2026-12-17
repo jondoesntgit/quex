@@ -39,6 +39,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `CLOTHES_FROM` | clothes.ts (`tick`, `welcome`, `shortfall`, `giveClothes`) | 2026-12-14 | nobody wore out clothes or shoes; newcomers brought none |
 | `RAIDS_FROM` | reducer.ts | 2026-11-27 | one village's `expedition` took on a lair; troops sent home were home at once (no walk, no `homeward` goods) and stayed till their food ran out; lairs raided villages in spring too; a night raid took a fifth of one good (from it, orcs and goblins come in force and every able adult turns out: `nightRaid`); troops carried raw metal and leather (`OLD_GEAR`), from it soldiers' kit (`GEAR` = `KIT`). A detachment that left before it keeps its old gear (it doesn't count in a fight, and goes home with them). From it, camps grow stronger day by day (`grewOn`) and night raids grow more frequent week by week; a workshop built from it waits for an order (`order: ''`), while one built before carries on with its first recipe (outfitters, which had no recipes before, are set to wait in `warnOfOrcs`) |
 
+- `LIVESTOCK_FROM` (reducer.ts, 2026-12-16): a sheep pen built from then gets an empty `herd`; an older pen with no `herd` on record still reads as `START_FLOCK` (herds.ts `flock`). Once the old worlds are gone, drop `START_FLOCK` and default to an empty flock.
 - `SHARE_FROM` (reducer.ts, 2026-12-15): nomad buildings built from then start `closed` (kept to their camp); older ones have no flag and stay open. Once the old worlds are gone, build every one closed.
 
 ## One-time conversions and grants (run on the first event after their cutoff; flag on `GameState`)
@@ -61,6 +62,7 @@ optional fields required (with a default in `newGame` / `join`); delete the disp
 | `shareRumours` | none (`GameState.rumoured` itself, deleted once done) | rumours became each player's own (2026-12-09): the old shared `GameState.rumoured` is handed out to the camps whose own `Village.rumours` lie within 3 hexes of each hex, then deleted. Runs in `upgradeState`. Old log lines still read "At X, Ann heard: …" |
 | `giveClothes` | `Village.clothed` (per village, so new ones get theirs too) | a spare set of clothes and a pair of shoes for everyone, once, when wear began (`CLOTHES_FROM`) |
 | `moralePercent` | `moralePercent` | morale became a percentage of output (2026-12-08; it was 0-100 for ×0.75 to ×1.25, growth needed 45): each village's morale m becomes 75 + m/2. Runs in `upgradeState` |
+| `giveLivestock` | `livestock` | animals became counted (2026-12-16): each village with a stable gets 10 donkeys (its mules, 2,000 lb) and, with a cart shed, 4 oxen (its carts). New worlds start with the flag set. Runs in `upgradeState` |
 | (in `shift`, at the spring sowing) | `Village.flaxSeed` | linseed for each flax field, once, when seed began to be kept (2026-12-14): villages growing flax had none to sow |
 
 All of them are called at the top of `apply()`. Arrivals.tsx has the matching one-off notes (`update`, `food`).

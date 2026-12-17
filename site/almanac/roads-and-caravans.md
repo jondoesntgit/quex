@@ -25,8 +25,9 @@ Roads can run out past your land, as long as each new hex joins your land or one
 
 Send a **caravan** to give goods to a neighbour: they keep them. It's a medium task across country, a small one when
 a road connects you, and free on paved road the whole way. Pick who goes from the people not working, and pack food
-for the road there and back. A [[Mule stable]] lets them carry far more, and a [[Cart shed]]'s ox carts more again
-where there are roads to roll on.
+for the road there and back. Donkeys kept in a [[Stable]] carry far more (200 lb each), and with a [[Cart shed]]
+each pair of oxen pulls a cart of 1,000 lb where there are roads to roll on. Herders sell sheep, oxen and donkeys
+every day, and oxen, donkeys and sheep breed each spring.
 
 When someone new founds a village, the log says so: for their first few days you can send them a **welcoming
 caravan** for free, and it lifts your own village's morale.
