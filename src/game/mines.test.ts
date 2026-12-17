@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
 import { apply, foundingProblem, newGame, validate } from './reducer'
 import { reserveAt, maxDepth, mineDig, levels } from './deposits'
-import type { GameEvent, GameState } from './types'
+import type { GameEvent } from './types'
 
 const world = generateWorld('nomad-test')
 const MON = '2026-12-07T10:00:00.000Z'
