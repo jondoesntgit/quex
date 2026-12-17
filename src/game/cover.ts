@@ -11,7 +11,8 @@
  *  ground, goblins from a camp within GOBLIN_REACH carry off GOBLIN_TAKE of everything a night.
  *
  *  A cart is pulled by one ox or one donkey (whatever's left once the big wagons have their yokes); with none it's a
- *  handcart, pushed by two people, carrying HANDCART. Carts away with a caravan carry nothing at home.
+ *  handcart, pushed by two people, carrying HANDCART. Carts away with a caravan carry nothing at home, nor do store
+ *  wagons (a caravan can take them too: they go with their own yoke, and what was in them is left out at home).
  *
  *  Pure, like the rest of the rules. Settled worlds don't use any of this. */
 import { BUILDINGS, goodKind, isBulk, LIVESTOCK, type Good, type Goods } from './data'
@@ -71,6 +72,10 @@ export function cartsHome(v: Village, at?: string): number {
 }
 /** Carts away with caravans now. */
 export const cartsAway = (v: Village, at?: string) => (v.cartsOut ?? []).filter((c) => !at || c.until > at).reduce((a, c) => a + c.n, 0)
+/** Store wagons away with caravans now (they take their own yoke of oxen, and their cover goes with them). */
+export const wagonsAway = (v: Village, at?: string) => (v.cartsOut ?? []).filter((c) => !at || c.until > at).reduce((a, c) => a + (c.wagons ?? 0), 0)
+/** Store wagons at home, free to go with a caravan. */
+export const storeWagonsHome = (v: Village, at?: string) => Math.max(0, finished(v).filter((b) => b.type === 'store_wagon').length - wagonsAway(v, at))
 /** Beasts free to pull carts: the oxen past the big wagons' yokes, and the donkeys. */
 export const pullers = (v: Village) => Math.max(0, Math.floor(v.goods.ox ?? 0) - bigWagons(v) * OXEN_PER_WAGON) + Math.floor(v.goods.donkey ?? 0)
 /** What `n` carts carry with the beasts there are (the rest pushed by hand). */
@@ -80,9 +85,12 @@ export const cartCarry = (v: Village, n: number) => Math.min(n, pullers(v)) * CA
  *  and the carts at home). */
 export function holds(v: Village, at?: string): { chest: number; covered: number; open: number } {
   let covered = HEARTH_CARRY, open = 0, chest = HEARTH_CHEST
+  // store wagons away with a caravan carry nothing at home
+  let gone = wagonsAway(v, at)
   for (const b of finished(v)) {
     const def = BUILDINGS[b.type]
     if (!def.wagon || b.type === 'cart') continue
+    if (b.type === 'store_wagon' && gone > 0) { gone--; continue }
     chest += def.chest ?? 0
     if (isOpen(b)) open += def.carries ?? 0
     else covered += def.carries ?? 0

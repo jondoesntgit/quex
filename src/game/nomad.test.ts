@@ -383,6 +383,28 @@ describe('trading posts, castles, old mines and the forge wagon', () => {
   })
 })
 
+describe('caravans with a store wagon', () => {
+  it('a store wagon goes with its driver, carries 2,000 lb, takes its cover with it, and the camp waits for it', async () => {
+    const { holds, wagonsAway } = await import('./cover')
+    const { caravanCarry } = await import('./reducer')
+    const { s, v } = setup()
+    apply(s, world, ev('join', 'bob', MON, { name: 'Bob', site: startSite(s), resetHour: 0, tz: 0 }))
+    const bob = s.villages.v_bob
+    v.goods = { ...v.goods, grain: 115 }
+    const plain = caravanCarry(world, s, v, bob, 2).cap
+    expect(caravanCarry(world, s, v, bob, 2, 1).cap - plain).toBeGreaterThanOrEqual(2000)
+    expect(caravanCarry(world, s, v, bob, 2, 5).wagons).toBe(1) // there's only the one
+    const covered = holds(v, MON).covered
+    const send = (wagons: number, crew: number) => ev('act', 'ann', MON, { tokenId: 'free', action: 'caravan', col: bob.col, row: bob.row, to: 'v_bob', goods: { grain: 100 }, crew, food: { grain: 10 }, wagons })
+    expect(validate(s, world, send(1, 1))).toBeNull()
+    expect(validate(s, world, send(2, 2))).toMatch(/1 store wagon at home/)
+    apply(s, world, send(1, 1))
+    expect(wagonsAway(v, MON)).toBe(1)
+    expect(holds(v, MON).covered).toBe(covered - 2000)
+    expect(validate(s, world, ev('act', 'ann', MON, { tokenId: token(s, 'ann', 'medium'), action: 'move', col: v.col + 3, row: v.row }))).toMatch(/store wagon is away/)
+  })
+})
+
 describe('shared buildings', () => {
   it("a camp works another camp's building within reach, as far as there's room in its crew; each keeps what its own people make", async () => {
     const { jobs, needOf } = await import('./workers')

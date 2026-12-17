@@ -35,7 +35,7 @@ import { START_RADIUS } from '../world/nomad'
 import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, weakOxen, type GrazeNight } from './graze'
-import { bigWagons, cartCarry, cartsAway, cartsHome, holds, pullers, weatherNight } from './cover'
+import { bigWagons, cartCarry, cartsAway, cartsHome, holds, pullers, storeWagonsHome, wagonsAway, weatherNight } from './cover'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, TradeRoute, Village } from './types'
 export type { Factor, Source } from './types'
 
@@ -1126,13 +1126,14 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev0: Ext
       if (!revealed && !v.rumoured?.includes(i)) return 'Scout there first'
       const bad = campProblem(world, s, landFn(world, s), v, ev.col, ev.row)
       if (bad) return bad
+      // the carts and store wagons out with a caravan have to be home first
+      if (cartsAway(v, ev.at) || wagonsAway(v, ev.at)) return `Your ${wagonsAway(v, ev.at) ? 'store wagon' : 'carts'} ${wagonsAway(v, ev.at) && !cartsAway(v, ev.at) ? 'is' : 'are'} away with a caravan: wait for ${wagonsAway(v, ev.at) && !cartsAway(v, ev.at) ? 'it' : 'them'} to come home`
       // everything goes in the wagons
       const load = carried(v), cap = carryCap(v)
       if (load > cap) return `Too heavy: your wagons carry ${cap.toLocaleString('en')} lb and you have ${load.toLocaleString('en')} lb of goods. Build a store wagon, or leave something behind`
       // every wagon needs a yoke of oxen to pull it
       const oxen = Math.floor(v.goods.ox ?? 0), need = bigWagons(v) * OXEN_PER_WAGON
       if (oxen < need) return `Your ${bigWagons(v)} wagons need ${need} oxen to roll, and you have ${oxen}: buy oxen from herders or at the town`
-      if (cartsAway(v, ev.at)) return 'Your carts are away with a caravan: wait for them to come home'
       const plan = planTrek(world, s, landFn(world, s), v, ev)
       if (typeof plan === 'string') return plan
       if (plan.sails > shipsFor(v).length) return `That way puts to sea ${plan.sails} times: a seagoing ship for each`
@@ -1301,7 +1302,14 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev0: Ext
       if (Object.keys(food).some((g) => !FOOD[g as Good])) return 'Provisions are food'
       const need = provisionsFor(crew, caravanMinutes(p, v, to, ev.at, world, s))
       if (foodValue(food) + 1e-9 < need) return `Pack food for the road: ${need} worth for ${crew} ${crew === 1 ? 'person' : 'people'}, there and back`
-      const cap = caravanCarry(world, s, v, to, crew).cap * (tok.strength >= 1 ? 1 : 0.4)
+      const wagons = ev.wagons ?? 0
+      if (wagons) {
+        if (!v.nomad) return 'Only a wagon train sends its store wagons'
+        if (!Number.isInteger(wagons) || wagons < 0) return 'Pick how many store wagons go'
+        if (wagons > storeWagonsHome(v, ev.at)) return `You have ${storeWagonsHome(v, ev.at)} store wagon${storeWagonsHome(v, ev.at) === 1 ? '' : 's'} at home`
+        if (wagons > crew) return 'Each store wagon needs a driver: send more people'
+      }
+      const cap = caravanCarry(world, s, v, to, crew, wagons).cap * (tok.strength >= 1 ? 1 : 0.4)
       if (weightOf(ev.goods ?? {}) + weightOf(food) > cap + 1e-9) return `Too heavy: this caravan carries at most ${Math.floor(cap)} lb (${Math.round(cap / 100) / 10} wagon loads), provisions included`
       const all = { ...ev.goods }
       for (const [g, n] of Object.entries(food)) all[g as Good] = (all[g as Good] ?? 0) + (n ?? 0)
@@ -2716,7 +2724,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     }
     case 'caravan': {
       const to = s.villages[ev.to!]
-      dispatchCaravan(world, s, p, v, to, ev.id, ev.goods!, ev.food ?? {}, ev.crew!, ev.at, k >= 1 ? 1 : 0.4)
+      dispatchCaravan(world, s, p, v, to, ev.id, ev.goods!, ev.food ?? {}, ev.crew!, ev.at, k >= 1 ? 1 : 0.4, ev.wagons ?? 0)
       if (ev.welcome) {
         // a welcome for new neighbours lifts the village's own spirits
         ;(v.greeted ??= []).push(to.id)
@@ -3043,7 +3051,7 @@ export function caravanTier(world: World, s: GameState, from: Village, to: Villa
 
 /** A caravan sets out: its goods and provisions leave the stores, its people are away until they're home again.
  *  Returns when they're home. */
-function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: Village, id: string, goods: Goods, food: Goods, crew: number, at: string, share = 1): string {
+function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: Village, id: string, goods: Goods, food: Goods, crew: number, at: string, share = 1, wagons = 0): string {
   addGoods(v, goods, -1)
   // provisions are eaten on the road
   addGoods(v, food, -1)
@@ -3051,9 +3059,9 @@ function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: 
   const nights = caravanNights(p, v, to, at, world, s)
   const arriveAt = nightAfter(p, at, Math.ceil(nights / 2)), homeAt = nightAfter(p, at, nights)
   v.away = (v.away ?? 0) + crew
-  const carry = caravanCarry(world, s, v, to, crew)
-  const n = v.nomad ? cartsFor(world, s, v, to, crew, goods, food) : 0
-  if (n > 0) (v.cartsOut ??= []).push({ n, until: homeAt })
+  const carry = caravanCarry(world, s, v, to, crew, wagons)
+  const n = v.nomad ? cartsFor(world, s, v, to, crew, goods, food, wagons) : 0
+  if (n > 0 || carry.wagons > 0) (v.cartsOut ??= []).push({ n, ...(carry.wagons ? { wagons: carry.wagons } : {}), until: homeAt })
   // the animals it leads are away too, until they're home (so they can't go out twice)
   if (carry.donkeys || (!v.nomad && carry.carts)) (v.led ??= []).push({ donkeys: carry.donkeys, carts: v.nomad ? 0 : carry.carts, until: homeAt })
   s.caravans.push({ id, from: v.id, to: to.id, goods, departAt: at, arriveAt, crew, homeAt, cap: round2(carry.cap * share) })
@@ -3061,8 +3069,8 @@ function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: 
 }
 
 /** The carts a nomad camp's caravan takes: as many as the load needs past what its people and pack donkeys carry. */
-export function cartsFor(world: World, s: GameState, v: Village, to: Village, crew: number, goods: Goods, food: Goods): number {
-  const c = caravanCarry(world, s, v, to, crew)
+export function cartsFor(world: World, s: GameState, v: Village, to: Village, crew: number, goods: Goods, food: Goods, wagons = 0): number {
+  const c = caravanCarry(world, s, v, to, crew, wagons)
   return Math.min(c.carts, Math.max(0, Math.ceil((weightOf(goods) + weightOf(food) - (c.cap - cartCarry(v, c.carts))) / CART_LOAD - 1e-9)))
 }
 
@@ -3265,18 +3273,20 @@ export function returnCap(world: World, s: GameState, c: Caravan): number {
   return from && to ? caravanCarry(world, s, from, to, c.crew ?? 1).cap : 0
 }
 
-export function caravanCarry(world: World, s: GameState, from: Village, to: Village, crew = 1) {
+export function caravanCarry(world: World, s: GameState, from: Village, to: Village, crew = 1, wagonsAsked = 0) {
   const r = route(world, s, from, to)
   if (from.nomad) {
-    // a camp sends its carts at home (an ox or a donkey to each, or pushed by hand), and pack donkeys besides
-    // each person leads LEADS donkeys or drives a cart
+    // a camp sends the store wagons it picks (a driver each, with their own yoke of oxen), its carts at home (an ox
+    // or a donkey to each, or pushed by hand), and pack donkeys besides; each other person leads LEADS donkeys or
+    // drives a cart
+    const wagons = Math.max(0, Math.min(wagonsAsked, storeWagonsHome(from), crew))
     const home = cartsHome(from)
     const out = (from.led ?? []).reduce((a, c) => a + c.donkeys, 0)
     const spareDonkeys = Math.max(0, Math.min(Math.floor(from.goods.donkey ?? 0), Math.max(0, pullers(from) - home)) - out)
-    const { carts, donkeys } = leadOut(crew, home, spareDonkeys, home ? cartCarry(from, home) / home : 0, DONKEY_LOAD)
-    const beasts = cartCarry(from, carts) + donkeys * DONKEY_LOAD
-    const animals: 'carts' | 'mules' | 'foot' = carts > 0 ? 'carts' : donkeys > 0 ? 'mules' : 'foot'
-    return { cap: Math.floor((crew * CARRY_EACH + beasts) * (1 + 0.5 * r.paved)), animals, thirsty: false, donkeys, carts, people: crew * CARRY_EACH, beasts, ...r }
+    const { carts, donkeys } = leadOut(crew - wagons, home, spareDonkeys, home ? cartCarry(from, home) / home : 0, DONKEY_LOAD)
+    const beasts = wagons * (BUILDINGS.store_wagon.carries ?? 0) + cartCarry(from, carts) + donkeys * DONKEY_LOAD
+    const animals: 'carts' | 'mules' | 'foot' = carts > 0 || wagons > 0 ? 'carts' : donkeys > 0 ? 'mules' : 'foot'
+    return { cap: Math.floor((crew * CARRY_EACH + beasts) * (1 + 0.5 * r.paved)), animals, thirsty: false, donkeys, carts, wagons, people: crew * CARRY_EACH, beasts, ...r }
   }
   const kept = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
   // less any already out with another caravan
@@ -3292,7 +3302,7 @@ export function caravanCarry(world: World, s: GameState, from: Village, to: Vill
   const thirsty = animals !== 'foot' && !!stable && !hasWater(world, s, cellIndex(world, stable.col, stable.row))
   const beasts = (backs + wheels) * (thirsty ? 0.75 : 1)
   const base = crew * CARRY_EACH + beasts
-  return { cap: Math.floor(base * (1 + 0.5 * r.paved)), animals, thirsty, donkeys, carts, people: crew * CARRY_EACH, beasts: Math.floor(beasts), ...r }
+  return { cap: Math.floor(base * (1 + 0.5 * r.paved)), animals, thirsty, donkeys, carts, wagons: 0, people: crew * CARRY_EACH, beasts: Math.floor(beasts), ...r }
 }
 
 /** From this moment every village has a purse to barter with: the ones

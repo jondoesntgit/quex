@@ -1,7 +1,7 @@
 import { WishMatches, WishesEditor, WishesLine } from './Wishes'
 import { Fragment, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
+import { fmtLb, rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
 import { builderOf, carried, carryCap, HEARTH_CAP, reaches, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
 import { distance } from '../world/hex'
 import { BUILDINGS, FOOD, GOOD_KIND_LABEL, GOOD_LABEL, goodKind, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type Goods, type ToolFamily } from '../game/data'
@@ -29,7 +29,7 @@ import { TodosPage } from './Todos'
 import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 import { VacationFor } from './VacationFor'
-import { GOBLIN_REACH, RAIN_SPOILS, barnBeasts, cartsAway, goblinsNear, holds, isFinished, stow } from '../game/cover'
+import { GOBLIN_REACH, RAIN_SPOILS, barnBeasts, cartsAway, goblinsNear, holds, isFinished, stow, wagonsAway } from '../game/cover'
 import { Livestock } from './Livestock'
 import { Routes } from './Routes'
 import { donkeysOf, oxenOf } from '../game/livestock'
@@ -1258,6 +1258,7 @@ function Stowage({ game, v }: { game: Game; v: Village }) {
       {line('In open carts and wagon beds', st.open, ` (${h.open.toLocaleString('en')} lb)`)}
       {line('On the ground', st.ground)}
       {away > 0 && <p className="muted" style={{ margin: '2px 0' }}>{away} cart{away === 1 ? '' : 's'} away with a caravan.</p>}
+      {wagonsAway(v, game.now().toISOString()) > 0 && <p className="muted" style={{ margin: '2px 0' }}>{wagonsAway(v, game.now().toISOString())} store wagon{wagonsAway(v, game.now().toISOString()) === 1 ? '' : 's'} away with a caravan: {fmtLb(BUILDINGS.store_wagon.carries ?? 0)} less under canvas till {wagonsAway(v, game.now().toISOString()) === 1 ? 'it is' : 'they are'} home.</p>}
       {Object.keys(wet({ ...st.open, ...st.ground })).length > 0 && <p className="deal-no" style={{ margin: '2px 0' }}>In the rain tonight: {fmtGoods(wet({ ...st.open, ...st.ground }))} (a tenth spoils a night, hay a quarter). A store wagon or a barn keeps it dry.</p>}
       {gob
         ? <p className="deal-no" style={{ margin: '2px 0' }}>Goblins camp {distance(gob, v)} hexes away: they steal a tenth of what's on the ground each night, and drive off an ox or a donkey about one night in ten (sheep are safe in their pens){barnBeasts(v, (b) => reaches(v, b)) ? ` (your barn shelters ${barnBeasts(v, (b) => reaches(v, b))} oxen and donkeys)` : ': a barn shelters 8 oxen and donkeys'}.</p>

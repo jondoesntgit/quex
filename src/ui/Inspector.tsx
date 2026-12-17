@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, MUSHROOMS, FOOD, FOOD_SCALE, GATHER, GEM_ODDS, GOOD_LABEL, HEADS, kitCount, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { CART_LOAD, DONKEY_LOAD, LEADS } from '../game/livestock'
-import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
+import { HANDCART, RAIN_SPOILS, goblinsNear, storeWagonsHome, stow } from '../game/cover'
 import { fmtLb, perStep, qtyOf, shown, shownStock, STEP, stepOf } from '../game/units'
 import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanNights, nightAfter, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
@@ -302,10 +302,10 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
   }
 
   if (mode === 'caravan' && village) {
-    return <CaravanForm game={game} p={p} to={village.id} onBack={() => setMode('main')} onSend={(goods, crew, food) => run('caravan', { to: village.id, goods, crew, food })} />
+    return <CaravanForm game={game} p={p} to={village.id} onBack={() => setMode('main')} onSend={(goods, crew, food, wagons) => run('caravan', { to: village.id, goods, crew, food, ...(wagons ? { wagons } : {}) })} />
   }
   if (mode === 'welcome' && village && welcomeOpen(state, v, village, game.now().toISOString())) {
-    return <CaravanForm game={game} p={p} to={village.id} welcome onBack={() => setMode('main')} onSend={(goods, crew, food) => run('caravan', { to: village.id, goods, crew, food, welcome: true })} />
+    return <CaravanForm game={game} p={p} to={village.id} welcome onBack={() => setMode('main')} onSend={(goods, crew, food, wagons) => run('caravan', { to: village.id, goods, crew, food, ...(wagons ? { wagons } : {}), welcome: true })} />
   }
 
   return (
@@ -740,17 +740,20 @@ function TroopsForm({ game, p, to, onBack, onSend }: { game: Game; p: Player; to
   )
 }
 
-function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: Player; to: string; welcome?: boolean; onBack: () => void; onSend: (g: Record<string, number>, crew: number, food: Record<string, number>) => void }) {
+function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: Player; to: string; welcome?: boolean; onBack: () => void; onSend: (g: Record<string, number>, crew: number, food: Record<string, number>, wagons: number) => void }) {
   const v = game.state.villages[p.villageId]
   const dest = game.state.villages[to]
   const free = spare(v, weekSeason(game.today(p.id)))
+  // a camp's store wagons can go too: a driver each, 2,000 lb under canvas, but their cover goes with them
+  const wagonsHome = v.nomad ? storeWagonsHome(v, game.now().toISOString()) : 0
+  const [wagons, setWagons] = useState(0)
   const [crew, setCrew] = useState(Math.min(1, free))
   const [by, stepChips] = useStep(Math.floor(v.population))
   const [load, setLoad] = useState<Record<string, number>>({})
   // provisions are packed for you (the lightest food first) until you change them by hand
   const [hand, setHand] = useState<Record<string, number> | null>(null)
   const [weekly, setWeekly] = useState<number | null>(null)
-  const carry = caravanCarry(game.world, game.state, v, dest, Math.max(1, crew))
+  const carry = caravanCarry(game.world, game.state, v, dest, Math.max(1, crew), wagons)
   const tier = caravanTier(game.world, game.state, v, dest)
   const now = game.now()
   const mins = caravanMinutes(p, v, dest, now.toISOString(), game.world, game.state)
@@ -768,7 +771,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
     : `Full.${!carry.donkeys && !carry.carts ? ' Donkeys (Village → Livestock) would carry far more.' : ''}${crew < free ? ` More people (${CARRY_EACH} lb each) would carry more.` : ''}${carry.carts && carry.road < 1 ? ' A road the whole way lets the carts carry their all.' : ''}`
   // the people it takes to carry what's loaded (each leads donkeys or drives a cart), as far as people are free
   let crewFor = Math.max(1, crew)
-  while (crewFor < free && caravanCarry(game.world, game.state, v, dest, crewFor).cap < weight) crewFor++
+  while (crewFor < free && caravanCarry(game.world, game.state, v, dest, crewFor, wagons).cap < weight) crewFor++
   const last = lastCaravan(game, to)
   // what's left in store to load, once provisions are set aside
   const left = (g: Good) => Math.floor((v.goods[g] ?? 0) - (food[g] ?? 0) - (load[g] ?? 0))
@@ -790,7 +793,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       const ev = { t: 'route' as const, id: eventId(), at: game.now().toISOString(), playerId: p.id, route: { to, goods, day: weekly } }
       if (!validate(game.state, game.world, ev)) void game.dispatch(ev)
     }
-    onSend(goods, crew, Object.fromEntries(Object.entries(food).filter(([, n]) => n > 0)))
+    onSend(goods, crew, Object.fromEntries(Object.entries(food).filter(([, n]) => n > 0)), carry.wagons)
   }
   return (
     <Shell strip={<ActionStrip game={game} p={p} />} onClose={onBack} title={welcome ? `Welcome ${dest.name}` : `Caravan to ${dest.name}`}>
@@ -822,6 +825,16 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
         {!carry.donkeys && !carry.carts ? ' Donkeys (from herders, kept in a stable) carry far more than people: see Livestock in the Village tab.' : ''}
         {carry.thirsty ? ' (Your animals are thirsty: a well by the stable lets them carry more.)' : ''}
       </p>
+      {wagonsHome > 0 && !welcome && (
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span><Icon name="wheel" /> Store wagons <span className="muted">({wagonsHome} at home · {fmtLb(BUILDINGS.store_wagon.carries ?? 0)} each, under canvas, a driver each)</span></span>
+          <span className="row">
+            <button className="btn icon" disabled={wagons <= 0} onClick={() => setWagons(wagons - 1)}>−</button>
+            <b style={{ minWidth: 24, textAlign: 'center' }}>{carry.wagons}</b>
+            <button className="btn icon" disabled={wagons >= wagonsHome || wagons >= crew} onClick={() => setWagons(wagons + 1)}>+</button>
+          </span>
+        </div>
+      )}
 
       <h4 style={{ margin: '6px 0 2px' }}>Provisions for the road {hand ? <button className="btn small" onClick={() => setHand(null)}>Pack for me</button> : <small className="muted">(packed for you: the lightest food first)</small>}</h4>
       <p className={packed + 1e-9 >= need ? 'deal-yes' : 'deal-no'} style={{ margin: '2px 0' }}>
@@ -853,7 +866,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
           </select>
         </label>
       )}
-      {v.nomad && !welcome && <CampLeftBehind game={game} p={p} to={to} load={load} food={food} crew={crew} />}
+      {v.nomad && !welcome && <CampLeftBehind game={game} p={p} to={to} load={load} food={food} crew={crew} wagons={carry.wagons} />}
       {refineTips(load).map((t) => <p key={t} className="muted" style={{ margin: '2px 0' }}>💡 {t}</p>)}
       <button className="btn primary" disabled={!weightOf(load) || crew < 1 || crew > free || packed + 1e-9 < need} style={{ marginTop: 4 }}
         onClick={send}>{welcome ? 'Send the welcome' : 'Send caravan'}</button>
@@ -862,20 +875,20 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
 }
 
 /** A nomad camp's caravan takes its carts: what that leaves in the rain (or on the ground) while they're away. */
-function CampLeftBehind({ game, p, to, load, food, crew }: { game: Game; p: Player; to: string; load: Record<string, number>; food: Record<string, number>; crew: number }) {
+function CampLeftBehind({ game, p, to, load, food, crew, wagons }: { game: Game; p: Player; to: string; load: Record<string, number>; food: Record<string, number>; crew: number; wagons: number }) {
   const v = game.state.villages[p.villageId], dest = game.state.villages[to]
-  const n = cartsFor(game.world, game.state, v, dest, Math.max(1, crew), load as Goods, food as Goods)
-  if (!n) return null
+  const n = cartsFor(game.world, game.state, v, dest, Math.max(1, crew), load as Goods, food as Goods, wagons)
+  if (!n && !wagons) return null
   const after = structuredClone(v)
   for (const [g, k] of [...Object.entries(load), ...Object.entries(food)]) after.goods[g as Good] = (after.goods[g as Good] ?? 0) - k
-  ;(after.cartsOut ??= []).push({ n, until: '9999' })
+  ;(after.cartsOut ??= []).push({ n, wagons, until: '9999' })
   const now = game.now().toISOString()
   const st = stow(after, (b) => reaches(after, b), now)
   const wet = Object.fromEntries(Object.entries({ ...st.open, ...st.ground }).filter(([g]) => RAIN_SPOILS.includes(g as Good))) as Goods
   const ground = Object.keys(st.ground).length > 0
   return (
     <p className={Object.keys(wet).length || ground ? 'deal-no' : 'muted'} style={{ margin: '2px 0' }}>
-      It takes {n} of your carts. {Object.keys(wet).length ? `While they're away, ${fmtGoods(wet)} will be out in the rain. ` : ''}
+      It takes {[wagons ? `${wagons} store wagon${wagons === 1 ? '' : 's'}` : '', n ? `${n} of your carts` : ''].filter(Boolean).join(' and ')}, and the camp can't move till {wagons + n === 1 ? 'it is' : 'they are'} home. {Object.keys(wet).length ? `While they're away, ${fmtGoods(wet)} will be out in the rain. ` : ''}
       {ground ? `${fmtGoods(st.ground)} will lie on the ground${goblinsNear(game.state, v) ? ', with goblins about' : ''}. ` : ''}
       {!Object.keys(wet).length && !ground ? 'Everything else still fits under cover.' : ''}
     </p>

@@ -197,8 +197,8 @@ export interface Village {
   dogsFed?: number
   /** donkeys and ox carts out with caravans, until they're home (see dispatchCaravan) */
   led?: { donkeys: number; carts: number; until: string }[]
-  /** a nomad camp's carts away with caravans, until they're home (see cover.ts) */
-  cartsOut?: { n: number; until: string }[]
+  /** a nomad camp's carts (and store wagons) away with caravans, until they're home (see cover.ts) */
+  cartsOut?: { n: number; wagons?: number; until: string }[]
   /** standing trade routes: a caravan that sets out by itself each week (see runRoutes) */
   routes?: TradeRoute[]
   /** the last winter saplings came up on their own around it */
@@ -509,7 +509,7 @@ export type GameEvent =
    *  them (`by`, stamped by the server), and date a vacation back to `from` (up to VACATION_BACK days ago): the nights
    *  already worked out stay as they went, but the days count as days away. */
   | (Base & { t: 'vacation'; on: boolean; date: ISODate; from?: ISODate; by?: 'parent' | 'admin' })
-  | (Base & { t: 'act'; tokenId: string; /** a second half-done token, merged with the first into a whole action */ tokenId2?: string; action: ActionKind; col: number; row: number; building?: BuildingId; to?: string; goods?: Goods; /** troops sent to a neighbour's palisade, or marching on a raid */ troops?: number; /** how a raid goes about it */ strategy?: import('./battle').Strategy; /** a caravan's people, and the food they take for the road */ crew?: number; food?: Goods; /** a welcoming caravan to a new village: no action needed (see welcomeOpen) */ welcome?: boolean; /** a home built in the city (for an upgrade, the town house that replaces the cottage at `replace`) */ home?: Home; replace?: number; /** what to build it of (walls of wood, stone or brick), when not as listed */ material?: import('./data').Wall; /** refit: the fitting to install in a workshop wagon (none: take its fitting out) */ fitting?: import('./data').Fitting })
+  | (Base & { t: 'act'; tokenId: string; /** a second half-done token, merged with the first into a whole action */ tokenId2?: string; action: ActionKind; col: number; row: number; building?: BuildingId; to?: string; goods?: Goods; /** troops sent to a neighbour's palisade, or marching on a raid */ troops?: number; /** how a raid goes about it */ strategy?: import('./battle').Strategy; /** a caravan's people, and the food they take for the road */ crew?: number; food?: Goods; /** a nomad camp's store wagons its caravan takes (a driver each, their own yoke of oxen) */ wagons?: number; /** a welcoming caravan to a new village: no action needed (see welcomeOpen) */ welcome?: boolean; /** a home built in the city (for an upgrade, the town house that replaces the cottage at `replace`) */ home?: Home; replace?: number; /** what to build it of (walls of wood, stone or brick), when not as listed */ material?: import('./data').Wall; /** refit: the fitting to install in a workshop wagon (none: take its fitting out) */ fitting?: import('./data').Fitting })
   | (Base & { t: 'tick'; date: ISODate })
   | (Base & { t: 'resetHour'; hour: number })
   /** change the player's display name (themselves, or a guardian for them) */
