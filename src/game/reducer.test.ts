@@ -287,10 +287,13 @@ describe('actions', () => {
     apply(s, world, ev('habit', 'bob', s.caravans[0].arriveAt, { date: SUN, habitId: 'nope', done: true }))
     expect(s.caravans).toHaveLength(0)
     expect(s.villages.v_bob.goods.berries).toBe(bobBefore + 3)
-    // its one person is away until they've walked home again
+    // its people are away until they're home again (a there-and-back in a night: home as it arrives)
     const ann = s.villages[s.players.ann.villageId]
-    expect(ann.away).toBe(HEADS)
-    apply(s, world, ev('habit', 'bob', s.homeward![0].at, { date: SUN, habitId: 'nope', done: true }))
+    const back = s.homeward?.[0]?.at
+    if (back) {
+      expect(ann.away).toBe(HEADS)
+      apply(s, world, ev('habit', 'bob', back, { date: SUN, habitId: 'nope', done: true }))
+    }
     expect(ann.away).toBe(0)
     expect(s.arrived).toHaveLength(1) // kept for the caravan page, with both names
     expect(s.arrived![0]).toMatchObject({ from: s.players.ann.villageId, to: 'v_bob', fromName: s.villages[s.players.ann.villageId].name, toName: s.villages.v_bob.name })

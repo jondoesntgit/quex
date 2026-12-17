@@ -3,7 +3,7 @@ import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DE
 import { CART_LOAD, DONKEY_LOAD, LEADS } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanNights, nightAfter, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, maxDepth, mixAt } from '../game/deposits'
@@ -26,7 +26,7 @@ import { useStep } from './Advisor'
 import { ActionStrip } from './ActionStrip'
 import { canPay, lastCaravan, mixText, oreHint, remember, shareSpot, spendables, tryAction } from './helpers'
 import { Icon } from './Icon'
-import { clockTime, span } from './Caravans'
+import { clockTime } from './Caravans'
 import { ReportPlayer } from './Report'
 import { CampCard } from './Camp'
 import { WishesLine } from './Wishes'
@@ -170,7 +170,6 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     : '🏳 Unclaimed land: no village reaches here'
   const sub = [title !== TERRAIN_NAME[terr] && TERRAIN_NAME[terr], `height ${cell.tier}`, land.resource && `${land.resource} deposit`, treeNote, cell.riverTo !== -1 && cell.tier > 0 && 'river'].filter(Boolean).join(' · ')
 
-  const tierOf = (to: NonNullable<typeof village>) => caravanTier(world, state, v, to)
   const acts: ActionKind[] = []
   /** things you collect (their own sub-menu) and things you make or lay (inside Build) */
   const gatherActs: ActionKind[] = [], workActs: ActionKind[] = []
@@ -451,7 +450,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
             onPick={() => ask('pave', {}, undefined, `Pave a road through the ${BUILDINGS[here.building.type].name.toLowerCase()}?`)} />
         )}
         {acts.map((a) => a === 'caravan'
-          ? <button key={a} className={`btn ${tierOf(village!) === 'medium' ? 'medium' : 'small'} action${tierOf(village!) === 'free' ? '' : cant(tierOf(village!) === 'medium' ? 'medium' : 'small')}`} onClick={() => setMode('caravan')}>Send caravan…<small>{tierOf(village!) === 'free' ? 'free on paved road (ox carts)' : tierOf(village!) === 'small' ? 'small task: a road connects you' : 'medium task: no road connects you'}</small></button>
+          ? <button key={a} className="btn small action" onClick={() => setMode('caravan')}>Send caravan…<small>{(() => { const n = caravanNights(p, v, village!, game.now().toISOString(), world, state); return n === 1 ? 'no action: there and back tonight' : `no action: ${n} nights on the road` })()}</small></button>
           : a === 'troops'
             ? <button key={a} className={`btn medium action${cant('medium')}`} disabled={!palisades(village!)} onClick={() => setMode('troops')}>Send troops…<small>{palisades(village!) ? `medium task · ${troopsAt(state, village!)} on their walls` : 'They have no palisade to hold them'}</small></button>
             : <ActionButton key={a} game={game} p={p} action={a} col={col} row={row} onRun={() => a === 'work' && here ? ask('work', {}, undefined, `Work an extra shift at the ${BUILDINGS[here.building.type].name.toLowerCase()}?`) : run(a)} />)}
@@ -747,7 +746,8 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
   const tier = caravanTier(game.world, game.state, v, dest)
   const now = game.now()
   const mins = caravanMinutes(p, v, dest, now.toISOString(), game.world, game.state)
-  const arrive = new Date(now.getTime() + mins * 60_000)
+  const nights = caravanNights(p, v, dest, now.toISOString(), game.world, game.state)
+  const arrive = new Date(nightAfter(p, now.toISOString(), Math.ceil(nights / 2))), home = new Date(nightAfter(p, now.toISOString(), nights))
   const need = provisionsFor(Math.max(1, crew), mins)
   const food: Record<string, number> = hand ?? (packFood(v, need, load) ?? {})
   const setFood = (f: Record<string, number>) => setHand(f)
@@ -790,13 +790,11 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       {!welcome && <p className="muted" style={{ margin: '4px 0' }}>Everything you load is handed over to {dest.name} when the caravan arrives: a gift, not a trade (to barter, use the merchants). The provisions feed the crew on the road there and back.</p>}
       {welcome && <p className="deal-yes" style={{ margin: '4px 0' }}>A welcoming caravan for new neighbours: it needs no action, and sending it lifts your village's morale by {WELCOME_MORALE}%. One to each new village, in its first {WELCOME_DAYS} days.</p>}
       <p className="muted" style={{ margin: '4px 0' }}>
-        {welcome ? '' : tier === 'free'
-          ? (carry.animals === 'carts' ? (v.oxenBack && v.oxenBack > now.toISOString() ? `Paved road all the way, but your oxen are on the road home until ${clockTime(new Date(v.oxenBack), now)}: it takes a small task till then.` : 'Paved road all the way: your ox carts go without a task, then walk home before they go again.') : 'Paved road all the way: with ox carts (a pair of oxen and a Cart shed) it would cost no task at all. For now, a small task.')
-          : tier === 'small' ? 'A road connects you: a small task. Pave it all the way and ox carts go for free.' : 'No road connects you: a medium task, and a slow trek. A road makes it a small task and three times as fast.'}
-        {' '}{pct(carry.road)} of the way is on roads{carry.paved > 0 ? `, ${pct(carry.paved)} paved` : ''}.
+        {welcome ? '' : 'A caravan takes no action: the people and animals that go are away until they\'re home. Once sent, it can\'t be called back, so they can load goods for the way home. '}
+        {pct(carry.road)} of the way is on roads{carry.paved > 0 ? `, ${pct(carry.paved)} paved` : ''}{tier === 'medium' ? ': a road would make it a shorter trip' : ''}.
       </p>
       <p style={{ margin: '4px 0 8px' }}>
-        Sent now, it arrives <b>{clockTime(arrive, now)}</b> <span className="muted">({span(mins * 60_000)} on the road; its people are home again {span(mins * 2 * 60_000)} from now)</span>
+        {nights === 1 ? <>It goes <b>tonight</b>, there and back: it arrives as the day turns, and its people are home by morning.</> : <>It goes tonight and arrives <b>{clockTime(arrive, now)}</b>; its people are home again <b>{clockTime(home, now)}</b> <span className="muted">({nights} nights on the road)</span>.</>}
       </p>
 
       <h4 style={{ margin: '6px 0 2px' }}>People</h4>

@@ -195,6 +195,8 @@ export interface Village {
   oxenBack?: string
   /** the share of its dogs that ate last night (unset: all of them; see feedDogs) */
   dogsFed?: number
+  /** donkeys and ox carts out with caravans, until they're home (see dispatchCaravan) */
+  led?: { donkeys: number; carts: number; until: string }[]
   /** a nomad camp's carts away with caravans, until they're home (see cover.ts) */
   cartsOut?: { n: number; until: string }[]
   /** standing trade routes: a caravan that sets out by itself each week (see runRoutes) */

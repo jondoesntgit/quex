@@ -1071,7 +1071,9 @@ export function spentToken(p: Player, ev: { tokenId: string; tokenId2?: string }
   return { ...tok, strength: Math.min(1, tok.strength + tok2.strength) }
 }
 
-function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extract<GameEvent, { t: 'act' }>): string | null {
+function validateAct(s: GameState, world: World, p: Player, v: Village, ev0: Extract<GameEvent, { t: 'act' }>): string | null {
+  // a caravan takes no action: whatever token an older app sends with it is neither checked nor spent
+  const ev = ev0.action === 'caravan' ? { ...ev0, tokenId: FREE, tokenId2: undefined } : ev0
   const tok = spentToken(p, ev)
   if (typeof tok === 'string') return tok
   if (tok.strength < 1 && ev.at >= WEEKLY_TOKENS_FROM) return 'Finish the task to use this action'
@@ -1080,12 +1082,10 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
   if (ev.welcome) {
     if (ev.action !== 'caravan' || !dest || !welcomeOpen(s, v, dest, ev.at)) return `A welcoming caravan goes once to each village, in its first ${WELCOME_DAYS} days`
     if (tok.id !== FREE) return 'A welcoming caravan needs no action'
-  } else if (tok.id === FREE) {
-    if (tier !== 'free') return 'Only a caravan on paved road the whole way goes without a task'
-    if (!beastsAtWork(v, (b) => staffing(v, b, 'summer') > 0).carts) return 'A caravan without a task needs ox carts: a pair of oxen, a stable and a cart shed'
-    if (v.oxenBack && ev.at < v.oxenBack) return 'Your oxen are still on the road home'
-  }
-  const need = ev.welcome ? 'small' : tier ? (tier === 'medium' ? 'medium' : 'small') : actionSize(world, ev.action, ev.col, ev.row, ev.at, v)
+  } else if (tok.id === FREE && ev.action !== 'caravan') return 'That takes an action'
+  // a caravan takes no action: the people and animals it takes are the cost
+  void tier
+  const need = ev.action === 'caravan' ? 'small' : actionSize(world, ev.action, ev.col, ev.row, ev.at, v)
   // from EXACT_SIZE_FROM a task takes an action of its own size: a bigger one is split first, never spent by accident
   const tooBig = (size: TaskSize) => ev.at >= EXACT_SIZE_FROM && tok.id !== FREE && SIZE_RANK[tok.size] > SIZE_RANK[size]
     ? `That is a ${tok.size} action, and this takes a ${size} one: split it first (tap it under Your actions)` : null
@@ -2446,13 +2446,16 @@ function consumeToken(p: Player, id: string) {
 
 function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 'act' }>) {
   const v = s.villages[p.villageId]
-  const tok = spentToken(p, ev) as Token
+  const free = ev.action === 'caravan'
+  const tok = (free ? { id: FREE, size: 'small', strength: 1 } : spentToken(p, ev)) as Token
   const k = tok.strength
   const i = cellIndex(world, ev.col, ev.row)
   const rng = rngFor(s.worldSeed, ev.id)
   const land0 = landAt(world, s, i)
-  consumeToken(p, ev.tokenId)
-  if (ev.tokenId2) consumeToken(p, ev.tokenId2)
+  if (!free) {
+    consumeToken(p, ev.tokenId)
+    if (ev.tokenId2) consumeToken(p, ev.tokenId2)
+  }
   switch (ev.action) {
     case 'move': {
       const plan = planTrek(world, s, landFn(world, s), v, ev)
@@ -2689,9 +2692,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
     }
     case 'caravan': {
       const to = s.villages[ev.to!]
-      const homeAt = dispatchCaravan(world, s, p, v, to, ev.id, ev.goods!, ev.food ?? {}, ev.crew!, ev.at, k >= 1 ? 1 : 0.4)
-      // ox carts sent without a task have to walk home before they go again
-      if (ev.tokenId === FREE && !ev.welcome) v.oxenBack = homeAt
+      dispatchCaravan(world, s, p, v, to, ev.id, ev.goods!, ev.food ?? {}, ev.crew!, ev.at, k >= 1 ? 1 : 0.4)
       if (ev.welcome) {
         // a welcome for new neighbours lifts the village's own spirits
         ;(v.greeted ??= []).push(to.id)
@@ -3013,16 +3014,16 @@ function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: 
   addGoods(v, goods, -1)
   // provisions are eaten on the road
   addGoods(v, food, -1)
-  const mins = caravanMinutes(p, v, to, at, world, s)
-  const homeAt = new Date(Date.parse(at) + mins * 2 * 60_000).toISOString()
+  // it goes overnight: a there-and-back in a night when they're close, there and home again over more nights further off
+  const nights = caravanNights(p, v, to, at, world, s)
+  const arriveAt = nightAfter(p, at, Math.ceil(nights / 2)), homeAt = nightAfter(p, at, nights)
   v.away = (v.away ?? 0) + crew
+  const carry = caravanCarry(world, s, v, to, crew)
   const n = v.nomad ? cartsFor(world, s, v, to, crew, goods, food) : 0
   if (n > 0) (v.cartsOut ??= []).push({ n, until: homeAt })
-  s.caravans.push({
-    id, from: v.id, to: to.id, goods, departAt: at,
-    arriveAt: new Date(Date.parse(at) + mins * 60_000).toISOString(), crew, homeAt,
-    cap: round2(caravanCarry(world, s, v, to, crew).cap * share),
-  })
+  // the animals it leads are away too, until they're home (so they can't go out twice)
+  if (carry.donkeys || (!v.nomad && carry.carts)) (v.led ??= []).push({ donkeys: carry.donkeys, carts: v.nomad ? 0 : carry.carts, until: homeAt })
+  s.caravans.push({ id, from: v.id, to: to.id, goods, departAt: at, arriveAt, crew, homeAt, cap: round2(carry.cap * share) })
   return homeAt
 }
 
@@ -3189,7 +3190,19 @@ function roadSets(world: World, s: GameState) {
 
 /** Food (value) a caravan's people need for the road, there and back: what each eats a day, a day at least. */
 export function provisionsFor(crew: number, minutesOneWay: number): number {
-  return crew * EAT * Math.max(1, Math.ceil((minutesOneWay * 2) / 1440))
+  return crew * EAT * nightsFor(minutesOneWay)
+}
+
+/** How far a caravan goes in a night, there and back (in its minutes one way: as long as the walk from Cassie's camp
+ *  to Jonathan's took in the nomad world on 2026-12-17, 16 wild hexes; a road hex counts a third, paved a ninth). */
+export const NIGHT_REACH = 3840
+/** The nights a caravan is out: one for a there-and-back, more further off. */
+export const nightsFor = (minutesOneWay: number) => Math.max(1, Math.ceil(minutesOneWay / NIGHT_REACH - 1e-9))
+export const caravanNights = (p: Player, from: Village, to: Village, at: string, world?: World, s?: GameState) => nightsFor(caravanMinutes(p, from, to, at, world, s))
+/** The moment the player's `k`th night from `at` falls (1: the end of today, when their day rolls over). */
+export function nightAfter(p: Player, at: string, k: number): string {
+  const [y, m, d] = playerDate(at, p.resetHour, p.tz).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + k, p.resetHour) - p.tz * 60_000).toISOString()
 }
 
 /** Stone to pave a hex of road. */
@@ -3225,13 +3238,16 @@ export function caravanCarry(world: World, s: GameState, from: Village, to: Vill
     // a camp sends its carts at home (an ox or a donkey to each, or pushed by hand), and pack donkeys besides
     // each person leads LEADS donkeys or drives a cart
     const home = cartsHome(from)
-    const spareDonkeys = Math.min(Math.floor(from.goods.donkey ?? 0), Math.max(0, pullers(from) - home))
+    const out = (from.led ?? []).reduce((a, c) => a + c.donkeys, 0)
+    const spareDonkeys = Math.max(0, Math.min(Math.floor(from.goods.donkey ?? 0), Math.max(0, pullers(from) - home)) - out)
     const { carts, donkeys } = leadOut(crew, home, spareDonkeys, home ? cartCarry(from, home) / home : 0, DONKEY_LOAD)
     const beasts = cartCarry(from, carts) + donkeys * DONKEY_LOAD
     const animals: 'carts' | 'mules' | 'foot' = carts > 0 ? 'carts' : donkeys > 0 ? 'mules' : 'foot'
     return { cap: Math.floor((crew * CARRY_EACH + beasts) * (1 + 0.5 * r.paved)), animals, thirsty: false, donkeys, carts, people: crew * CARRY_EACH, beasts, ...r }
   }
   const kept = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
+  // less any already out with another caravan
+  for (const c of from.led ?? []) { kept.donkeys = Math.max(0, kept.donkeys - c.donkeys); kept.carts = Math.max(0, kept.carts - c.carts) }
   // each person leads LEADS donkeys or drives an ox cart (off the road a cart carries nothing)
   const { donkeys, carts } = leadOut(crew, kept.carts, kept.donkeys, CART_LOAD * r.road, DONKEY_LOAD)
   const backs = donkeys * DONKEY_LOAD
@@ -3455,9 +3471,9 @@ function giveStaff(s: GameState, world: World, at: string) {
 /** Caravan crews back home: back to work. */
 function crewsHome(s: GameState, at: string) {
   // carts home from a caravan
-  for (const v of Object.values(s.villages)) if (v.cartsOut) {
-    v.cartsOut = v.cartsOut.filter((c) => c.until > at)
-    if (!v.cartsOut.length) delete v.cartsOut
+  for (const v of Object.values(s.villages)) {
+    if (v.cartsOut) { v.cartsOut = v.cartsOut.filter((c) => c.until > at); if (!v.cartsOut.length) delete v.cartsOut }
+    if (v.led) { v.led = v.led.filter((c) => c.until > at); if (!v.led.length) delete v.led }
   }
   if (!s.homeward?.length) return
   const now = Date.parse(at)

@@ -3,7 +3,7 @@ import { distance as distanceOf } from '../world/hex'
 import { generateWorld } from '../world/generate'
 import { BUILDINGS, HEADS } from './data'
 import { line } from '../world/hex'
-import { FREE, HEX_MINUTES, MORALE_MAX, apply, caravanMinutes, caravanTier, cellIndex, homeNetwork, inTerritory, newGame, roadReach, scoutRadius, scoutsNew, tonight, validate } from './reducer'
+import { FREE, HEX_MINUTES, MORALE_MAX, apply, caravanMinutes, cellIndex, homeNetwork, inTerritory, newGame, roadReach, scoutRadius, scoutsNew, tonight, validate } from './reducer'
 import { neighbours } from '../world/hex'
 import type { Building, GameEvent, GameState } from './types'
 import { landAt, territoryCells } from './reducer'
@@ -67,25 +67,24 @@ describe('roads and caravans', () => {
     expect(wild).toBeGreaterThanOrEqual((way.length - 2) * HEX_MINUTES.road) // most of it overland
   })
 
-  it('costs a medium task cross-country, a small one by road, and nothing on paved road with ox carts', () => {
+  it('takes no action at any distance, and goes by night: a there-and-back close by, more nights further off', async () => {
+    const { NIGHT_REACH, caravanNights } = await import('./reducer')
     const s = setup()
     const ann = s.villages.v_ann, bob = s.villages.v_bob
     ann.goods = { grain: 40 }
-    const send = (tokenId: string, id: string) => run(s, { t: 'act', id, at: AT, playerId: 'ann', tokenId, action: 'caravan', col: bob.col, row: bob.row, to: 'v_bob', goods: { grain: 1 }, crew: HEADS, food: { grain: 3 } } as GameEvent)
-    expect(caravanTier(world, s, ann, bob)).toBe('medium')
-    expect(send(tok(s, 'small'), 'c1')).toMatch(/medium task/)
-    const way = line(ann, bob).map((o) => cellIndex(world, o.col, o.row))
-    ann.roads = way
-    expect(caravanTier(world, s, ann, bob)).toBe('small')
-    expect(send(tok(s, 'small'), 'c2')).toBeNull()
-    ann.paved = way
-    expect(caravanTier(world, s, ann, bob)).toBe('free')
-    expect(send(FREE, 'c3')).toMatch(/ox carts/)
-    ann.buildings.push({ id: 'st', type: 'stable', col: 0, row: 0, progress: 1 }, { id: 'cs', type: 'cart_shed', col: 0, row: 1, progress: 1 }); ann.goods.ox = 2
-    expect(send(FREE, 'c4')).toBeNull()
-    expect(send(FREE, 'c5')).toMatch(/oxen are still on the road/)
-    // a free pass works only for that caravan
-    expect(run(s, { t: 'act', id: 'x', at: AT, playerId: 'ann', tokenId: FREE, action: 'scout', col: 0, row: 0 } as GameEvent)).toMatch(/paved road/)
+    const p = s.players.ann
+    const before = p.tokens.length
+    expect(run(s, { t: 'act', id: 'c1', at: AT, playerId: 'ann', tokenId: FREE, action: 'caravan', col: bob.col, row: bob.row, to: 'v_bob', goods: { grain: 1 }, crew: HEADS, food: { grain: 3 } } as GameEvent)).toBeNull()
+    // an older app may still send an action with it: it isn't spent
+    const t = tok(s, 'medium')
+    expect(run(s, { t: 'act', id: 'c2', at: AT, playerId: 'ann', tokenId: t, action: 'caravan', col: bob.col, row: bob.row, to: 'v_bob', goods: { grain: 1 }, crew: HEADS, food: { grain: 3 } } as GameEvent)).toBeNull()
+    expect(p.tokens.length).toBe(before + 1)
+    // it arrives at tonight's turn of the day at the earliest, and the crew is home when the nights are up
+    const nights = caravanNights(p, ann, bob, AT, world, s)
+    const c = s.caravans.find((x) => x.id === 'c1')!
+    expect(Date.parse(c.arriveAt)).toBeGreaterThan(Date.parse(AT))
+    expect((Date.parse(c.homeAt!) - Date.parse(c.arriveAt)) / 86_400_000).toBe(nights - Math.ceil(nights / 2))
+    expect(NIGHT_REACH).toBe(3840)
   })
 })
 
@@ -499,8 +498,8 @@ describe('welcoming caravans', () => {
     expect(v.morale).toBe(Math.min(MORALE_MAX, before + 5))
     expect(v.greeted).toEqual(['v_bob'])
     expect(send('2026-11-18T10:00:00Z')).toMatch(/once to each village/)
-    // an ordinary caravan still needs an action
-    expect(run(s, { t: 'act', id: `wc${++n}`, at: '2026-11-18T11:00:00Z', playerId: 'ann', tokenId: FREE, action: 'caravan', col: 0, row: 0, to: 'v_bob', goods: { salt: 20 }, crew: 1, food: { cheese: 20 } } as GameEvent)).toMatch(/without a task/)
+    // an ordinary caravan needs no action either
+    expect(run(s, { t: 'act', id: `wc${++n}`, at: '2026-11-18T11:00:00Z', playerId: 'ann', tokenId: FREE, action: 'caravan', col: 0, row: 0, to: 'v_bob', goods: { salt: 20 }, crew: 1, food: { cheese: 20 } } as GameEvent)).toBeNull()
   })
 })
 

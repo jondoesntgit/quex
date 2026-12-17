@@ -23,11 +23,11 @@ Roads can run out past your land, as long as each new hex joins your land or one
 
 ## Caravans
 
-Send a **caravan** to give goods to a neighbour: they keep them. It's a medium task across country, a small one when
-a road connects you, and free on paved road the whole way. Pick who goes from the people not working, and pack food
-for the road there and back. Donkeys kept in a [[Stable]] carry far more (200 lb each), and with a [[Cart shed]]
-each pair of oxen pulls a cart of 1,000 lb where there are roads to roll on. Herders sell sheep, oxen and donkeys
-every day, and oxen, donkeys and sheep breed each spring.
+Send a **caravan** to give goods to a neighbour: they keep them. It takes no action, and it goes overnight: a
+neighbour close by is a there-and-back in one night, and further off it's more nights on the road (roads make the
+way shorter). Pick who goes from the people not working: each carries a little, leads 3 donkeys from a [[Stable]],
+or drives an ox cart from a [[Cart shed]] where there are roads to roll on. Provisions for the nights away are
+packed for you. Once it's sent it can't be called back, so the neighbour can load goods for your crew to bring home.
 
 When someone new founds a village, the log says so: for their first few days you can send them a **welcoming
 caravan** for free, and it lifts your own village's morale.

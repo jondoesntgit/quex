@@ -81,12 +81,13 @@ export function tryAction(game: Game, p: Player, action: ActionKind, col: number
     const error = validate(game.state, game.world, ev)
     return { ev: error ? null : ev, error, tok: free }
   }
-  if (tier === 'free') {
+  if (action === 'caravan') {
+    // a caravan takes no action: the people and animals that go are the cost
+    void tier
     const free: Spendable = { id: FREE, size: 'small', strength: 1, tok: { id: FREE, size: 'small', strength: 1, date: '', slot: -1 } }
     const ev = actEvent(game, p, free, action, col, row, extra)
     const error = validate(game.state, game.world, ev)
-    // no carts, or oxen still out: fall back to a small task
-    if (!error) return { ev, error, tok: free }
+    return { ev: error ? null : ev, error, tok: free }
   }
   const size = needOverride ?? (tier ? (tier === 'medium' ? 'medium' : 'small') : actionSize(game.world, action, col, row, game.now().toISOString(), v))
   const tok = bestToken(p, size)
