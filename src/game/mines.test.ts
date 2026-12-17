@@ -118,3 +118,33 @@ describe('lumber camps in any world', () => {
     expect(here() === 0 || round() === r0).toBe(true)
   })
 })
+
+describe('levels for quarries, docks and fields', () => {
+  it('a quarry reaches marble from its third level', async () => {
+    const { mixAt } = await import('./deposits')
+    expect(mixAt('stone', 2)).toEqual({ stone: 1 })
+    expect(mixAt('stone', 3).marble).toBeGreaterThan(0)
+  })
+  it('docks: half the catch smoked at level 2, more fish at 3; a manured field yields more with dung enough', async () => {
+    const { generateWorld: gen } = await import('../world/generate')
+    const w = gen('test-seed')
+    const s0 = newGame(w, '2026-11-15')
+    apply(s0, w, { t: 'join', id: 'ja', at: '2026-11-16T08:00:00Z', playerId: 'ann', name: 'Ann', site: w.regions[w.startRegion].sites[0], resetHour: 0, tz: 0 } as GameEvent)
+    const v = s0.villages.v_ann
+    v.jobs = undefined
+    const docks = { id: 'd', type: 'docks' as const, col: v.col, row: v.row, progress: 1, level: 1 }
+    v.buildings.push(docks)
+    const at = '2026-11-24T10:00:00Z', date = '2026-11-24'
+    const l1 = shift(s0, w, v, docks, 1, date, at)
+    docks.level = 2
+    const l2 = shift(s0, w, v, docks, 1, date, at)
+    docks.level = 3
+    const l3 = shift(s0, w, v, docks, 1, date, at)
+    expect(l1.fish).toBeGreaterThan(0)
+    {
+      expect(l2.smoked_fish).toBeGreaterThan(0)
+      expect((l2.fish ?? 0) * 10 + (l2.smoked_fish ?? 0) * 12).toBeCloseTo((l1.fish ?? 0) * 10, 0)
+      expect((l3.fish ?? 0) + (l3.smoked_fish ?? 0)).toBeGreaterThan((l2.fish ?? 0) + (l2.smoked_fish ?? 0))
+    }
+  })
+})

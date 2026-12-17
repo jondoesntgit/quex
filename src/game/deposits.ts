@@ -184,6 +184,8 @@ const MIX: Partial<Record<Ore, Goods[]>> = {
   copper: [{ copper_ore: 1 }, { copper_ore: 0.6, chalcopyrite: 0.4 }, { copper_ore: 0.25, chalcopyrite: 0.75 }, { chalcopyrite: 1 }, { chalcopyrite: 1 }],
   iron: [{ limonite: 1 }, { limonite: 0.4, iron_ore: 0.6 }, { iron_ore: 0.7, magnetite: 0.3 }, { iron_ore: 0.4, magnetite: 0.6 }, { magnetite: 1 }],
   silver: [{ silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }, { silver_ore: 1 }],
+  // a quarry cut deep enough reaches marble
+  stone: [{ stone: 1 }, { stone: 1 }, { stone: 1 }, { stone: 0.7, marble: 0.3 }, { stone: 0.5, marble: 0.5 }],
 }
 const BYPRODUCT: Partial<Record<Ore, Goods[]>> = {
   // brassy pyrite in the deeper seams: a little sulfur for the powder mill

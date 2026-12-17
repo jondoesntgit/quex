@@ -10,7 +10,7 @@ import type { Feature, Resource, Terrain, World } from '../world/types'
 import { addDays, CROP_SEASON, daysBetween, isSabbath, playerDate, weekSeason, weekday, type WeekSeason } from './calendar'
 import {
   costIn, wallsFor, WALL_NAME, GOODS, FITTINGS, type Wall, type Walls,
-  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, DEPTH_YIELD, GEM_ODDS, MUSHROOMS, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
+  LIVESTOCK, ACTIONS, BUILDINGS, GRAINS, MILLED, isGrain, SEED_PER_FIELD, seedOf, seedPerField, FUEL_PEOPLE, ROAD_TEAM, TOOL_FAMILIES, producesIn, DEEPEN_COST, EAT, FOOD_SCALE, GOOD_LABEL, foodUnit, gatherAmount, SALT_PER_OLD, HEADS, type BuildingId, type ToolFamily, FOOD, GATHER, HABIT_PRESETS, MAX_HABIT_SLOTS, MINE_RATE, DEEP_DIG, DEPTH_YIELD, GEM_ODDS, MUSHROOMS, MANURE_LIFT, DOCK_BOATS, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, STREAK_MAX, STREAK_STEP, STATION_RATE, stationOres,
   PLAN_SIZES, SIZE_POINTS, SIZE_RANK, type ActionKind, type BuildingDef, type Good, type Goods, type TaskSize,
 } from './data'
 import { barterProblem, noteTrade, VALUE, VESSELS, WEIGHT, weightOf } from './market'
@@ -3995,6 +3995,10 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     addGoods(v, def.consumes, -k)
   }
   let out: Goods = yields
+  // bigger boats and nets: more fish for the same crew
+  if (b.type === 'docks' && (b.level ?? 1) >= 3) { mul('Bigger boats and nets', 1 + DOCK_BOATS); k *= 1 + DOCK_BOATS }
+  // an irrigated field improved to level 2 is manured: it yields more, as far as the animals' dung goes
+  if (b.type === 'irrigation' && (b.level ?? 1) >= 2) { const x = 1 + MANURE_LIFT * dungShare(v, sheepOf(v)); mul('Manured', x); k *= x }
   // nitre beds are heaps of dung: as far as the animals give it
   if (b.type === 'nitre_beds') { const dung = dungShare(v, sheepOf(v)); if (dung < 1) { mul('Dung from your animals', dung); k *= dung } }
   // hounds at a hunting lodge run the game down: more for the same hunters
@@ -4006,6 +4010,12 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     const r = want > 0 ? got / want : 0
     mul('Game within two hexes', r)
     out = { ...yields, game: yields.game * r, ...(yields.leather ? { leather: yields.leather * r } : {}) }
+  }
+  // the smokehouse on the quay smokes half the catch: it keeps (as many rations as it was fresh)
+  if (b.type === 'docks' && (b.level ?? 1) >= 2 && out.fish) {
+    const half = out.fish / 2
+    out = { ...out, fish: half, smoked_fish: round2((half * FOOD.fish!.value) / FOOD.smoked_fish!.value * 100) / 100 }
+    why('Smokehouse on the quay', 'half the catch smoked')
   }
   why('All together', times(k))
   addGoods(v, out, k)

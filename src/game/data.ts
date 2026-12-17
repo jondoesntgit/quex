@@ -18,6 +18,8 @@ export const GOODS = [
   'biscuit', 'dried_peas', 'honey',
   // grown on beds in a mine's worked-out first level, and dried: light, and it keeps (see MUSHROOMS)
   'dried_mushrooms',
+  // marble from a quarry's deep levels, and the mason's dressed stone and marble slabs (finer walls: see WALL_WORTH)
+  'marble', 'ashlar', 'marble_slab',
   // iron is wrought iron (forged: tools, barrels, carts); pig iron is cast iron (poured: pots, stoves, shot), and steel's feed
   'copper', 'iron', 'pig_iron', 'bronze', 'steel', 'silver',
   // kit soldiers carry into a fight (made at the smithy and the outfitter; ladders and rams are carried along)
@@ -75,7 +77,7 @@ export const GOOD_LABEL: Record<Good, string> = {
   grain: 'Wheat', barley: 'Barley', maize: 'Maize', fish: 'Fish', timber: 'Timber', peat: 'Peat', hay: 'Hay', rice: 'Wild rice', milk: 'Milk', stone: 'Stone', clay: 'Clay', tin: 'Tin',
   wool: 'Wool', berries: 'Berries', herbs: 'Herbs', salt: 'Salt', game: 'Game', worts: 'Worts', turnips: 'Turnips',
   copper_ore: 'Malachite', chalcopyrite: 'Chalcopyrite', limonite: 'Limonite', iron_ore: 'Hematite', magnetite: 'Magnetite', silver_ore: 'Galena', silver: 'Silver', bread: 'Bread', smoked_fish: 'Smoked fish',
-  cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey', dried_mushrooms: 'Dried mushrooms',
+  cured_meat: 'Cured meat', biscuit: 'Biscuit', dried_peas: 'Dried peas', honey: 'Honey', dried_mushrooms: 'Dried mushrooms', marble: 'Marble', ashlar: 'Dressed stone', marble_slab: 'Marble slabs',
   cheese: 'Cheese', bricks: 'Bricks', charcoal: 'Charcoal', coal: 'Coal', coke: 'Coke', planks: 'Planks', leather: 'Leather',
   cloth: 'Woollen cloth', flax: 'Flax', linen: 'Linen', linseed: 'Linseed', flour: 'Wheat flour', barley_flour: 'Barley flour', cornmeal: 'Cornmeal', barley_bread: 'Barley bread', cornbread: 'Cornbread', quern: 'Quern', clothes: 'Clothes', shoes: 'Shoes', copper: 'Copper', iron: 'Iron', pig_iron: 'Pig iron', bronze: 'Bronze', steel: 'Steel',
   relic: 'Relic', dragon_scale: 'Dragon scale',
@@ -120,7 +122,7 @@ export const FOOD: Partial<Record<Good, { value: number; keeps: boolean }>> = {
 /** Trophies from monster camps, loot, and trinkets travellers leave: kept for show, or traded. */
 export const TREASURES: readonly Good[] = ['gem', 'relic', 'dragon_scale', 'tusk_ivory', 'warg_pelt', 'war_banner', 'black_iron', 'amber', 'chieftain_torc', 'war_horn', 'troll_pearl', 'goblin_gold', 'glass_beads', 'silk_scarf', 'spice_box', 'porcelain_cup', 'jade_figure', 'astrolabe']
 /** What comes out of the ground, the woods and the flocks as it is (food apart). */
-const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur']
+const RAW: readonly Good[] = ['timber', 'stone', 'clay', 'tin', 'wool', 'herbs', 'salt', 'peat', 'hay', 'flax', 'linseed', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'saltpetre', 'sulfur', 'marble']
 /** Live animals: sheep (in their pens), oxen and donkeys. Listed apart from goods, bought from herders. */
 export const LIVESTOCK: readonly Good[] = ['sheep', 'ox', 'donkey', 'dog']
 /** How the stores sort a good: food, raw materials, things made, or treasures. */
@@ -146,7 +148,7 @@ export const foodUnit = (g: Good) => FOOD_UNIT[g] ?? 1
 
 /** Goods counted in wagon loads (what one wagon carries), so the numbers mean something. Metals, cloth and
  *  the like are counted in pieces. */
-export const BULK: readonly Good[] = ['grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax', 'flour', 'linseed', 'barley', 'maize', 'barley_flour', 'cornmeal', 'barley_bread', 'cornbread']
+export const BULK: readonly Good[] = ['marble', 'ashlar', 'marble_slab', 'grain', 'hay', 'fish', 'timber', 'peat', 'rice', 'stone', 'clay', 'tin', 'wool', 'berries', 'worts', 'turnips', 'game', 'copper_ore', 'chalcopyrite', 'limonite', 'iron_ore', 'magnetite', 'silver_ore', 'bricks', 'charcoal', 'coal', 'coke', 'planks', 'salt', 'bread', 'cheese', 'milk', 'smoked_fish', 'biscuit', 'dried_peas', 'flax', 'flour', 'linseed', 'barley', 'maize', 'barley_flour', 'cornmeal', 'barley_bread', 'cornbread']
 export const isBulk = (g: Good) => BULK.includes(g)
 export const BULK_UNIT = 'wagon loads'
 
@@ -182,7 +184,7 @@ export const stationOres = (id: BuildingId) => (Object.keys(ORES) as Good[]).fil
 
 /** Hands each building needs to run at full strength (none: houses, walls, halls...). */
 export const WORKERS: Partial<Record<BuildingId, number>> = {
-  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 1, beehive: 0.2,
+  garden: 1, field: 2, orchard: 1, irrigation: 1, mill: 1, beehive: 0.2, mason: 1,
   shore_fishery: 2, smokehouse: 1, salt_pans: 1, docks: 3, harbour: 3, shipyard: 3,
   quarry: 2, kiln: 1, mine: 3, smelter: 2, bloomery: 2, silver_refinery: 2, bronze_foundry: 2, roasting_heap: 1,
   forager_camp: 1, lumber_camp: 2, hunting_lodge: 2, charcoal_kiln: 1, sawmill: 2,
@@ -207,6 +209,10 @@ export const DEPTH_YIELD = [0, 1, 1.6, 2.3, 3.2]
 export const GEM_ODDS = [0, 0, 0.05, 0.15, 0.25]
 /** Rations of dried mushrooms a mine's mushroom beds grow a night, with their one worker. */
 export const MUSHROOMS = 3
+/** A manured field (irrigation improved to level 2) yields this much more, with dung enough; bigger boats and nets
+ *  (docks level 3) catch this much more. */
+export const MANURE_LIFT = 0.3
+export const DOCK_BOATS = 0.3
 
 /** What a gather action on a hex yields. */
 export const GATHER: Partial<Record<Resource, Good>> = {
@@ -222,7 +228,7 @@ export const PLAN_SIZES: TaskSize[] = ['big', 'medium', 'medium', 'small', 'smal
 
 export type BuildingId =
   | 'house' | 'granary' | 'palisade' | 'chapel' | 'library' | 'market'
-  | 'garden' | 'field' | 'mill' | 'orchard' | 'irrigation' | 'beehive'
+  | 'garden' | 'field' | 'mill' | 'orchard' | 'irrigation' | 'beehive' | 'mason'
   | 'shore_fishery' | 'smokehouse' | 'salt_pans' | 'docks' | 'harbour' | 'shipyard'
   | 'quarry' | 'kiln' | 'mine' | 'smelter' | 'bloomery' | 'bronze_foundry'
   | 'silver_refinery' | 'roasting_heap' | 'stable' | 'cart_shed'
@@ -361,16 +367,16 @@ const B = (d: BuildingDef) => ({ ...d, ...(WALLS[d.id] ? { walls: WALLS[d.id] } 
 
 // ------------------------------------------------------------------ building materials
 /** What a building's walls are made of, when the player chooses. */
-export type Wall = 'wood' | 'stone' | 'brick'
+export type Wall = 'wood' | 'stone' | 'brick' | 'ashlar' | 'marble'
 export type Walls = 'any' | 'masonry'
-export const WALL_GOOD: Record<Wall, Good> = { wood: 'timber', stone: 'stone', brick: 'bricks' }
-export const WALL_NAME: Record<Wall, string> = { wood: 'Wood', stone: 'Stone', brick: 'Brick' }
+export const WALL_GOOD: Record<Wall, Good> = { wood: 'timber', stone: 'stone', brick: 'bricks', ashlar: 'ashlar', marble: 'marble_slab' }
+export const WALL_NAME: Record<Wall, string> = { wood: 'Wood', stone: 'Stone', brick: 'Brick', ashlar: 'Dressed stone', marble: 'Marble' }
 /** What a load of each is worth in a wall, in loads of logs: a row of cottages is 12 loads of logs, or 6 of planks,
  *  or 8 of stone (or of bricks). */
-export const WALL_WORTH: Partial<Record<Good, number>> = { timber: 1, planks: 2, stone: 1.5, bricks: 1.5 }
-const SWAPS: Record<Walls, Good[]> = { any: ['timber', 'planks', 'stone', 'bricks'], masonry: ['stone', 'bricks'] }
+export const WALL_WORTH: Partial<Record<Good, number>> = { timber: 1, planks: 2, stone: 1.5, bricks: 1.5, ashlar: 4, marble_slab: 6 }
+const SWAPS: Record<Walls, Good[]> = { any: ['timber', 'planks', 'stone', 'bricks', 'ashlar', 'marble_slab'], masonry: ['stone', 'bricks', 'ashlar', 'marble_slab'] }
 /** The materials a kind of wall may be built of. */
-export const wallsFor = (w?: Walls): Wall[] => (w === 'any' ? ['wood', 'stone', 'brick'] : w === 'masonry' ? ['stone', 'brick'] : [])
+export const wallsFor = (w?: Walls): Wall[] => (w === 'any' ? ['wood', 'stone', 'brick', 'ashlar', 'marble'] : w === 'masonry' ? ['stone', 'brick', 'ashlar', 'marble'] : [])
 /** A cost with its walls built of `m` instead: everything that goes into the walls, counted by what it's worth in a
  *  wall, in that material (to the half load, rounded up). Everything else (metal, cloth, clay, and wood that a
  *  masonry building needs as wood) is as listed. Without a material, or one these walls can't take: as listed. */
@@ -423,16 +429,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     ] }),
   beehive: B({ id: 'beehive', name: 'Beehives', role: 'farm', size: 'medium', cost: { timber: 1, planks: 1 }, terrain: ['grass', 'meadow', 'savannah', 'hills'], produces: {}, seasonal: { spring: { honey: 0.1 }, summer: { honey: 0.3 }, autumn: { honey: 0.15 } }, maxLevel: 3, blurb: 'Straw skeps and a beekeeper. A little honey, but the bees pollinate what grows round about: orchards bear 40% more, berries 20%, garden plots 15%, flax 10% (wheat, barley and maize are wind-pollinated: no help). The bees reach as many hexes as the hives\' level: 1 (the hexes round it), 2, then 3 (improve: 2 big tasks for level 2, 3 for level 3); any village\'s crops, not just yours. Not in winter.' }),
   orchard: B({ id: 'orchard', name: 'Orchard', role: 'farm', size: 'medium', cost: { timber: 3 }, terrain: ['grass', 'meadow', 'hills'], produces: { berries: 1.25 }, labor: { spring: 0.5 }, crop: true, blurb: 'Fruit for a varied diet.' }),
-  irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back.' }),
+  irrigation: B({ id: 'irrigation', name: 'Irrigation', role: 'farm', size: 'big', cost: { stone: 4, copper: 1 }, terrain: ['grass', 'meadow'], upgrades: 'field', produces: { grain: 5 }, crops: CROPS(5), harvest: true, labor: { spring: 0.5, summer: 0, autumn: 1 }, crop: true, maxLevel: 2, blurb: 'Ditches dug on a Wheat field from a river, spring or pond within a hex: the same field, a big yield jump (10 rations a worker). The field it replaces is credited back. Improve it to level 2 (2 big tasks) and it is manured: 30% more grain, as far as your animals\' dung goes (it takes 10 a night).' }),
   // port
   shore_fishery: B({ id: 'shore_fishery', name: 'Shore fishery', role: 'port', size: 'medium', cost: { timber: 2 }, nearTerrain: ['shallow', 'ocean'], river: true, produces: { fish: 3 }, blurb: 'Lines and shellfish, about 3 rations a worker; on the shore or a river. Fishing spears make it 5, boats 10.' }),
+  mason: B({ id: 'mason', name: "Mason's yard", role: 'mining', size: 'medium', cost: { timber: 3, stone: 2 }, recipes: [
+    { id: 'ashlar', name: 'Dressed stone', consumes: { stone: 2 }, produces: { ashlar: 1 } },
+    { id: 'slabs', name: 'Marble slabs', consumes: { marble: 1 }, produces: { marble_slab: 1 } },
+  ], blurb: 'Masons square rough stone into dressed blocks, and saw quarried marble into slabs. Either goes into walls in place of stone, and goes further: a load of dressed stone does the work of nearly three of rough stone, a load of marble slabs of four. Marble comes from a quarry\'s third level and below.' }),
   smokehouse: B({ id: 'smokehouse', name: 'Smokehouse', role: 'port', size: 'medium', cost: { timber: 4, stone: 2 }, consumes: { fish: 2, timber: 0.5 }, produces: { smoked_fish: 1.6 }, blurb: 'Smoking dries fish out (2 fish make 1.6), but smoked fish keeps through winter. Put in an order to cure game with salt instead: cured meat keeps too, a pinch of salt to each ration.',
     recipes: [
       { id: 'smoke', name: 'Smoked fish', consumes: { fish: 2, timber: 0.5 }, produces: { smoked_fish: 1.6 } },
       { id: 'cure', name: 'Cured meat', consumes: { game: 2, salt: 18, timber: 0.5 }, produces: { cured_meat: 18 } },
     ] }),
   salt_pans: B({ id: 'salt_pans', name: 'Salt pans', role: 'port', size: 'medium', cost: { stone: 3 }, terrain: ['beach', 'desert'], produces: { salt: 1.5 * SALT_PER_OLD }, blurb: 'Salt preserves food (one pinch to a ration) and trades well.' }),
-  docks: B({ id: 'docks', name: 'Docks', role: 'port', size: 'big', cost: { planks: 6, stone: 2 }, shallows: true, produces: { fish: 4.5 }, blurb: 'A pier of planks out into the shallows, a big crew on the water. Spears and boats raise its catch like the shore fishery\'s.' }),
+  docks: B({ id: 'docks', name: 'Docks', role: 'port', size: 'big', cost: { planks: 6, stone: 2 }, shallows: true, produces: { fish: 4.5 }, maxLevel: 3, blurb: 'A pier of planks out into the shallows, a big crew on the water. Improve it: level 2 puts up a smokehouse on the quay (half the catch comes in smoked, and keeps), level 3 bigger boats and nets (30% more fish for the same crew). Spears and boats raise its catch like the shore fishery\'s.' }),
   harbour: B({ id: 'harbour', name: 'Harbour', role: 'port', size: 'big', cost: { planks: 10, iron: 3, cloth: 2, pitch: 2 }, shallows: true, blurb: 'A quay out over the shallows for ocean trade: the big merchant ships tie up here, and NPC trade is at its best rates.' }),
   shipyard: B({ id: 'shipyard', name: 'Shipyard', role: 'port', size: 'big', cost: { planks: 8, timber: 6, iron: 2 }, nearTerrain: ['shallow', 'ocean'], blurb: 'On the shore, with a slipway down into the water. Hulls are built on land and launched: boats for your fishers and your coast.',
     recipes: [

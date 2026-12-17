@@ -81,7 +81,7 @@ const TENT_SPOTS: [number, number][] = [[-0.34, -0.1], [0.34, -0.08], [-0.3, 0.1
 const homeDepth = (key: string) => { try { return homeDims(key)[1] } catch { return 0 } }
 const MONSTER_SPRITE = { goblins: 'f_goblins', orcs: 'f_orcs', trolls: 'f_troll', dragon: 'f_dragon' } as const
 /** Sprites of things dug into the ground: on a mountain the peak stays and they sit in front of it. */
-const DUG = new Set(['f_mine', 'k_quarry', 'k_mine', 'k_mine_2', 'k_mine_3', 'k_mine_c', 'k_mine_2_c', 'k_mine_3_c'])
+const DUG = new Set(['f_mine', 'k_quarry', 'k_quarry_2', 'k_quarry_3', 'k_mine_4', 'k_mine_4_c', 'k_mine', 'k_mine_2', 'k_mine_3', 'k_mine_c', 'k_mine_2_c', 'k_mine_3_c'])
 /** a mine's way in on a mountainside (carts or not: the slope has none) */
 const slopeOf = (name: string) => `${name.replace(/_c$/, '')}_slope`
 
@@ -605,7 +605,11 @@ export class MapView {
         const i = (train && isMobile(v, b) ? train.wagons.find((w) => w.id === b.id)?.i : undefined) ?? idx(b.col, b.row)
         // a pier runs to the shore hex that holds it up: the sprite for that edge
         const key = b.type === 'docks' || b.type === 'harbour'
-          ? `k_${b.type}_r${shoreEdge(world, i, W, (j) => inTerritory(v, world.cells[j].col, world.cells[j].row))}`
+          ? `k_${b.type}${b.type === 'docks' && (b.level ?? 1) > 1 ? `_${Math.min(3, b.level!)}` : ''}_r${shoreEdge(world, i, W, (j) => inTerritory(v, world.cells[j].col, world.cells[j].row))}`
+          // a quarry cut deeper; marble from its third level
+          : b.type === 'quarry' ? `k_quarry${(b.depth ?? 1) > 1 ? `_${Math.min(3, b.depth!)}` : ''}`
+          // a manured field: a muck heap at the corner
+          : b.type === 'irrigation' && (b.level ?? 1) > 1 ? 'k_irrigation_2'
           : b.type === 'shipyard' ? `k_shipyard_r${waterEdge(world, i, W)}` // its slipway runs down to the water
           // a timbered shaft at level 2, a headframe tower at 3; carts on rails once the village has mine carts
           : b.type === 'mine' ? `k_mine${(b.depth ?? 1) > 1 ? `_${Math.min(4, b.depth!)}` : ''}${(v.goods.mine_cart ?? 0) >= 1 ? '_c' : ''}`

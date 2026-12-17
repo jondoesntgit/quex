@@ -20,11 +20,14 @@ describe('building materials', () => {
     expect(costIn({ timber: 12 }, 'any', 'stone')).toEqual({ stone: 8 })
     expect(costIn({ stone: 8 }, 'any', 'wood')).toEqual({ timber: 12 })
     expect(costIn({ planks: 6 }, 'any', 'brick')).toEqual({ bricks: 8 })
+    // the mason's: dressed stone and marble slabs go further
+    expect(costIn({ timber: 12 }, 'any', 'ashlar')).toEqual({ ashlar: 3 })
+    expect(costIn({ timber: 12 }, 'any', 'marble')).toEqual({ marble_slab: 2 })
     // other things in the cost stay; a masonry building keeps its wood
     expect(costIn(BUILDINGS.market.cost, 'any', 'brick')).toEqual({ copper: 2, bricks: 10 })
     expect(costIn(BUILDINGS.gunsmith.cost, 'masonry', 'stone')).toEqual({ planks: 4, iron: 2, stone: 4 })
     // a furnace never of wood; a pier only as listed
-    expect(wallsFor(BUILDINGS.bloomery.walls)).toEqual(['stone', 'brick'])
+    expect(wallsFor(BUILDINGS.bloomery.walls)).toEqual(['stone', 'brick', 'ashlar', 'marble'])
     expect(wallsFor(BUILDINGS.docks.walls)).toEqual([])
     expect(costIn(BUILDINGS.bloomery.cost, BUILDINGS.bloomery.walls, 'wood')).toEqual(BUILDINGS.bloomery.cost)
     // roads, cobbles and wells: stone or brick

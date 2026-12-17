@@ -317,6 +317,8 @@ def b_field(_):  # wheat in rows, a scarecrow
     o.append(bar((0.2, -0.05, 0.0), (0.2, -0.05, 0.2), 0.014, LOG[1])); o.append(bar((0.14, -0.05, 0.15), (0.26, -0.05, 0.15), 0.012, LOG[1]))
     o.append(box((0.2, -0.05, 0.12), (0.05, 0.03, 0.06), '#5070b0', ('#5070b0',) * 3)); o.append(cone((0.2, -0.05, 0.19), 0.04, 0.04, WHEAT[1], segs=6))
     return o
+def b_irrigation_2(_):  # level 2: manured: a steaming muck heap at the corner, the beds a deeper green
+    return b_irrigation(None) + mound(0.6, -0.62, 0.13, 0.1, ('#7a5a38', '#5e4428', '#40301c'), segs=7, top=0.35)
 def b_irrigation(_):  # green crop beds between bright, stone-edged water channels fed from a river-wheel, a shaduf at the corner
     WT = (WATER, '#3a70b8', '#2c5c9c'); KERB = ('#d8d2c0', '#b8b2a0', '#8a8474')
     o = []
@@ -484,6 +486,11 @@ def _rack(x, y, rz=0.0):
     o = [bar((-0.1, 0, 0), (-0.1, 0, 0.17), 0.016, LOG[1]), bar((0.1, 0, 0), (0.1, 0, 0.17), 0.016, LOG[1]), bar((-0.11, 0, 0.17), (0.11, 0, 0.17), 0.012, LOG[0])]
     o.append(box((0, 0, 0.07), (0.17, 0.008, 0.1), '#8aa0a8', ('#8aa0a8', '#6c828a', '#52666e')))
     return place(o, x, y, rz)
+def b_docks_2(_):  # level 2: a smokehouse on the quay, by the shore end of the pier
+    o = b_docks(None)
+    return o + lift(nochim_hut(0.18, 0.66, 0.12, 0.1, 0.14, 0.08, 'shingle', PLANK) + chimney(0.24, 0.7, 0.14, 0.16, 0.03, STONE), DECK)
+def b_docks_3(_):  # level 3: and a bigger fishing boat with a mast alongside
+    return b_docks_2(None) + place(_boat(0.46, mast=True), -0.3, -0.05, math.pi / 2)
 def b_docks(_):  # a fishing wharf: a pier from the shore (land is the +y edge; rotated for the other five), rowing boats, nets, baskets of fish
     o = _deck(0, 0.87, 0, -0.3) + _deck(-0.3, -0.3, 0.3, -0.3)
     o += place(_boat(0.3), 0.27, 0.18, math.pi / 2) + place(_boat(0.24), -0.27, 0.5, math.pi / 2) + place(_boat(0.22), 0.24, -0.5, 0.2)
@@ -544,6 +551,24 @@ def b_quarry(_):  # an irregular pit cut down in two terraces, blocks stacked be
     o.append(bar((0.18, 0.12, 0.55), (0.18, 0.12, 0.1), 0.004, '#3a3a3a'))
     for (a, b) in (((dx - 0.1, dy - 0.08), (dx, dy)), ((dx + 0.1, dy - 0.08), (dx, dy))): o.append(bar((a[0], a[1], 0), (b[0], b[1], 0.3), 0.016, LOG[2]))
     return o + cart(0.2, -0.45)
+MARBLE = ('#f6f4f0', '#dedad2', '#b2aea6')
+def b_quarry_2(_):  # level 2: the pit cut a terrace deeper, a second derrick, more blocks stacked
+    o = b_quarry(None)
+    for (x, y) in ((-0.3, -0.48), (-0.18, -0.5), (-0.24, -0.4)): o.append(box((x, y, 0), (0.1, 0.08, 0.07), STONE[0], STONE))
+    o.append(bar((-0.55, 0.35, 0), (-0.55, 0.35, 0.45), 0.026, LOG[1])); o.append(bar((-0.55, 0.35, 0.43), (-0.2, 0.2, 0.47), 0.02, LOG[0]))
+    return o
+def b_quarry_3(_):  # level 3: down to the marble: gleaming white blocks stacked beside the grey
+    o = b_quarry_2(None)
+    for (x, y, z) in ((0.14, -0.5, 0), (0.28, -0.5, 0), (0.21, -0.5, 0.09), (0.21, -0.5, 0.18)): o.append(box((x, y, z), (0.13, 0.1, 0.09), MARBLE[0], MARBLE))
+    o += tag([box((-0.05, 0.05, -0.3), (0.14, 0.1, 0.06), MARBLE[0], MARBLE)], pit=1)
+    return o
+def b_mason(_):  # a mason's yard: an open shed over a banker (the work bench) with a block on it, rough stone and dressed blocks, a marble slab leaning
+    o = shed(0.05, 0.22, 0.26, 0.16, 0.22, 0.12, 'shingle')
+    o.append(box((0.05, 0.12, 0.0), (0.16, 0.1, 0.1), STONE[1], STONE)); o.append(box((0.05, 0.12, 0.1), (0.1, 0.07, 0.06), STONE[0], STONE))
+    for (x, y) in ((-0.48, -0.25), (-0.36, -0.27), (-0.42, -0.17)): o.append(mound(x, y, 0.07, 0.07, ROCK, segs=6, top=0.4)[0])
+    for (x, y, z) in ((0.34, -0.34, 0), (0.48, -0.34, 0), (0.41, -0.34, 0.09), (0.34, -0.2, 0), (0.48, -0.2, 0), (0.41, -0.2, 0.09)): o.append(box((x, y, z), (0.13, 0.1, 0.09), STONE[0], STONE))
+    for k in range(3): o.append(T([box((0, 0, 0.0), (0.26, 0.03, 0.2), MARBLE[0], MARBLE)], -0.12 + k * 0.05, -0.42 + k * 0.03, 0.3)[0])
+    return o
 def b_kiln(_):  # bottle kiln and stacks of bricks
     o = [cone((0.1, 0.12, 0), 0.24, 0.3, BRICK[1], segs=10, r_top=0.2, shade=(BRICK[0], BRICK[2])),
          cone((0.1, 0.12, 0.3), 0.2, 0.25, BRICK[1], segs=10, r_top=0.07, shade=(BRICK[0], BRICK[2])),
@@ -1219,7 +1244,7 @@ DOORS = {'k_mill': (0.1, -0.3), 'k_palisade': (0.0, -0.3)}
 # docks and shipyards stand in the water with their pier running to the one shore hex that holds them up: a sprite
 # for each of the six edges it can be (edge k is at 30 + 60k degrees; the model has the land at +y, edge 1)
 for _w in ('ram', 'siege_tower', 'cannonballs', 'cannon'): CAT[f'k_siege_workshop_{_w}'] = (lambda _x=None, _w=_w: _siege(_w))
-for _name in ('docks', 'harbour', 'shipyard'):
+for _name in ('docks', 'docks_2', 'docks_3', 'harbour', 'shipyard'):
     _fn = CAT.pop(f'k_{_name}')
     for _k in range(6):
         def _make(_unused=None, _f=_fn, _k=_k):
