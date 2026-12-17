@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DEEPEN_COST, FOOD, FOOD_SCALE, GATHER, GOOD_LABEL, HEADS, kitCount, MAX_DEPTH, ORES, stationOres, type ActionKind, type BuildingDef, type Good, type Goods, seedOf, seedPerField } from '../game/data'
 import { CART_LOAD, DONKEY_LOAD } from '../game/livestock'
+import { HANDCART, RAIN_SPOILS, goblinsNear, stow } from '../game/cover'
 import { fmtLb, shown, STEP, stepOf } from '../game/units'
-import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, mixAt } from '../game/deposits'
@@ -30,7 +31,7 @@ import { ReportPlayer } from './Report'
 import { CampCard } from './Camp'
 import { WishesLine } from './Wishes'
 import { ShareSwitch } from './Tonight'
-import { HAY_LAND } from '../game/nomad'
+import { HAY_LAND, reaches } from '../game/nomad'
 
 
 /** What a deposit is good for (shown on the hex card). */
@@ -205,7 +206,7 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
     // homes go in the city now; the old House only for a village with no open land beside it for a city
     const stuck = (v.city?.length ?? 0) < 2 && !neighbours(world.cells[cellIndex(world, v.col, v.row)].col, world.cells[cellIndex(world, v.col, v.row)].row).some(([c, r]) => c >= 0 && r >= 0 && c < world.width && r < world.height && paveable(world.cells[cellIndex(world, c, r)]))
     // wagons are a nomad camp's; a camp has no use for the old House and Granary
-    const defs = Object.values(BUILDINGS).filter((d) => (!d.legacy || (stuck && !v.nomad)) && (!d.wagon || !!v.nomad))
+    const defs = Object.values(BUILDINGS).filter((d) => (!d.legacy || (stuck && !v.nomad)) && (!d.wagon || !!v.nomad) && (!d.camp || !!v.nomad))
     // only what this hex could take: no silver mine without silver, no dock inland. What it's short of
     // (materials, a building it needs first) still shows, greyed, with the reason on the button
     const fits = defs.filter((d) => !buildSiteError(game.world, game.state, v, d, col, row) && !(here && here.building.type === d.id && here.building.progress >= 1))
@@ -797,7 +798,7 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
       {crewFor > crew && <button className="btn small" onClick={() => setCrew(crewFor)}>Take {crewFor} to carry it all</button>}
       <p className="muted" style={{ margin: '2px 0' }}>
         {free < 1 ? <span className="deal-no">Nobody is free to go: take someone off a building in the Village tab (Workers). </span> : null}
-        Each carries {CARRY_EACH} lb{carry.donkeys ? `; your ${carry.donkeys} donkey${carry.donkeys === 1 ? '' : 's'} carry ${DONKEY_LOAD} lb each` : ''}{carry.carts ? `; your ${carry.carts} ox cart${carry.carts === 1 ? '' : 's'} carry up to ${CART_LOAD} lb each on roads (${pct(carry.road)} of this way)` : ''}{carry.paved > 0 ? '; paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
+        Each carries {CARRY_EACH} lb{carry.donkeys ? `; your ${carry.donkeys} donkey${carry.donkeys === 1 ? '' : 's'} carry ${DONKEY_LOAD} lb each` : ''}{carry.carts ? (v.nomad ? `; your ${carry.carts} cart${carry.carts === 1 ? '' : 's'} carry ${CART_LOAD} lb each with an ox or donkey to pull, ${HANDCART} pushed by hand` : `; your ${carry.carts} ox cart${carry.carts === 1 ? '' : 's'} carry up to ${CART_LOAD} lb each on roads (${pct(carry.road)} of this way)`) : ''}{carry.paved > 0 ? '; paved road half again' : ''}: up to <b>{fmtLb(carry.cap)}</b> in all. Loaded: {fmtLb(weight)}.
         {!carry.donkeys && !carry.carts ? ' Donkeys (from herders, kept in a stable) carry far more than people: see Livestock in the Village tab.' : ''}
         {carry.thirsty ? ' (Your animals are thirsty: a well by the stable lets them carry more.)' : ''}
       </p>
@@ -832,10 +833,32 @@ function CaravanForm({ game, p, to, welcome, onBack, onSend }: { game: Game; p: 
           </select>
         </label>
       )}
+      {v.nomad && !welcome && <CampLeftBehind game={game} p={p} to={to} load={load} food={food} crew={crew} />}
       {refineTips(load).map((t) => <p key={t} className="muted" style={{ margin: '2px 0' }}>💡 {t}</p>)}
       <button className="btn primary" disabled={!weightOf(load) || crew < 1 || crew > free || packed + 1e-9 < need} style={{ marginTop: 4 }}
         onClick={send}>{welcome ? 'Send the welcome' : 'Send caravan'}</button>
     </Shell>
+  )
+}
+
+/** A nomad camp's caravan takes its carts: what that leaves in the rain (or on the ground) while they're away. */
+function CampLeftBehind({ game, p, to, load, food, crew }: { game: Game; p: Player; to: string; load: Record<string, number>; food: Record<string, number>; crew: number }) {
+  const v = game.state.villages[p.villageId], dest = game.state.villages[to]
+  const n = cartsFor(game.world, game.state, v, dest, Math.max(1, crew), load as Goods, food as Goods)
+  if (!n) return null
+  const after = structuredClone(v)
+  for (const [g, k] of [...Object.entries(load), ...Object.entries(food)]) after.goods[g as Good] = (after.goods[g as Good] ?? 0) - k
+  ;(after.cartsOut ??= []).push({ n, until: '9999' })
+  const now = game.now().toISOString()
+  const st = stow(after, (b) => reaches(after, b), now)
+  const wet = Object.fromEntries(Object.entries({ ...st.open, ...st.ground }).filter(([g]) => RAIN_SPOILS.includes(g as Good))) as Goods
+  const ground = Object.keys(st.ground).length > 0
+  return (
+    <p className={Object.keys(wet).length || ground ? 'deal-no' : 'muted'} style={{ margin: '2px 0' }}>
+      It takes {n} of your carts. {Object.keys(wet).length ? `While they're away, ${fmtGoods(wet)} will be out in the rain. ` : ''}
+      {ground ? `${fmtGoods(st.ground)} will lie on the ground${goblinsNear(game.state, v) ? ', with goblins about' : ''}. ` : ''}
+      {!Object.keys(wet).length && !ground ? 'Everything else still fits under cover.' : ''}
+    </p>
   )
 }
 

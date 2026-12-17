@@ -31,7 +31,8 @@ export const CAMP_RADIUS = 9
 export const HEARTH_CAP = 4
 export const HEARTH_STORAGE = 10
 /** Pounds the hearth wagon carries. */
-export const HEARTH_CARRY = 500
+export { HEARTH_CARRY } from './cover'
+import { holds } from './cover'
 /** Tents: each sleeps TENT_SLEEPS; a living wagon has room for TENTS_PER_WAGON round it, the hearth wagon for
  *  HEARTH_TENTS. (Tents beyond that are carried, not pitched.) */
 export const TENT_SLEEPS = 4
@@ -535,8 +536,9 @@ export function tentsPitched(v: Village): number {
   return Math.min(Math.floor(v.goods.tent ?? 0), HEARTH_TENTS + TENTS_PER_WAGON * living)
 }
 /** Pounds a camp's wagons carry: the hearth wagon and each finished wagon. */
-export function carryCap(v: Village): number {
-  return HEARTH_CARRY + v.buildings.filter((b) => b.progress >= 1 && isMobile(v, b)).reduce((a, b) => a + (BUILDINGS[b.type].carries ?? 0), 0)
+export function carryCap(v: Village, at?: string): number {
+  const h = holds(v, at)
+  return h.covered + h.open
 }
 /** Pounds of goods a camp has to carry. */
 export function carried(v: Village): number {

@@ -1,0 +1,132 @@
+/** Where a nomad camp's goods are, and the weather and the goblins on what's left out.
+ *
+ *  A camp keeps its goods in its wagons. The hearth, living and store wagons are covered (canvas); a workshop wagon's
+ *  bed and a cart are open. Each night the goods are stowed: what spoils in the rain (RAIN_SPOILS) under canvas
+ *  first, then the rest by worth (the dearest under cover); then the open carts; what's left lies on the ground. A
+ *  camp hay barn keeps HAY_BARN loads of hay dry while the camp is by it.
+ *
+ *  In the open (an open cart or the ground), what spoils in the rain loses RAIN_ROT a night (hay HAY_ROT). On the
+ *  ground, goblins from a camp within GOBLIN_REACH carry off GOBLIN_TAKE of everything a night.
+ *
+ *  A cart is pulled by one ox or one donkey (whatever's left once the big wagons have their yokes); with none it's a
+ *  handcart, pushed by two people, carrying HANDCART. Carts away with a caravan carry nothing at home.
+ *
+ *  Pure, like the rest of the rules. Settled worlds don't use any of this. */
+import { BUILDINGS, LIVESTOCK, type Good, type Goods } from './data'
+import { VALUE, WAGON_LB, WEIGHT } from './market'
+import { distance } from '../world/hex'
+import type { Building, GameState, Village } from './types'
+
+/** Pounds the hearth wagon carries (covered). */
+export const HEARTH_CARRY = 500
+/** What a cart carries pulled by an ox or a donkey, and pushed by hand. */
+export const CART_CARRY = 1000
+export const HANDCART = 300
+/** Oxen to each big wagon (the hearth wagon's too); a cart takes one ox or donkey. */
+export const OXEN_PER_WAGON = 2
+/** Loads of hay a camp hay barn keeps dry. */
+export const HAY_BARN = 10
+/** Goods that spoil in the rain, and how much a night in the open. */
+export const RAIN_SPOILS: readonly Good[] = ['hay', 'grain', 'barley', 'maize', 'flour', 'barley_flour', 'cornmeal', 'bread', 'barley_bread', 'cornbread', 'biscuit', 'wool', 'cloth', 'linen']
+export const RAIN_ROT = 0.1
+export const HAY_ROT = 0.25
+/** How far goblins come to pick over what a camp leaves on the ground, and what they take a night. */
+export const GOBLIN_REACH = 20
+export const GOBLIN_TAKE = 0.1
+
+const r2 = (x: number) => Math.round(x * 100) / 100
+const finished = (v: Village) => v.buildings.filter((b) => b.progress >= 1)
+
+/** Is a wagon open to the weather (a workshop wagon's bed, a cart)? */
+export const isOpen = (b: { type: Building['type'] }) => !!BUILDINGS[b.type].open
+/** The big wagons that need a yoke of oxen each: the hearth wagon and every wagon but carts. */
+export const bigWagons = (v: Village) => 1 + finished(v).filter((b) => BUILDINGS[b.type].wagon && b.type !== 'cart').length
+/** Carts at home (not away with a caravan). */
+export function cartsHome(v: Village, at?: string): number {
+  const all = finished(v).filter((b) => b.type === 'cart').length
+  return Math.max(0, all - cartsAway(v, at))
+}
+/** Carts away with caravans now. */
+export const cartsAway = (v: Village, at?: string) => (v.cartsOut ?? []).filter((c) => !at || c.until > at).reduce((a, c) => a + c.n, 0)
+/** Beasts free to pull carts: the oxen past the big wagons' yokes, and the donkeys. */
+export const pullers = (v: Village) => Math.max(0, Math.floor(v.goods.ox ?? 0) - bigWagons(v) * OXEN_PER_WAGON) + Math.floor(v.goods.donkey ?? 0)
+/** What `n` carts carry with the beasts there are (the rest pushed by hand). */
+export const cartCarry = (v: Village, n: number) => Math.min(n, pullers(v)) * CART_CARRY + Math.max(0, n - pullers(v)) * HANDCART
+
+/** What the camp's wagons hold: under canvas, and in the open (wagon beds and the carts at home). */
+export function holds(v: Village, at?: string): { covered: number; open: number } {
+  let covered = HEARTH_CARRY, open = 0
+  for (const b of finished(v)) {
+    const def = BUILDINGS[b.type]
+    if (!def.wagon || b.type === 'cart') continue
+    if (isOpen(b)) open += def.carries ?? 0
+    else covered += def.carries ?? 0
+  }
+  return { covered, open: open + cartCarry(v, cartsHome(v, at)) }
+}
+
+/** Hay kept dry in the camp's own hay barns within reach (`near` says what's in reach). */
+export const barnHay = (v: Village, near: (b: Building) => boolean) =>
+  Math.min(v.goods.hay ?? 0, finished(v).filter((b) => b.type === 'hay_barn' && near(b)).length * HAY_BARN)
+
+export interface Stowed { covered: Goods; open: Goods; ground: Goods; barn: Goods }
+
+/** Where each good is tonight: rain-spoilers under canvas first, the dearest first, then the open carts, then the
+ *  ground (the cheapest for its weight end up there). Animals walk, and aren't stowed. */
+export function stow(v: Village, near: (b: Building) => boolean, at?: string): Stowed {
+  const out: Stowed = { covered: {}, open: {}, ground: {}, barn: {} }
+  const left: Goods = {}
+  for (const [g, n] of Object.entries(v.goods) as [Good, number][]) if (n > 0 && WEIGHT[g] > 0 && !LIVESTOCK.includes(g) && g !== 'sea_ship') left[g] = n
+  const barn = barnHay(v, near)
+  if (barn > 0) { out.barn.hay = r2(barn); left.hay = r2((left.hay ?? 0) - barn); if ((left.hay ?? 0) <= 1e-9) delete left.hay }
+  const room = holds(v, at)
+  const worth = (g: Good) => VALUE[g] / Math.max(1e-9, WEIGHT[g])
+  const fill = (into: Goods, lb: number, order: Good[]) => {
+    for (const g of order) {
+      if (lb <= 1e-9) break
+      const n = left[g] ?? 0
+      if (n <= 0) continue
+      const k = Math.min(n, lb / WEIGHT[g])
+      into[g] = r2((into[g] ?? 0) + k)
+      left[g] = n - k
+      lb -= k * WEIGHT[g]
+    }
+  }
+  const goods = Object.keys(left) as Good[]
+  const wet = goods.filter((g) => RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
+  const dry = goods.filter((g) => !RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
+  fill(out.covered, room.covered, [...wet, ...dry])
+  // in the open: the dry goods first (they come to no harm there), then what's left of the wet
+  fill(out.open, room.open, [...dry, ...wet])
+  for (const [g, n] of Object.entries(left) as [Good, number][]) if (n > 1e-6) out.ground[g] = r2(n)
+  for (const k of ['covered', 'open', 'ground', 'barn'] as const) for (const [g, n] of Object.entries(out[k])) if (!((n ?? 0) > 0.005)) delete out[k][g as Good]
+  return out
+}
+
+/** Goblins near enough to pick over what a camp leaves on the ground: the nearest goblin camp within reach. */
+export function goblinsNear(s: GameState, v: Village) {
+  return s.lairs.filter((l) => l.kind === 'goblins' && !l.cleared && distance(l, v) <= GOBLIN_REACH).sort((a, b) => distance(a, v) - distance(b, v))[0] ?? null
+}
+
+/** A night: the rain on what's in the open, and the goblins on what's on the ground. Returns what was lost. */
+export function weatherNight(s: GameState, v: Village, near: (b: Building) => boolean, at: string): { rotted: Goods; stolen: Goods } {
+  const st = stow(v, near, at)
+  const rotted: Goods = {}, stolen: Goods = {}
+  const take = (g: Good, n: number, into: Goods) => {
+    n = r2(Math.min(n, v.goods[g] ?? 0))
+    if (n <= 0) return
+    v.goods[g] = r2((v.goods[g] ?? 0) - n)
+    if ((v.goods[g] ?? 0) <= 1e-6) delete v.goods[g]
+    into[g] = r2((into[g] ?? 0) + n)
+  }
+  for (const where of [st.open, st.ground]) for (const [g, n] of Object.entries(where) as [Good, number][]) {
+    if (RAIN_SPOILS.includes(g)) take(g, n * (g === 'hay' ? HAY_ROT : RAIN_ROT), rotted)
+  }
+  if (goblinsNear(s, v)) for (const [g, n] of Object.entries(st.ground) as [Good, number][]) {
+    const still = Math.min(n, v.goods[g] ?? 0)
+    // whole things go whole (a goblin can't carry off half an anvil): a bulk good by the tenth of a load
+    const k = WEIGHT[g] >= WAGON_LB / 2 ? r2(still * GOBLIN_TAKE) : Math.floor(still * GOBLIN_TAKE)
+    if (k > 0) take(g, k, stolen)
+  }
+  return { rotted, stolen }
+}

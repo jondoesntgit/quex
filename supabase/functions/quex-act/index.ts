@@ -85,8 +85,10 @@ async function commit(world: string, user: string | null, proposed: Any, cross =
   // sent again after a dropped connection: it's already done
   const [prior] = await select(`events?world=eq.${encodeURIComponent(world)}&id=eq.${encodeURIComponent(proposed.id)}&select=n,body`)
   if (prior) return { status: 200, body: { n: prior.n, event: prior.body, duplicate: true } }
-  // a person with villages in several worlds: their list, made the first time if need be (merging their villages')
-  const crossing = cross && user && (proposed.t === 'join' || changesLedger(proposed)) ? await personOf(world, user, proposed).catch((e) => { console.error('task list:', e); return null }) : null
+  // a person with villages in several worlds: their list, made the first time if need be (merging their villages');
+  // the village's owner's, also when a parent or world admin acts for them
+  const owner = cross && user && (proposed.t === 'join' || changesLedger(proposed)) ? await ownerOf(world, user, proposed) : null
+  const crossing = owner ? await personOf(world, owner, proposed).catch((e) => { console.error('task list:', e); return null }) : null
   if (crossing?.problem) return { status: 422, body: { error: crossing.problem } }
   for (let tries = 0; tries < 5; tries++) {
     const cur = await load(world)
@@ -99,20 +101,33 @@ async function commit(world: string, user: string | null, proposed: Any, cross =
     const r = await rpc('commit_event', { p_world: world, p_user: user, p_n: cur.n, p_event: out.event, p_state: out.state })
     if (r.conflict) continue
     if (r.error) return { status: 403, body: { error: r.error } }
-    if (crossing && !r.duplicate) await afterwards(world, user!, crossing, out.event, out.state).catch((e) => console.error('task list:', e))
+    if (crossing && !r.duplicate) await afterwards(world, owner!, crossing, out.event, out.state).catch((e) => console.error('task list:', e))
     return { status: 200, body: { n: r.n, event: out.event, duplicate: !!r.duplicate } }
   }
   return { status: 503, body: { error: 'The world is busy: try again' } }
 }
 
+/** Whose task list an action changes: the one joining, or the village's owner (a parent ticking a child's tasks, or
+ *  a world admin putting a player on vacation, changes the child's or the player's list, not their own). */
+async function ownerOf(world: string, user: string, ev: Any): Promise<string | null> {
+  if (ev.t === 'join') return user
+  const own: { user_id: string }[] = await select(`player_owners?world=eq.${encodeURIComponent(world)}&player_id=eq.${encodeURIComponent(ev.playerId)}&select=user_id`)
+  return own.some((o) => o.user_id === user) ? user : own[0]?.user_id ?? null
+}
+
+/** Who is putting a player on vacation for them: their parent or a world admin (unset: the player themselves, who
+ *  can't date it back). The client's say is not taken. */
+async function vacationBy(world: string, user: string, ev: Any) {
+  delete ev.by
+  const q = `world=eq.${encodeURIComponent(world)}&player_id=eq.${encodeURIComponent(ev.playerId)}`
+  if ((await select(`player_owners?${q}&user_id=eq.${user}&select=player_id`)).length) { delete ev.from; return }
+  if ((await select(`player_guardians?${q}&guardian_id=eq.${user}&select=player_id`)).length) ev.by = 'parent'
+  else if ((await select(`world_admins?world=eq.${encodeURIComponent(world)}&user_id=eq.${user}&select=user_id`)).length) ev.by = 'admin'
+}
+
 /** A person's villages in every world, and their task list (null: they play in only one world, whose village's
  *  list is theirs). `problem`: why what they're doing can't go ahead (joining with actions unspent). */
 async function personOf(world: string, user: string, ev: Any): Promise<{ villages: { world: string; player_id: string }[]; ledger: Any | null; problem?: string } | null> {
-  // a parent ticking a child's tasks: the child's list, not theirs
-  if (ev.t !== 'join') {
-    const own = await select(`player_owners?world=eq.${encodeURIComponent(world)}&player_id=eq.${encodeURIComponent(ev.playerId)}&user_id=eq.${user}&select=player_id`)
-    if (!own.length) return null
-  }
   const villages: { world: string; player_id: string }[] = await select(`player_owners?user_id=eq.${user}&select=world,player_id`)
   const elsewhere = villages.filter((o) => o.world !== world)
   if (!elsewhere.length) return null // one world: its village's list is theirs
@@ -246,6 +261,7 @@ Deno.serve(async (req) => {
       }
       // task names never reach the server
       if ('label' in ev || 'labels' in ev) return reply({ error: 'Task names stay on your device' }, 400)
+      if (ev.t === 'vacation') await vacationBy(world, user, ev)
       const r = await commit(world, user, ev)
       return reply(r.body, r.status)
     }

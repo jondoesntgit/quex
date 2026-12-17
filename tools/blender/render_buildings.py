@@ -929,6 +929,37 @@ def b_store_wagon(_):  # a big freight wagon, barrels and sacks and a rick of ha
     o = wagon(0.12, 0.1, L=0.62, Wd=0.26, h=0.29, cover=('#e8dcbc', '#d0c098', '#a49470'))
     o += barrel(0.42, -0.15) + barrel(0.48, -0.06) + barrel(0.36, -0.06, col=DKWOOD) + crate(0.3, -0.26) + sack(0.18, -0.25) + sack(0.1, -0.28, 0.035)
     return o + mound(-0.32, -0.25, 0.12, 0.12, WHEAT, segs=7, top=0.45)
+DONKEY = ('#9c948a', '#7c746a', '#58524a')
+def donkey(x, y, rz=0.0):
+    """A donkey side on (facing -x), in the shafts: smaller than an ox, grey, with long ears."""
+    col = DONKEY
+    o = [box((0, 0, 0.045), (0.11, 0.05, 0.05), col[1], col), box((-0.07, 0, 0.07), (0.045, 0.035, 0.04), col[0], col),
+         box((-0.095, 0, 0.065), (0.02, 0.03, 0.025), '#d8d0c4', ('#d8d0c4', '#c0b8ac', '#908880'))]
+    for (lx, ly) in ((-0.04, -0.015), (-0.04, 0.015), (0.04, -0.015), (0.04, 0.015)): o.append(box((lx, ly, 0), (0.014, 0.014, 0.045), col[2], col))
+    o += [bar((-0.065, -0.012, 0.09), (-0.06, -0.018, 0.14), 0.008, col[2]), bar((-0.065, 0.012, 0.09), (-0.06, 0.018, 0.14), 0.008, col[2])]
+    return T(o, x, y, rz)
+def b_cart(_):  # an open two-wheeled cart, sacks and a barrel on it, a donkey in the shafts, a pennant in the camp's colour
+    o = [box((0.0, 0.0, 0.13), (0.5, 0.3, 0.05), WOOD[1], WOOD)]
+    o += [box((0.0, -0.15, 0.18), (0.5, 0.016, 0.07), WOOD[0], WOOD), box((0.0, 0.15, 0.18), (0.5, 0.016, 0.07), WOOD[0], WOOD)]  # sides
+    o += wheel(0.0, -0.18, 0.13, 0.13, plane='xz', col=WHEEL, spokes=6, paddles=False, th=2.0)
+    o += wheel(0.0, 0.17, 0.13, 0.13, plane='xz', col=WHEEL, spokes=6, paddles=False, th=2.0)
+    o += [bar((-0.25, -0.1, 0.14), (-0.55, -0.06, 0.1), 0.016, WOOD[2]), bar((-0.25, 0.1, 0.14), (-0.55, 0.06, 0.1), 0.016, WOOD[2])]  # shafts
+    load = sack(-0.1, 0.0, 0.07) + sack(0.06, -0.06, 0.065) + sack(0.04, 0.08, 0.06) + barrel(0.18, 0.04, r=0.05, h=0.1)
+    for ob in load: ob.matrix_world = Matrix.Translation((0, 0, 0.18)) @ ob.matrix_world
+    o += load
+    d = donkey(0, 0)
+    for ob in d: ob.matrix_world = Matrix.Translation((-0.62, 0, 0)) @ Matrix.Scale(1.5, 4) @ ob.matrix_world
+    o += d
+    return T(o + pennant(0.26, 0.15, 0.2, 0.26, 0.12), 0.1, 0.05)
+def b_hay_barn(_):  # a roofed rick: four posts under a thatched roof, hay piled up beneath it, a pitchfork leaning on a post
+    o = []
+    for sx in (-0.34, 0.34):
+        for sy in (-0.2, 0.26):
+            o.append(bar((sx, sy, 0), (sx, sy, 0.44), 0.026, DKWOOD[1]))
+    o += [gable(0.4, 0.28, 0.43, 0.6, ROOFS['shingle'])]
+    o += mound(0.0, 0.05, 0.3, 0.36, WHEAT, segs=8, top=0.6) + mound(-0.2, -0.36, 0.15, 0.14, WHEAT, segs=7, top=0.4) + mound(0.18, -0.4, 0.11, 0.1, WHEAT, segs=7, top=0.4)
+    o.append(bar((0.42, -0.3, 0), (0.36, -0.36, 0.3), 0.01, DKWOOD[0]))
+    return o
 def flatbed():
     """A workshop wagon's bed, side on, no cover, a pennant in the camp's colour at the back."""
     return wagon(0.1, 0.12, top=False) + pennant(0.42, 0.2, 0.13, 0.22, 0.1)
@@ -1149,7 +1180,7 @@ def pack_grid(grid):
     return '%0*x' % (len(bits) // 4, int(bits, 2))
 
 CAT = {f'k_{k[2:]}': fn for k, fn in list(globals().items()) if k.startswith('b_') and callable(fn)}
-TINTED = {'k_hearth_wagon', 'k_living_wagon', 'k_store_wagon', 'k_moored_ship', 'k_workshop_wagon', 'k_workshop_wagon_forge_kit', 'k_workshop_wagon_loom', 'k_workshop_wagon_workbench', 'k_workshop_wagon_smoking_rack', 'k_workshop_wagon_field_oven', 'k_tent'}
+TINTED = {'k_cart', 'k_hearth_wagon', 'k_living_wagon', 'k_store_wagon', 'k_moored_ship', 'k_workshop_wagon', 'k_workshop_wagon_forge_kit', 'k_workshop_wagon_loom', 'k_workshop_wagon_workbench', 'k_workshop_wagon_smoking_rack', 'k_workshop_wagon_field_oven', 'k_tent'}
 DOORS = {'k_mill': (0.1, -0.3), 'k_palisade': (0.0, -0.3)}
 # docks and shipyards stand in the water with their pier running to the one shore hex that holds them up: a sprite
 # for each of the six edges it can be (edge k is at 30 + 60k degrees; the model has the land at +y, edge 1)

@@ -30,11 +30,12 @@ import { type Odds, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE,
 import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
 import { workArea } from '../world/sight'
 import { AID_MORALE, BAREFOOT_MORALE, CLOTHES_FROM, RAGGED_FUEL, RAGGED_MORALE, SICK_EASE, WEAR_NIGHTS, aidProblem, aidedToday, callForAid, todayOf, wear } from './clothes'
-import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, wagonsOf, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
+import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
 import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
-import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, rotHay, weakOxen, type GrazeNight } from './graze'
+import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, weakOxen, type GrazeNight } from './graze'
+import { bigWagons, cartCarry, cartsAway, cartsHome, pullers, weatherNight } from './cover'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, TradeRoute, Village } from './types'
 export type { Factor, Source } from './types'
 
@@ -591,6 +592,7 @@ export function buildSiteError(world: World, s: GameState, v: Village, def: Buil
   if (v.nomad && v.trek) return 'Your wagons are on the road: make camp first'
   if (!inTerritory(v, col, row)) return 'Only inside your territory'
   if (!!def.wagon !== !!v.nomad && def.wagon) return 'Only a wagon train builds wagons'
+  if (def.camp && !v.nomad) return `Only a wagon train builds a ${def.name.toLowerCase()}`
   if (v.nomad && placeAt(world, i)) return `${placeAt(world, i)!.name} stands here`
   if (def.wagon && v.nomad) return wagonSpotProblem(world, s, landFn(world, s), v, { id: '', type: def.id, col, row, progress: 0 }, col, row)
   if (def.shallows) {
@@ -1123,8 +1125,9 @@ function validateAct(s: GameState, world: World, p: Player, v: Village, ev: Extr
       const load = carried(v), cap = carryCap(v)
       if (load > cap) return `Too heavy: your wagons carry ${cap.toLocaleString('en')} lb and you have ${load.toLocaleString('en')} lb of goods. Build a store wagon, or leave something behind`
       // every wagon needs a yoke of oxen to pull it
-      const oxen = Math.floor(v.goods.ox ?? 0), need = wagonsOf(v) * OXEN_PER_WAGON
-      if (oxen < need) return `Your ${wagonsOf(v)} wagons need ${need} oxen to roll, and you have ${oxen}: buy oxen from herders or at the town`
+      const oxen = Math.floor(v.goods.ox ?? 0), need = bigWagons(v) * OXEN_PER_WAGON
+      if (oxen < need) return `Your ${bigWagons(v)} wagons need ${need} oxen to roll, and you have ${oxen}: buy oxen from herders or at the town`
+      if (cartsAway(v, ev.at)) return 'Your carts are away with a caravan: wait for them to come home'
       const plan = planTrek(world, s, landFn(world, s), v, ev)
       if (typeof plan === 'string') return plan
       if (plan.sails > shipsFor(v).length) return `That way puts to sea ${plan.sails} times: a seagoing ship for each`
@@ -2960,12 +2963,20 @@ function dispatchCaravan(world: World, s: GameState, p: Player, v: Village, to: 
   const mins = caravanMinutes(p, v, to, at, world, s)
   const homeAt = new Date(Date.parse(at) + mins * 2 * 60_000).toISOString()
   v.away = (v.away ?? 0) + crew
+  const n = v.nomad ? cartsFor(world, s, v, to, crew, goods, food) : 0
+  if (n > 0) (v.cartsOut ??= []).push({ n, until: homeAt })
   s.caravans.push({
     id, from: v.id, to: to.id, goods, departAt: at,
     arriveAt: new Date(Date.parse(at) + mins * 60_000).toISOString(), crew, homeAt,
     cap: round2(caravanCarry(world, s, v, to, crew).cap * share),
   })
   return homeAt
+}
+
+/** The carts a nomad camp's caravan takes: as many as the load needs past what its people and pack donkeys carry. */
+export function cartsFor(world: World, s: GameState, v: Village, to: Village, crew: number, goods: Goods, food: Goods): number {
+  const c = caravanCarry(world, s, v, to, crew)
+  return Math.min(c.carts, Math.max(0, Math.ceil((weightOf(goods) + weightOf(food) - (c.cap - cartCarry(v, c.carts))) / CART_LOAD - 1e-9)))
 }
 
 /** Provisions for the road from the stores (beside `keep`, what's being sent): the lightest food for its worth
@@ -3158,8 +3169,16 @@ export function returnCap(world: World, s: GameState, c: Caravan): number {
 }
 
 export function caravanCarry(world: World, s: GameState, from: Village, to: Village, crew = 1) {
-  const { donkeys, carts } = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
   const r = route(world, s, from, to)
+  if (from.nomad) {
+    // a camp sends its carts at home (an ox or a donkey to each, or pushed by hand), and pack donkeys besides
+    const carts = cartsHome(from)
+    const donkeys = Math.min(Math.floor(from.goods.donkey ?? 0), Math.max(0, pullers(from) - carts))
+    const beasts = cartCarry(from, carts) + donkeys * DONKEY_LOAD
+    const animals: 'carts' | 'mules' | 'foot' = carts > 0 ? 'carts' : donkeys > 0 ? 'mules' : 'foot'
+    return { cap: Math.floor((crew * CARRY_EACH + beasts) * (1 + 0.5 * r.paved)), animals, thirsty: false, donkeys, carts, people: crew * CARRY_EACH, beasts, ...r }
+  }
+  const { donkeys, carts } = beastsAtWork(from, (b) => staffing(from, b, 'summer') > 0)
   const backs = donkeys * DONKEY_LOAD
   // off the road, carts bog down: only the donkeys carry
   const wheels = carts * CART_LOAD * r.road
@@ -3380,6 +3399,11 @@ function giveStaff(s: GameState, world: World, at: string) {
 
 /** Caravan crews back home: back to work. */
 function crewsHome(s: GameState, at: string) {
+  // carts home from a caravan
+  for (const v of Object.values(s.villages)) if (v.cartsOut) {
+    v.cartsOut = v.cartsOut.filter((c) => c.until > at)
+    if (!v.cartsOut.length) delete v.cartsOut
+  }
   if (!s.homeward?.length) return
   const now = Date.parse(at)
   for (const h of s.homeward.filter((x) => Date.parse(x.at) <= now)) {
@@ -4172,8 +4196,10 @@ function tick(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t:
     notes.push('the oxen went hungry: they will pull slowly tomorrow')
   }
   if (v.nomad) {
-    const rot = rotHay(v, carryCap(v), carried(v))
-    if (rot.hay) notes.push(`${rot.hay} loads of hay spoiled in the rain: no room for it in the wagons`)
+    // the rain on what's in the open, the goblins on what's on the ground (cover.ts)
+    const w = weatherNight(s, v, (b) => reaches(v, b), ev.at)
+    if (Object.keys(w.rotted).length) notes.push(`${fmtGoods(w.rotted)} spoiled in the rain: no room under canvas`)
+    if (Object.keys(w.stolen).length) notes.push(`goblins crept in and carried off ${fmtGoods(w.stolen)} left lying on the ground`)
   }
   traced('The flock', () => herdsNight(s, world, v, ev.date, notes, grazing), () => notes.slice(herdNotes).map((t) => ({ label: t, value: '' })))
 

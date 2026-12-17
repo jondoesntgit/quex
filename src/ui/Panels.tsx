@@ -2,8 +2,9 @@ import { WishMatches, WishesEditor, WishesLine } from './Wishes'
 import { Fragment, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rationsOf, shown, shownStock, stepFor, unitText } from '../game/units'
-import { builderOf, carried, carryCap, HEARTH_CAP, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
-import { BUILDINGS, FOOD, GOOD_KIND_LABEL, GOOD_LABEL, goodKind, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type ToolFamily } from '../game/data'
+import { builderOf, carried, carryCap, HEARTH_CAP, reaches, sharedFor, tentsPitched, TENT_SLEEPS } from '../game/nomad'
+import { distance } from '../world/hex'
+import { BUILDINGS, FOOD, GOOD_KIND_LABEL, GOOD_LABEL, goodKind, ROAD_TEAM, TOOLS, TOOL_FAMILIES, isBulk, HABIT_PRESETS, MAX_HABIT_SLOTS, ORES, PERFECT_DAYS_PER_SLOT, PLAN_SIZES, SIZE_POINTS, type Good, type Goods, type ToolFamily } from '../game/data'
 import { validate, POTTAGE_MORALE, canFillIn, catchUpDays, localHour, offPoints, SICK_BY_HOUR, onVacation, vacationDay, vacationOf, REST_SCORE, GROW_MORALE, MORALE_MAX, WELCOME_DAYS, welcomeOpen, dayScore, defence, fmtGoods, foodStock, logText, palisades, popCap, storageCap, tonight, winterOutlook, type Source } from '../game/reducer'
 import { influx } from '../game/immigrants'
 import { LastNightButton, dayName } from './NightReport'
@@ -28,6 +29,7 @@ import { TodosPage } from './Todos'
 import { tonightText, useTonight } from './Tonight'
 import { ticked } from '../app/todos'
 import { VacationFor } from './VacationFor'
+import { GOBLIN_REACH, RAIN_SPOILS, cartsAway, goblinsNear, holds, stow } from '../game/cover'
 import { Livestock } from './Livestock'
 import { Routes } from './Routes'
 import { donkeysOf, oxenOf } from '../game/livestock'
@@ -1238,6 +1240,30 @@ function Growth({ game, p, o }: { game: Game; p: Player; o: Outlook }) {
   )
 }
 
+/** Where a camp's goods are tonight: under canvas, in the open carts, in the hay barn, on the ground; what the rain
+ *  will spoil, and whether goblins are near enough to steal what's left out (cover.ts). */
+function Stowage({ game, v }: { game: Game; v: Village }) {
+  const st = stow(v, (b) => reaches(v, b), game.now().toISOString())
+  const h = holds(v, game.now().toISOString())
+  const gob = goblinsNear(game.state, v)
+  const wet = (g: Goods) => Object.fromEntries(Object.entries(g).filter(([x]) => RAIN_SPOILS.includes(x as Good))) as Goods
+  const line = (label: string, g: Goods, extra = '') => Object.keys(g).length ? <p className="muted" style={{ margin: '2px 0' }}><b>{label}</b>{extra}: {fmtGoods(g)}</p> : null
+  const away = cartsAway(v, game.now().toISOString())
+  return (
+    <div style={{ margin: '4px 0' }}>
+      {line('Under canvas', st.covered, ` (${h.covered.toLocaleString('en')} lb)`)}
+      {line('In the hay barn', st.barn)}
+      {line('In open carts and wagon beds', st.open, ` (${h.open.toLocaleString('en')} lb)`)}
+      {line('On the ground', st.ground)}
+      {away > 0 && <p className="muted" style={{ margin: '2px 0' }}>{away} cart{away === 1 ? '' : 's'} away with a caravan.</p>}
+      {Object.keys(wet({ ...st.open, ...st.ground })).length > 0 && <p className="deal-no" style={{ margin: '2px 0' }}>In the rain tonight: {fmtGoods(wet({ ...st.open, ...st.ground }))} (a tenth spoils a night, hay a quarter). A store wagon keeps it dry{st.open.hay || st.ground.hay ? ', and a hay barn keeps hay' : ''}.</p>}
+      {Object.keys(st.ground).length > 0 && (gob
+        ? <p className="deal-no" style={{ margin: '2px 0' }}>Goblins camp {distance(gob, v)} hexes away: they'll steal a tenth of what's on the ground each night.</p>
+        : <p className="muted" style={{ margin: '2px 0' }}>No goblins within {GOBLIN_REACH} hexes to steal what's on the ground.</p>)}
+    </div>
+  )
+}
+
 /** A wagon train's load: what its goods weigh against what its wagons carry, who sleeps where, and goods to leave
  *  behind when it's too heavy to roll. */
 function Load({ game, p }: { game: Game; p: Player }) {
@@ -1252,8 +1278,9 @@ function Load({ game, p }: { game: Game; p: Player }) {
   const most = g ? Math.floor((v.goods[g] ?? 0) * 100) / 100 : 0
   return (
     <div style={{ margin: '4px 0 8px' }}>
-      <p style={{ margin: '2px 0' }}><b>Load: {load.toLocaleString('en')} of {cap.toLocaleString('en')} lb</b>{load > cap ? <span className="deal-no"> Too heavy to roll: build a store wagon, or leave something behind.</span> : <span className="muted"> (the hearth wagon carries 500 lb, a store wagon 2,000, living and workshop wagons 200 each; oxen and sheep walk)</span>}</p>
+      <p style={{ margin: '2px 0' }}><b>Load: {load.toLocaleString('en')} of {cap.toLocaleString('en')} lb</b>{load > cap ? <span className="deal-no"> Too heavy to roll: build a store wagon or a cart, or leave something behind.</span> : <span className="muted"> (under canvas: the hearth wagon 500 lb, a store wagon 2,000, a living wagon 200; open: a workshop wagon 200, a cart 1,000 with an ox or donkey to pull it, 300 pushed by hand; animals walk)</span>}</p>
       <div className="bar"><i style={{ width: `${Math.min(100, (load / Math.max(1, cap)) * 100)}%`, background: load > cap ? 'var(--danger)' : undefined }} /></div>
+      <Stowage game={game} v={v} />
       <p className="muted" style={{ margin: '4px 0' }}>Beds for {popCap(v)}: {HEARTH_CAP} in the hearth wagon, {living * 6} in {living} living wagon{living === 1 ? '' : 's'}, {tents * TENT_SLEEPS} in {tents} tent{tents === 1 ? '' : 's'} pitched round them{(v.goods.tent ?? 0) > tents ? ` (${Math.floor((v.goods.tent ?? 0) - tents)} more tents packed: no room to pitch them)` : ''}.</p>
       <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className="muted">Leave behind:</span>

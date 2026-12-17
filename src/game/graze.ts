@@ -27,7 +27,7 @@ export const GRAZE_RADIUS = 3
 export const GRAZE_DAYS = 2
 /** Days bare pasture takes to grow back. */
 export const REGROW_DAYS = 14
-export const OXEN_PER_WAGON = 2
+export { OXEN_PER_WAGON } from './cover'
 /** What an ox eats, in sheep. */
 export const OX_SHEEP = 4
 /** Sheep a wagon load of hay feeds for a day. */
