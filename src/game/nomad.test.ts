@@ -617,6 +617,22 @@ describe('gossip', () => {
     expect(validate(s, world, ev('gossip', 'ann', '2026-12-08T10:00:00.000Z', { place: town }))).toMatch(/Make camp/)
   })
 
+  it('the folk talk only of their own island, day after day', async () => {
+    const { rumourAt, rumourHexes } = await import('./gossip')
+    const { islandOf } = await import('../world/modes')
+    const { s, v } = setup()
+    for (const [k, pl] of world.nomad!.places.entries()) {
+      if (!['town', 'post', 'mine', 'herders'].includes(pl.kind)) continue
+      v.col = pl.col; v.row = pl.row
+      for (let d = 1; d <= 20; d++) {
+        const r = rumourAt(world, s, v, k, `2026-12-${String(d).padStart(2, '0')}`)
+        if (!r) break
+        expect(islandOf(r.col, world.width)).toBe(islandOf(pl.col, world.width))
+        v.rumoured = [...(v.rumoured ?? []), ...rumourHexes(world, r)]
+      }
+    }
+  })
+
   it('miners talk of silver and old mines; herders of orcs and dragons', async () => {
     const { rumourAt } = await import('./gossip')
     const { s } = setup()

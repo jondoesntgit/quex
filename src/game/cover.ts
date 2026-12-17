@@ -16,7 +16,6 @@ import { BUILDINGS, LIVESTOCK, type Good, type Goods } from './data'
 import { VALUE, WAGON_LB, WEIGHT } from './market'
 import { distance } from '../world/hex'
 import { rngFor } from '../world/rng'
-import { heads, slaughter } from './herds'
 import type { Building, GameState, Village } from './types'
 
 /** Pounds the hearth wagon carries (covered). */
@@ -37,8 +36,8 @@ export const HAY_ROT = 0.25
 /** How far goblins come to pick over what a camp leaves on the ground, and what they take a night. */
 export const GOBLIN_REACH = 20
 export const GOBLIN_TAKE = 0.1
-/** Animals goblins nearby drive off a night: Poisson, this many on average (an ox, a donkey or a sheep, the
- *  likelier the more of them there are). */
+/** Animals goblins nearby drive off a night: Poisson, this many on average (an ox or a donkey, the likelier the
+ *  more of them there are, past what a barn shelters; sheep are safe in their pens). */
 export const GOBLIN_BEASTS = 0.1
 
 /** A Poisson draw with mean `mean`, from a uniform source. */
@@ -142,20 +141,18 @@ export function weatherNight(s: GameState, v: Village, near: (b: Building) => bo
   if (goblinsNear(s, v)) {
     // and they drive off an animal now and then
     const rng = rngFor(s.worldSeed, 'goblin-beasts', v.id, at)
-    const pens = finished(v).filter((b) => b.type === 'pen' && b.progress >= 1)
     for (let k = poisson(GOBLIN_BEASTS, rng); k > 0; k--) {
       // the barns shelter oxen first, then donkeys
       let safe = barnBeasts(v, near)
       const ox = Math.max(0, Math.floor(v.goods.ox ?? 0) - safe)
       safe = Math.max(0, safe - Math.floor(v.goods.ox ?? 0))
-      const herd = [ox, Math.max(0, Math.floor(v.goods.donkey ?? 0) - safe), ...pens.map((b) => heads(b))]
+      // (sheep are safe in their pens)
+      const herd = [ox, Math.max(0, Math.floor(v.goods.donkey ?? 0) - safe)]
       const all = herd.reduce((a, n) => a + n, 0)
       if (!all) break
       let pick = Math.floor(rng() * all), j = 0
       while (pick >= herd[j]) pick -= herd[j++]
-      if (j === 0) take('ox', 1, stolen)
-      else if (j === 1) take('donkey', 1, stolen)
-      else if (slaughter(pens[j - 2], 1)) stolen.sheep = (stolen.sheep ?? 0) + 1
+      take(j === 0 ? 'ox' : 'donkey', 1, stolen)
     }
   }
   if (goblinsNear(s, v)) for (const [g, n] of Object.entries(st.ground) as [Good, number][]) {

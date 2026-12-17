@@ -5,6 +5,7 @@
  *    - miners: galena in the hills (silver), old mines worth opening again, the dragon;
  *    - herders: orc, goblin and troll camps (where they were seen moving lately), the dragon;
  *    - everyone else: the villages, outposts and crossings further on, the orc camps, legends of silver.
+ *  The folk talk only of their own island (the seas between: see islandOf).
  *  A rumour is always true: it names the thing, says which way it lies and roughly how far, and the map shows the
  *  land round it to the camp that heard it. Rumours are each player's own: what one camp hears stays under its own
  *  haze (Village.rumoured), so nobody else's listening spoils the news for you. Land anyone has actually seen is on
@@ -13,6 +14,7 @@
  *
  *  Pure, like the rest of the rules. */
 import { distance, spiral, toCube } from '../world/hex'
+import { islandOf } from '../world/modes'
 import { rngFor } from '../world/rng'
 import type { Place, World } from '../world/types'
 import { campsOf } from './camps'
@@ -71,7 +73,9 @@ export function rumourAt(world: World, s: GameState, v: Village, place: number, 
   if (!p) return null
   const seen = knownTo(s, v)
   const unseen = (col: number, row: number) => !seen.has(row * world.width + col)
-  const near = (c: { col: number; row: number }) => distance(c, p) <= GOSSIP_REACH
+  // the folk talk of their own island: what lies over the sea is for its own folk to tell
+  const isle = islandOf(p.col, world.width)
+  const near = (c: { col: number; row: number }) => distance(c, p) <= GOSSIP_REACH && islandOf(c.col, world.width) === isle
   const where = (c: { col: number; row: number }) => `${far(distance(p, c))} to the ${direction(p, c)}`
   const out: Rumour[] = []
   const silver = () => {
