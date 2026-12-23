@@ -19,6 +19,7 @@ import { supabaseEnabled } from '../app/supabase'
 import { FAMILY_WORLD, SANDBOX_WORLD, worldUrl } from '../app/worlds'
 import { winterPrep } from '../game/winter'
 import { Icon } from './Icon'
+import { StoresScreen } from './Stores'
 import { Focus, GettingStarted, useStep } from './Advisor'
 import { NEED_NAME, shortfalls } from '../game/advisor'
 import { NEED_LABEL, aidFrom, callForAid, type NeedKind, type Needs } from '../game/clothes'
@@ -1273,6 +1274,7 @@ function Load({ game, p }: { game: Game; p: Player }) {
   const v = game.state.villages[p.villageId]
   const [g, setG] = useState<Good | ''>('')
   const [n, setN] = useState(0)
+  const [arrange, setArrange] = useState(false)
   if (!v?.nomad) return null
   const load = carried(v), cap = carryCap(v)
   const living = v.buildings.filter((b) => b.type === 'living_wagon' && b.progress >= 1).length
@@ -1284,6 +1286,8 @@ function Load({ game, p }: { game: Game; p: Player }) {
       <p style={{ margin: '2px 0' }}><b>Load: {load.toLocaleString('en')} of {cap.toLocaleString('en')} lb</b>{load > cap ? <span className="deal-no"> Too heavy to roll: build a store wagon or a cart, or leave something behind.</span> : <span className="muted"> (under canvas: the hearth wagon 500 lb, a store wagon 2,000, a living wagon 200; open: a workshop wagon 200, a cart 1,000 with an ox or donkey to pull it, 300 pushed by hand; animals walk)</span>}</p>
       <div className="bar"><i style={{ width: `${Math.min(100, (load / Math.max(1, cap)) * 100)}%`, background: load > cap ? 'var(--danger)' : undefined }} /></div>
       <Stowage game={game} v={v} />
+      <button className="btn small" onClick={() => setArrange(true)}>📦 Arrange the stores{v.stowing ? ' (your own arrangement)' : ''}</button>
+      {arrange && <StoresScreen game={game} p={p} onClose={() => setArrange(false)} />}
       <p className="muted" style={{ margin: '4px 0' }}>Beds for {popCap(v)}: {HEARTH_CAP} in the hearth wagon, {living * 6} in {living} living wagon{living === 1 ? '' : 's'}, {tents * TENT_SLEEPS} in {tents} tent{tents === 1 ? '' : 's'} pitched round them{(v.goods.tent ?? 0) > tents ? ` (${Math.floor((v.goods.tent ?? 0) - tents)} more tents packed: no room to pitch them)` : ''}.</p>
       <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className="muted">Leave behind:</span>

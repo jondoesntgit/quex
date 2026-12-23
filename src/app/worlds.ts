@@ -7,6 +7,9 @@ export const FAMILY_WORLD = 'quex-season-1'
 export const SANDBOX_WORLD = 'quex-sandbox'
 /** the nomad world (see src/world/modes.ts): a small party's wagon trains crossing from west to east */
 export const NOMAD_WORLD = 'quex-nomad-1'
+/** Worlds that go on with no last day (the family world, at its players' wish; still closed to newcomers). */
+export const ENDLESS_WORLDS: readonly string[] = [FAMILY_WORLD]
+export const isEndless = (seed: string) => ENDLESS_WORLDS.includes(seed)
 
 /** A world's short name, for the world switcher's chip. */
 export const shortName = (seed: string) =>

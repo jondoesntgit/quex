@@ -11,7 +11,7 @@ A village should need no more than about 40% of its people on food.
 
 ## Where food comes from
 
-- **[[Wheat field|Fields]]** are sown in spring with half a crew, left in summer, and reaped in autumn with a full
+- **[[Wheat field|Fields]]** are sown in spring (as many hands as the day's pace needs), left in summer, and reaped in autumn with a full
   crew. About half the village working the harvest for two days feeds it all week on grain alone. Ground left
   unsown still gives a quarter.
 - **[[Garden plots|Gardens]]** grow a different vegetable each season: worts in spring, peas in summer, turnips in

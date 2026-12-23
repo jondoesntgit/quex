@@ -2,9 +2,9 @@
  *
  *  A camp keeps its goods in its wagons. The hearth, living and store wagons are covered (canvas); a workshop wagon's
  *  bed and a cart are open. Each night the goods are stowed: finished goods (tools, kit, clothes, fittings: see
- *  isFinished) in the chests of the hearth and living wagons, and nowhere else under cover; then what spoils in the
- *  rain (RAIN_SPOILS) under canvas, then the rest by worth (the dearest under cover); then the open carts; what's left
- *  lies on the ground. A
+ *  isFinished) in the chests of the hearth and living wagons, and nowhere else under cover; then the people's food
+ *  under canvas, then the rest of what spoils in the rain (RAIN_SPOILS), hay after it, then the rest by worth (the
+ *  dearest under cover); then the open carts; what's left lies on the ground. A
  *  camp hay barn keeps HAY_BARN loads of hay dry while the camp is by it.
  *
  *  In the open (an open cart or the ground), what spoils in the rain loses RAIN_ROT a night (hay HAY_ROT). On the
@@ -15,7 +15,7 @@
  *  wagons (a caravan can take them too: they go with their own yoke, and what was in them is left out at home).
  *
  *  Pure, like the rest of the rules. Settled worlds don't use any of this. */
-import { BUILDINGS, goodKind, isBulk, LIVESTOCK, type Good, type Goods } from './data'
+import { BUILDINGS, FOOD, goodKind, isBulk, LIVESTOCK, type Good, type Goods } from './data'
 import { VALUE, WAGON_LB, WEIGHT } from './market'
 import { distance } from '../world/hex'
 import { rngFor } from '../world/rng'
@@ -100,12 +100,39 @@ export function holds(v: Village, at?: string): { chest: number; covered: number
 
 /** The camp's own barns within reach (`near` says what's in reach). */
 const barnsNear = (v: Village, near: (b: Building) => boolean) => finished(v).filter((b) => b.type === 'hay_barn' && near(b)).length
+/** Pounds the barns in reach keep dry. */
+export const barnRoom = (v: Village, near: (b: Building) => boolean) => barnsNear(v, near) * HAY_BARN * WAGON_LB
 /** Oxen and donkeys sheltered from goblins in the barns. */
 export const barnBeasts = (v: Village, near: (b: Building) => boolean) => barnsNear(v, near) * BARN_BEASTS
 
 export interface Stowed { chest: Goods; covered: Goods; open: Goods; ground: Goods; barn: Goods }
 
-/** Where each good is tonight: rain-spoilers under canvas first, the dearest first, then the open carts, then the
+/** The places goods go, in the order they're filled (the ground takes whatever is left). */
+export const STOW_PLACES = ['barn', 'chest', 'covered', 'open', 'ground'] as const
+export type StowPlace = typeof STOW_PLACES[number]
+/** Places a player can keep goods out of (the ground takes anything). */
+export const FILTERED = ['barn', 'chest', 'covered', 'open'] as const
+export type Filtered = typeof FILTERED[number]
+/** A player's filters, like a stockpile's: for each place, the goods kept out of it. Every place takes every good it
+ *  can unless it's listed here, so a good that's new to the camp goes in by the usual rule. */
+export type StowPlan = Partial<Record<Filtered, Good[]>>
+/** Can this good go in this place at all? The chests take finished goods only, and finished goods go in no other cover. */
+export const stowsIn = (g: Good, at: StowPlace) => at === 'chest' ? isFinished(g) : at === 'covered' || at === 'barn' ? !isFinished(g) : true
+/** Does this place take this good, with the player's filters? */
+export const takes = (plan: StowPlan | undefined, g: Good, at: StowPlace) => stowsIn(g, at) && (at === 'ground' || !plan?.[at]?.includes(g))
+/** What's wrong with a set of filters, if anything. */
+export function stowPlanProblem(plan: StowPlan): string | null {
+  if (!plan || typeof plan !== 'object') return 'Not a set of filters'
+  for (const [at, list] of Object.entries(plan)) {
+    if (!(FILTERED as readonly string[]).includes(at)) return 'No such place'
+    if (!Array.isArray(list) || list.length > 200) return 'Not a list of goods'
+    if (new Set(list).size !== list.length) return 'A good is listed twice'
+    for (const g of list) if (!(g in WEIGHT) || LIVESTOCK.includes(g) || g === 'sea_ship') return 'That is not something you stow'
+  }
+  return null
+}
+
+/** Where each good is tonight: food under canvas first, then rain-spoilers (hay last of them), the dearest first, then the open carts, then the
  *  ground (the cheapest for its weight end up there). Animals walk, and aren't stowed. */
 export function stow(v: Village, near: (b: Building) => boolean, at?: string): Stowed {
   const out: Stowed = { chest: {}, covered: {}, open: {}, ground: {}, barn: {} }
@@ -124,17 +151,23 @@ export function stow(v: Village, near: (b: Building) => boolean, at?: string): S
       lb -= k * WEIGHT[g]
     }
   }
+  // the player's filters keep goods out of a place (they go on to the next that takes them)
+  const usual = (at: StowPlace, order: Good[]) => order.filter((g) => takes(v.stowing, g, at))
+  const all = () => (Object.keys(left) as Good[]).filter((g) => (left[g] ?? 0) > 1e-9)
   // the barns first: hay, then the rest that spoils in the rain (the barn is the place for bulk)
-  const barnLb = barnsNear(v, near) * HAY_BARN * WAGON_LB
-  if (barnLb > 0) fill(out.barn, barnLb, ['hay', ...(Object.keys(left) as Good[]).filter((g) => g !== 'hay' && RAIN_SPOILS.includes(g)).sort((a, b) => worth(a) - worth(b))])
+  const barnLb = barnRoom(v, near)
+  if (barnLb > 0) fill(out.barn, barnLb, usual('barn', ['hay', ...all().filter((g) => g !== 'hay' && RAIN_SPOILS.includes(g)).sort((a, b) => worth(a) - worth(b))]))
   // finished goods in the chests, the dearest first; what doesn't fit can't go in with the freight
-  fill(out.chest, room.chest, (Object.keys(left) as Good[]).filter(isFinished).sort((a, b) => worth(b) - worth(a)))
-  const goods = (Object.keys(left) as Good[]).filter((g) => (left[g] ?? 0) > 1e-9)
+  fill(out.chest, room.chest, usual('chest', all().filter(isFinished).sort((a, b) => worth(b) - worth(a))))
+  const goods = all()
   const wet = goods.filter((g) => RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
   const dry = goods.filter((g) => !RAIN_SPOILS.includes(g)).sort((a, b) => worth(b) - worth(a))
-  fill(out.covered, room.covered, [...wet, ...dry.filter((g) => !isFinished(g))])
+  // under canvas: the people's food first (what spoils in the rain, then what keeps), then the rest that spoils in the
+  // rain, then hay (bulky and cheap: it goes in once the food is in), then the rest by worth
+  const food = (g: Good) => !!FOOD[g]
+  fill(out.covered, room.covered, usual('covered', [...wet.filter(food), ...dry.filter(food), ...wet.filter((g) => !food(g) && g !== 'hay'), ...wet.filter((g) => g === 'hay'), ...dry.filter((g) => !food(g) && !isFinished(g))]))
   // in the open: the dry goods first (they come to no harm there), then what's left of the wet
-  fill(out.open, room.open, [...dry, ...wet])
+  fill(out.open, room.open, usual('open', [...dry, ...wet]))
   for (const [g, n] of Object.entries(left) as [Good, number][]) if (n > 1e-6) out.ground[g] = r2(n)
   for (const k of ['chest', 'covered', 'open', 'ground', 'barn'] as const) for (const [g, n] of Object.entries(out[k])) if (!((n ?? 0) > 0.005)) delete out[k][g as Good]
   return out

@@ -270,7 +270,7 @@ export function merchants(world: World, s: GameState, v: Village, date: ISODate)
   if (r.roads >= CARAVAN_ROADS) kinds.push('caravan')
   kinds.push('pedlar')
   // herders camped nearby come to trade too (a nomad world's), with the sheep they can still spare
-  const herders = v.nomad ? herdersNear(world, v) : null
+  const herders = v.nomad ? herdersNear(world, v, date) : null
   // in a settled world herders come by every day with sheep, oxen and donkeys to sell (see livestock.ts)
   if (herders || !v.nomad) kinds.push('herder')
   // so do miners from an outpost, and woodsmen from a sawmill village

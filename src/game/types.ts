@@ -245,6 +245,11 @@ export interface Village {
   /** a nomad camp: the hexes it can work, a 6-hour walk from its hearth wagon (see setWork in reducer.ts); unset while it
    *  rolls, and in states saved before work areas were kept (then it works within CAMP_RADIUS) */
   work?: number[]
+  /** a nomad camp that has set out at least once: its work area is MOVED_WORK of what its founding camp had */
+  moved?: true
+  /** a nomad camp: where the player wants goods put each night (cover.ts, stow), each list in the order they get room;
+   *  goods not listed are put away by the usual rule */
+  stowing?: import('./cover').StowPlan
   /** the train on the road to a new camp */
   trek?: import('./nomad').Trek
   /** a nomad camp: the places it has listened to the gossip at today, and the rumours it has heard (newest last) */
@@ -546,6 +551,8 @@ export type GameEvent =
   | (Base & { t: 'ledger'; ledger: Ledger; why?: string })
   /** a nomad camp: leave goods behind (free), when the wagons can't carry them all */
   | (Base & { t: 'dump'; goods: Goods })
+  /** a nomad camp: where its goods go each night (cover.ts); an empty plan puts everything back to the usual rule */
+  | (Base & { t: 'stowing'; plan: import('./cover').StowPlan })
   /** a nomad camp: listen to the gossip at an NPC place within reach (free, once a day at each) */
   | (Base & { t: 'gossip'; place: number })
   /** a nomad camp: give goods towards the ship at a slipway (free) */

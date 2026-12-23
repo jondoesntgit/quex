@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { eventId, Game, LocalStore, loadMeta, newMeta, saveMeta, type EventStore } from './app/store'
 import { account, createSupabaseStore, PrivateWorldError, SupabaseStore } from './app/supabase'
-import { FAMILY_WORLD, familyPreviewUrl, SANDBOX_WORLD, worldUrl } from './app/worlds'
+import { FAMILY_WORLD, familyPreviewUrl, isEndless, SANDBOX_WORLD, worldUrl } from './app/worlds'
 import { Account, ManageWard, SignIn } from './ui/Account'
 import { Help } from './ui/Help'
 import { Caravans } from './ui/Caravans'
@@ -375,7 +375,7 @@ function Main({ game }: { game: Game }) {
       <div className={`topbar ${p && !game.guest ? "player" : ""}`}>
         {(game.guest || !p) && <span className="chip title">QUEX</span>}
         {(game.guest || !p) && !game.guest && game.served && <WorldSwitch seed={game.meta.worldSeed} />}
-        <button className="chip" onClick={() => setShowSeason(true)} title="How long the world has left">{SEASON_ICON[season]} {Math.min(week, SEASON_WEEKS)}/{SEASON_WEEKS}</button>
+        <button className="chip" onClick={() => setShowSeason(true)} title={isEndless(game.meta.worldSeed) ? "The world's calendar" : "How long the world has left"}>{SEASON_ICON[season]} {isEndless(game.meta.worldSeed) ? `Week ${week}` : `${Math.min(week, SEASON_WEEKS)}/${SEASON_WEEKS}`}</button>
         {p && <span className="chip score"><Icon name="star" size={16} /> <b>{score}</b></span>}
         {v && <button className="chip" onClick={() => setShowVillage(true)} title="What lifts your village's work, morale and numbers"><Icon name="people" size={16} /> {Math.floor(v.population)} · {v.morale}%</button>}
         <span className="spacer" />

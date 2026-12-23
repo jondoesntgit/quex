@@ -23,13 +23,33 @@ export const CARRY_EACH = 40
  *  season (a field takes half a crew to sow in spring, none in summer, a full crew to reap in autumn). */
 /** A workshop nobody has told what to make yet (from RAIDS_FROM): it makes nothing and needs no hands. */
 export const idle = (b: { type: BuildingId; order?: string }) => b.order === '' && !!BUILDINGS[b.type].recipes
-export function needOf(b: { type: BuildingId; herd?: number[]; order?: string; beds?: boolean; workedOut?: boolean; keeps?: number }, season?: WeekSeason): number {
+/** Fields finished from this day (the player's date) start unsown, and are sown with seed and hands like any other;
+ *  one finished before it with no `sown` counts as fully sown (fields from before sowing existed). See BACKCOMPAT.md. */
+export const FIELD_SOW_FROM = '2026-12-20'
+/** How much of a field's crop is in (0..1). */
+export const sownOf = (b: { sown?: number; builtOn?: string; id?: string }) => b.sown ?? (b.builtOn && b.builtOn >= FIELD_SOW_FROM && !SOWN_ALLOWED.includes(b.id ?? '') ? 0 : 1)
+/** Fields put in on FIELD_SOW_FROM itself that keep the old rule (counted fully sown) as a one-time allowance: Cassie's
+ *  two in the nomad world. See BACKCOMPAT.md. */
+const SOWN_ALLOWED = ['mxwos48k-ed-c5uld', 'mxwotxc9-kf-7b66c']
+/** Tonight's pace for each field being sown (the day's score, morale, streak: see produce), so its crew is the hands
+ *  it takes to sow what's left tonight. Unset: full pace. Set just before the night's work, never saved. */
+const sowPaces = new WeakMap<object, number>()
+export const setSowPace = (b: object, k: number) => { sowPaces.set(b, k) }
+export const sowPaceOf = (b: object) => sowPaces.get(b) ?? 1
+
+export function needOf(b: { type: BuildingId; herd?: number[]; order?: string; beds?: boolean; workedOut?: boolean; keeps?: number; sown?: number; builtOn?: string; fitting?: string }, season?: WeekSeason): number {
   if (idle(b)) return 0
+  // a workshop wagon takes a crew only to work a fitting
+  if (b.type === 'workshop_wagon' && !b.fitting) return 0
   // a mine with mushroom beds takes one more (and only that one once its ore is all dug)
   // a stable: a hand to every PER_STABLE_HAND oxen and donkeys it keeps
   const base = b.type === 'stable' ? Math.max(0, Math.ceil((b.keeps ?? 0) / PER_STABLE_HAND - 1e-9)) : b.type === 'pen' ? penCrew(b as Building) : b.type === 'mine' && b.beds ? (b.workedOut ? 0 : (WORKERS.mine ?? 0) * HEADS) + 1 : (WORKERS[b.type] ?? 0) * HEADS
   if (!season) return base
-  return Math.ceil(base * (BUILDINGS[b.type].labor?.[season] ?? 1) - 1e-9) || 0
+  const n = Math.ceil(base * (BUILDINGS[b.type].labor?.[season] ?? 1) - 1e-9) || 0
+  // a field being sown takes the hands to sow what's left of it tonight: a full crew sows it all in a night at the
+  // day's full pace, more hands on a slow day (as many as the village has), fewer on a streak, none once it's sown
+  if (season === 'spring' && BUILDINGS[b.type].harvest) return Math.ceil(base * Math.max(0, 1 - sownOf(b)) / Math.max(0.05, sowPaceOf(b)) - 1e-9) || 0
+  return n
 }
 /** People at home to work: the village's people, less those away on a neighbour's walls
  *  (who still count as the village's, and still have a house to come back to). */

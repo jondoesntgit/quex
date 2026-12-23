@@ -64,7 +64,7 @@ describe('workers', () => {
   it('a caravan takes people who are free, with food for the road', () => {
     const s = setup()
     const v = s.villages.v_ann
-    v.buildings.push({ id: 'f1', type: 'field', col: 0, row: 0, progress: 1 }, { id: 'f2', type: 'field', col: 0, row: 1, progress: 1 })
+    v.buildings.push({ id: 'f1', type: 'field', col: 0, row: 0, progress: 1, sown: 0.5 }, { id: 'f2', type: 'field', col: 0, row: 1, progress: 1, sown: 0.5 })
     const SEASON = weekSeason(DAY) // spring: a field takes half a crew to sow
     expect(spare(v, SEASON)).toBe(3 * HEADS)
     expect(spare(v, 'autumn')).toBe(HEADS) // in autumn four of five work the fields

@@ -18,7 +18,7 @@ import { islandOf } from '../world/modes'
 import { rngFor } from '../world/rng'
 import type { Place, World } from '../world/types'
 import { campsOf } from './camps'
-import { CAMP_RADIUS, oldMineAt, oldSiteText } from './nomad'
+import { CAMP_RADIUS, HERD_ROAM, oldMineAt, oldSiteText } from './nomad'
 import type { GameState, ISODate, Village } from './types'
 
 /** Places whose folk will talk. */
@@ -95,8 +95,8 @@ export function rumourAt(world: World, s: GameState, v: Village, place: number, 
     }
   }
   const places = () => {
-    for (const [k, q] of world.nomad!.places.entries()) if (k !== place && unseen(q.col, q.row) && near(q) && q.kind !== 'herders')
-      out.push({ kind: 'place', col: q.col, row: q.row, radius: 3, text: q.kind === 'goal' ? `Dawnhaven lies ${where(q)}, they say, past the last sea.` : `${q.name[0].toUpperCase() + q.name.slice(1)} is ${where(q)}${q.kind === 'ferry' || q.kind === 'regent' || q.kind === 'slipway' ? ', where the boats go over' : ''}.` })
+    for (const [k, q] of world.nomad!.places.entries()) if (k !== place && unseen(q.col, q.row) && near(q))
+      out.push({ kind: 'place', col: q.col, row: q.row, radius: q.kind === 'herders' ? HERD_ROAM : 3, text: q.kind === 'herders' ? `${q.name[0].toUpperCase() + q.name.slice(1)} pitch their tents ${where(q)}, and graze their flocks within ${HERD_ROAM} hexes of them, a different pasture each day.` : q.kind === 'goal' ? `Dawnhaven lies ${where(q)}, they say, past the last sea.` : `${q.name[0].toUpperCase() + q.name.slice(1)} is ${where(q)}${q.kind === 'ferry' || q.kind === 'regent' || q.kind === 'slipway' ? ', where the boats go over' : ''}.` })
   }
   const mines = () => {
     for (const m of world.nomad!.mines) {

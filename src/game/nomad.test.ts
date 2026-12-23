@@ -8,7 +8,7 @@ import { distance } from '../world/hex'
 import { playerDate, isSabbath } from './calendar'
 import { BUILDINGS } from './data'
 import { apply, buildSiteError, foundingProblem, landFn, newGame, popCap, setWork, storageCap, territory, validate } from './reducer'
-import { CAMP_RADIUS, GOAL_REACH, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
+import { CAMP_RADIUS, GOAL_REACH, HERD_ROAM, herdAt, herdersNear, campProblem, fareValue, payFare, planTrek, trekStep } from './nomad'
 import { campPasture, GRAZE_DAYS, grassLeft, grazeNight, HAY_SHEEP_DAYS, OXEN_PER_WAGON, OX_SHEEP, penPasture } from './graze'
 import type { Building, GameEvent, GameState, Token } from './types'
 
@@ -380,6 +380,24 @@ describe('trading posts, castles, old mines and the forge wagon', () => {
     night('2026-12-08')
     expect(v.goods.helmet).toBeGreaterThan(0)
     expect(v.goods.anvil).toBeLessThan(1)
+  })
+})
+
+describe('the order buildings work in', () => {
+  it('a hunting lodge built after the smokehouse still brings its game in first, so it is cured that night', async () => {
+    const { workOrder } = await import('./reducer')
+    const { needOf } = await import('./workers')
+    const { v } = setup()
+    v.buildings.push({ id: 'smoke', type: 'smokehouse', col: v.col, row: v.row - 1, progress: 1, order: 'cure' })
+    v.buildings.push({ id: 'lodge', type: 'hunting_lodge', col: v.col, row: v.row + 1, progress: 1 })
+    v.buildings.push({ id: 'ws', type: 'workshop_wagon', col: v.col + 1, row: v.row, progress: 1, order: 'planks', fitting: 'workbench' })
+    v.buildings.push({ id: 'saw', type: 'lumber_camp', col: v.col - 1, row: v.row, progress: 1 })
+    const ids = workOrder(v).map((b) => b.id)
+    expect(ids.indexOf('lodge')).toBeLessThan(ids.indexOf('smoke'))
+    expect(ids.indexOf('saw')).toBeLessThan(ids.indexOf('ws'))
+    // a workshop wagon takes a crew to work its fitting, none with nothing fitted
+    expect(needOf(v.buildings.find((b) => b.id === 'ws')!)).toBe(3)
+    expect(needOf({ type: 'workshop_wagon', order: 'planks' })).toBe(0)
   })
 })
 
@@ -902,5 +920,31 @@ describe('the party log', () => {
     for (let i = 0; i < plain.cells.length && !site; i++) { const c = { col: i % plain.width, row: Math.floor(i / plain.width) }; if (!foundingProblem(s, plain, c)) site = c }
     apply(s, plain, ev('join', 'cat', MON, { name: 'Cat', site: site!, resetHour: 0, tz: 0 }))
     expect(validate(s, plain, ev('journal', 'cat', TUE, { text: 'hello' }))).toBe('This world keeps no party log')
+  })
+})
+
+describe('herders by the big town', () => {
+  const town = world.nomad!.places.find((p) => p.kind === 'town')!
+  const k = world.nomad!.places.findIndex((p) => p.kind === 'herders' && p.name === `the ${town.name} drovers`)
+  it('camp a few hexes from the town', () => {
+    expect(k).toBeGreaterThanOrEqual(0)
+    const d = distance(world.nomad!.places[k], town)
+    expect(d).toBeGreaterThanOrEqual(5)
+    expect(d).toBeLessThanOrEqual(8)
+  })
+  it('graze somewhere new within reach of their tents each day, the same for everyone', () => {
+    const anchor = world.nomad!.places[k]
+    const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12']
+    const at = days.map((d) => herdAt(world, k, d))
+    for (const a of at) expect(distance(a, anchor)).toBeLessThanOrEqual(HERD_ROAM)
+    expect(new Set(at.map((a) => `${a.col},${a.row}`)).size).toBeGreaterThan(1)
+    expect(herdAt(world, k, days[0])).toEqual(at[0])
+  })
+  it('trade with a camp only on the days they graze within its reach', () => {
+    const anchor = world.nomad!.places[k]
+    const camp = { col: anchor.col + CAMP_RADIUS + 3, row: anchor.row }
+    const hits = Array.from({ length: 30 }, (_, i) => herdersNear(world, camp, `2026-12-${String(i + 1).padStart(2, '0')}`)).filter(Boolean).length
+    expect(hits).toBeGreaterThan(0)
+    expect(hits).toBeLessThan(30)
   })
 })

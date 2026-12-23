@@ -16,7 +16,8 @@
  *
  *  Pure (the server and every screen agree). Takes the land as a function, so as not to depend on the reducer. */
 import { distance, neighbours, spiral } from '../world/hex'
-import { hasTrees, MOUNTAIN_TERRAIN, type Land } from '../world/land'
+import { cellLand, hasTrees, isOpen, MOUNTAIN_TERRAIN, type Land } from '../world/land'
+import { rngFor } from '../world/rng'
 import type { Ferry, OldMine, Place, World } from '../world/types'
 import { addDays, isSabbath, playerDate } from './calendar'
 import { NOMAD_SEAS, NOMAD_SIZE } from '../world/modes'
@@ -94,6 +95,9 @@ const NOMAD_W = NOMAD_SIZE.regionsX * NOMAD_SIZE.regionSize
 /** How much further than the standard pace a camp's people get in an hour, in a nomad world's smaller hexes (see
  *  world/sight.ts workArea: forest and swamp slow them, climbing too, roads speed them, never past 20 hexes). */
 export const WORK_SPEED = 1.5
+/** A camp that has rolled at least once works this share of the area it had when first founded (its first camp is big,
+ *  so a new train can settle in; after that it works about a village's worth). */
+export const MOVED_WORK = 1 / 3
 const workSets = new WeakMap<number[], Set<number>>()
 /** Can a camp work this hex: inside its work area, a 6-hour walk from its hearth wagon (the dashed line on the map);
  *  nothing while it rolls. A state saved before work areas were kept: within CAMP_RADIUS. */
@@ -500,12 +504,24 @@ export function sharersOf(v: Village, b: Building): Village[] {
 
 /** The nearest place of a kind within reach of a camp (herders, a miners' outpost, a woodsmen's village: each sends its
  *  own traders), if any. */
-export function nearOf(world: World, v: { col: number; row: number }, kind: Place['kind']): Place | null {
-  const near = (world.nomad?.places ?? []).filter((p) => p.kind === kind && distance(p, v) <= SHELTER_RADIUS)
+export function nearOf(world: World, v: { col: number; row: number }, kind: Place['kind'], date?: string): Place | null {
+  const near = (world.nomad?.places ?? []).filter((p, k) => p.kind === kind && distance(kind === 'herders' && date ? herdAt(world, k, date) : p, v) <= SHELTER_RADIUS)
   return near.sort((a, b) => distance(a, v) - distance(b, v))[0] ?? null
 }
 /** The herders a camp is near (they come to trade cheese, wool, meat and a few sheep), if any. */
-export const herdersNear = (world: World, v: { col: number; row: number }) => nearOf(world, v, 'herders')
+export const herdersNear = (world: World, v: { col: number; row: number }, date?: string) => nearOf(world, v, 'herders', date)
+/** How far herders roam from their anchor point (the tents on the map) over the days, hexes. */
+export const HERD_ROAM = 6
+const ROAM_GROUND = ['grass', 'meadow', 'savannah', 'tundra', 'hills']
+/** Where a band of herders (a place's index) grazes its flock on a day: somewhere within HERD_ROAM of its anchor, on
+ *  open grass, the same for everyone. Their tents on the map stay at the anchor. */
+export function herdAt(world: World, place: number, date: string): { col: number; row: number } {
+  const p = world.nomad!.places[place]
+  const spots = spiral(p, HERD_ROAM).filter((o) => inMap(world, o.col, o.row)
+    && world.cells[idx(world, o.col, o.row)].tier !== 0 && ROAM_GROUND.includes(cellLand(world.cells[idx(world, o.col, o.row)]).terrain) && isOpen(cellLand(world.cells[idx(world, o.col, o.row)])))
+  if (!spots.length) return p
+  return spots[Math.floor(rngFor(world.seed, 'herd-roam', place, date)() * spots.length)]
+}
 /** Sheep a band of herders will ever part with: once sold, they're gone. */
 export const HERD_SPARE = 30
 export const herdLeft = (s: GameState, place: number) => Math.max(0, HERD_SPARE - (s.herdsSold?.[place] ?? 0))

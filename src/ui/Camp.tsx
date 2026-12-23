@@ -4,7 +4,7 @@ import { useState } from 'react'
  *  road, move a wagon here, pull a building down. */
 import { BUILDINGS, FITTINGS, GOOD_LABEL, type ActionKind, type Fitting } from '../game/data'
 import { buildingAt, cellIndex, fmtCost, landFn, refundOf } from '../game/reducer'
-import { SHIP_COST, ferryShut, shipLeft, CAMP_RADIUS, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldSiteText, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
+import { SHIP_COST, ferryShut, shipLeft, CAMP_RADIUS, HERD_ROAM, GOAL_REACH, REOPEN_COST, SHELTER_RADIUS, campProblem, fareFor, isMobile, oldMineAt, oldSiteText, payFare, placeAt, planTrek, trekEnd, wagonSpotProblem, wagonsOf } from '../game/nomad'
 import { appetite, campPasture, grassLeft, penPasture } from '../game/graze'
 import { PASTURE } from '../game/herds'
 import { VALUE } from '../game/market'
@@ -33,7 +33,7 @@ const PLACE_NOTE: Record<import('../world/types').Place['kind'], string> = {
   slipway: 'An old slipway on the shore of the waste. Nobody sails from here: the trains have to build a ship together to cross the last sea. Any camp within reach can bring goods to it.',
   mine: `A miners' outpost: its miners trade ore, stone and some metal with camps within ${SHELTER_RADIUS} hexes, for food, timber and tools, and they keep raiders off.`,
   lumber: `A woodsmen's village with a sawmill: they trade logs, planks, charcoal and pitch with camps within ${SHELTER_RADIUS} hexes, for food, salt and iron, and they keep raiders off.`,
-  herders: `Herdsmen and their flocks. They come to trade with camps within ${SHELTER_RADIUS} hexes: cheese, wool, cured meat and leather, and a few sheep they can spare (only so many, ever).`,
+  herders: `Herdsmen and their flocks. Their tents stay put (the anchor), but the flocks graze somewhere within ${HERD_ROAM} hexes of them, a different pasture each day. They come to trade with camps within ${SHELTER_RADIUS} hexes of where they graze that day: cheese, wool, cured meat and leather, and a few sheep they can spare (only so many, ever).`,
   goal: `The town every wagon train is making for. Make camp within ${GOAL_REACH} hexes of it to arrive. It trades, and nothing raids near it.`,
 }
 

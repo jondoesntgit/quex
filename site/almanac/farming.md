@@ -11,7 +11,7 @@ Each tree shows how one thing is made: rounded boxes are goods, square ones the 
 
 ## Start
 
-- A [[field|Wheat field]] is the backbone: sown in spring with half a crew, left in summer, reaped in autumn with a
+- A [[field|Wheat field]] is the backbone: sown in spring (a full crew sows it in a night on a good day; more hands go out on a slow one), left in summer, reaped in autumn with a
   full crew. Pick the crop before the spring sowing: wheat, or [[flax]] for linen (and maize or barley in the nomad
   world).
 - [[garden|Garden plots]] give vegetables all season, a different one each: worts, then peas, then turnips.
@@ -23,6 +23,19 @@ Each tree shows how one thing is made: rounded boxes are goods, square ones the 
   Improve it to level 2 and it's manured, as far as your animals' dung goes.
 - [[beehive|Beehives]] pollinate everyone's orchards, berries, gardens and flax around them, further at each level.
 - [[scythe|Scythes]] and [[ploughshare|ploughshares]] from a smithy raise every field's crop.
+
+## What grows into what
+
+A crop doesn't turn into another: each is sown from its own seed in spring and gives its harvest in autumn. Part of
+every harvest is held back as seed for the next spring ([[linseed]] for [[flax]], the grain itself for the rest), and
+a field with none isn't sown. What the harvest becomes after that depends on the crop:
+
+{{CROPS}}
+
+[[flax]] is pulled and retted, then a [[weaver|Weaver]] makes it into [[linen]]; its [[linseed]] is only seed, and sells
+to merchants. Wheat, barley and maize are ground into flour and baked into bread (below).
+
+{{TREE linen}}
 
 ## Grain to bread
 

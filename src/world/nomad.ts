@@ -296,7 +296,23 @@ export function placeNomad(seed: string, spec: NomadSpec, cells: Cell[], W: numb
 
   layOutPlaces(seed, places, mines, lairs, cells, W, H, nbrs)
   mines.push(...oldBuildings())
+  townHerders()
   return { world: { start, goal: places[0], places, ferries, mines, roads }, lairs }
+
+  /** Drovers camped a few hexes from the big town by the start, so the first camps have herders to trade with (they
+   *  roam about it each day, see game/nomad.ts herdAt). Laid out last, from their own random stream, so nothing else
+   *  on the map moves for them. */
+  function townHerders() {
+    const town = places.find((p) => p.kind === 'town')
+    if (!town) return
+    const rr = rngFor(seed, 'nomad-town-herders')
+    const busy = new Set<number>([...places.flatMap((p) => [p.i, ...(p.hexes ?? [])]), ...roads.flatMap((r) => r.path), ...mines.flatMap((m) => [m.i, m.dig])])
+    const grassy = (i: number) => ['grass', 'meadow', 'savannah', 'tundra', 'hills'].includes(cellLand(cells[i]).terrain) && isOpen(cellLand(cells[i]))
+    const spots = all.filter((i) => on(0, i) && grassy(i) && !busy.has(i) && distance(cells[i], town) >= 5 && distance(cells[i], town) <= 8
+      && !places.some((p) => distance(cells[i], p) < 4) && !lairs.some((l) => distance(cells[i], l) < 6))
+    if (!spots.length) return
+    place(spots[Math.floor(rr() * spots.length)], `the ${town.name} drovers`, 'herders')
+  }
 
   /** Buildings left standing at a high level on each island, clear of the places, their streets, the roads, the
    *  mines and the lairs: worth moving the camp beside. Their own random stream, laid out after everything else, so

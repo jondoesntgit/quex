@@ -18,7 +18,7 @@ import { shown, shownCost } from './amount'
 import { influx, originFor, travelFood, TRAVEL_DAYS } from './immigrants'
 import { CITY_RADIUS, COBBLE_COST, HOMES, claimCity, starterFor, homeFits, homesCap, cottageFor, homesStorage, hexAt, isDwelling, levelling, levelWorld, paveable, relayout, validKey } from './city'
 import { THIRST, THIRSTY, WELL_COST, clayLeft, clayRenews, hasWater, waterAt, winterWater } from './water'
-import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools } from './workers'
+import { CARRY_EACH, GRIND_LOAD, QUERNS, idle, people, spare, staffing, needOf, jobs, toolMult, toolsAtWork, wearTools, sownOf, setSowPace } from './workers'
 import { leadOut, settleStables, beastsAtWork, breed, CART_LOAD, DONKEY_LOAD, HOUND_LIFT, HOUNDS, SHEEPDOG_LIFT, dogJobs, dungNeed, dungOf, dungShare, feedDogs, stableRoom, whelp } from './livestock'
 import { emptyFlock, flock, flockOf, otherPens, rehome, CHEESE_PER_HEAD, WOOL_PER_HEAD, CULL_RATE, FEED_PER_HEAD, LEAN_CULL, LEAN_DAYS, age, dailyYield, heads, lamb, mutton, pastureCap, sheepOf, slaughter } from './herds'
 import { strongholdAt, wallsAfter } from './strongholds'
@@ -28,14 +28,14 @@ import { CAMP_GROWTH, MAX_INTEL, MAX_PRESSURE, QUIET_DAYS, RAID_PRESSURE, RAID_R
 import { STRATEGIES, type Fate } from './battle'
 import { type Odds, maxDepth, stoneFactor, reserveAt, DEPLETION_FROM, DUNGEON, HUNT_SHARE, dig, dungeonUnder, gameLeft, hunt, huntRange, leftAt, levels, mineDig } from './deposits'
 import { GOSSIPS, heardToday, rumourAt, rumourHexes } from './gossip'
-import { workArea } from '../world/sight'
+import { workArea, WORK } from '../world/sight'
 import { AID_MORALE, BAREFOOT_MORALE, CLOTHES_FROM, RAGGED_FUEL, RAGGED_MORALE, SICK_EASE, WEAR_NIGHTS, aidProblem, aidedToday, callForAid, todayOf, wear } from './clothes'
-import { inWork, WORK_SPEED, carried, carryCap, tentsPitched, TENT_SLEEPS, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
+import { inWork, WORK_SPEED, MOVED_WORK, carried, carryCap, tentsPitched, TENT_SLEEPS, roadNews, shipsFor, type Trek, herdersNear, shipLeft, linkCamps, sharedFor, ANVIL_WEAR, REOPEN_COST, REOPEN_SIZE, oldMineAt, oldMineKind, CAMP_RAID_REACH, shelterOf, CAMP_RADIUS, CAMP_SCOUT, CAMP_SIGHT, GOAL_REACH, HAY_CUT, HAY_LAND, HEARTH_CAP, arrange, campProblem, fareValue, isMobile, planTrek, placeAt, reaches, trekEnd, trekStep, trekTimes, wagonSpotProblem, type LandFn } from './nomad'
 import { START_RADIUS } from '../world/nomad'
 import { GOALS, GOAL_KEPT, GOAL_KINDS, GOAL_MAX, GOAL_PAYDAY, weekStart, GREETINGS, FAR_PLACES, PEDDLER_DAYS, goalFood, goalShare, goalWeek, habitDay, peddlerLb, trinketFor } from './goals'
 import { ISLANDS, hasPartyLog, islandOf } from '../world/modes'
 import { OXEN_PER_WAGON, OX_SHEEP, WEAK_OXEN, appetite, campPasture, grazeNight, grazeOut, weakOxen, type GrazeNight } from './graze'
-import { bigWagons, cartCarry, cartsAway, cartsHome, holds, pullers, storeWagonsHome, wagonsAway, weatherNight } from './cover'
+import { bigWagons, cartCarry, cartsAway, cartsHome, holds, pullers, storeWagonsHome, stowPlanProblem, wagonsAway, weatherNight, type StowPlan } from './cover'
 import type { Arrival, Building, Caravan, DayRecord, Home, Factor, GameEvent, GameState, ISODate, JournalEntry, LogEntry, NightStart, Player, Source, Token, TradeRoute, Village } from './types'
 export type { Factor, Source } from './types'
 
@@ -904,7 +904,7 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
         const c = crops.find((x) => x.id === ev.recipe)
         if (!c || (c.nomad && !world.nomad)) return "It can't grow that"
         // the crop is picked before the spring sowing (or the day the field goes in), and kept till winter clears it
-        if ((b.sown ?? 1) > 0 && b.builtOn !== playerDate(ev.at, p.resetHour, p.tz)) return 'The crop is in: pick another once winter clears the field'
+        if (sownOf(b) > 0 && b.builtOn !== playerDate(ev.at, p.resetHour, p.tz)) return 'The crop is in: pick another once winter clears the field'
         return null
       }
       const r = BUILDINGS[b.type].recipes?.find((x) => x.id === ev.recipe)
@@ -1014,6 +1014,10 @@ export function validate(s: GameState, world: World, ev0: GameEvent): string | n
       if (!g.length || g.some(([, n]) => !Number.isFinite(n))) return 'Pick something to leave'
       if (!hasGoods(v, ev.goods)) return 'Not enough goods'
       return null
+    }
+    case 'stowing': {
+      if (!v.nomad) return 'Only a wagon train stows its goods'
+      return stowPlanProblem(ev.plan)
     }
     case 'halt': {
       if (!v.trek) return 'Your wagons are not on the road'
@@ -1573,7 +1577,8 @@ export function setWork(world: World, s: GameState) {
   for (const v of Object.values(s.villages)) {
     if (!v.nomad) continue
     if (v.trek) { delete v.work; continue }
-    v.work = [...workArea(world, v.row * world.width + v.col, { road, paved }, WORK_SPEED, ground)].sort((a, b) => a - b)
+    const k = v.moved ? MOVED_WORK : 1
+    v.work = [...workArea(world, v.row * world.width + v.col, { road, paved }, WORK_SPEED * k, ground, Math.max(3, Math.round(WORK.maxRadius * k)))].sort((a, b) => a - b)
   }
 }
 
@@ -1828,6 +1833,13 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
       log(s, ev.at, p.id, `${P(p)} left ${fmtGoods(ev.goods)} behind: the wagons couldn't carry it all.`, 'info')
       return s
     }
+    case 'stowing': {
+      const v = s.villages[p.villageId]
+      const plan = Object.fromEntries(Object.entries(ev.plan).filter(([, list]) => list?.length)) as StowPlan
+      if (Object.keys(plan).length) v.stowing = plan
+      else delete v.stowing
+      return s
+    }
     case 'halt': {
       const v = s.villages[p.villageId]
       const t = v.trek!
@@ -1917,7 +1929,7 @@ function applyEvent(s: GameState, world: World, ev0: GameEvent): GameState {
         const pen = v.buildings.find((b) => b.type === 'pen' && b.progress >= 1)!
         const f = flock(pen); f[1] += sheep; pen.herd = f
         delete v.goods.sheep
-        const band = world.nomad ? herdersNear(world, v) : null
+        const band = world.nomad ? herdersNear(world, v, playerDate(ev.at, p.resetHour, p.tz)) : null
         if (band) { const k = world.nomad!.places.indexOf(band); (s.herdsSold ??= {})[k] = (s.herdsSold[k] ?? 0) + sheep }
       }
       const gave = Object.keys(ev.give).length ? fmtGoods(ev.give) : 'nothing'
@@ -2510,6 +2522,7 @@ function act(s: GameState, world: World, p: Player, ev: Extract<GameEvent, { t: 
       const fares = plan.fares.map((f) => Object.fromEntries(Object.entries(pay).map(([g, n]) => [g, round2((n ?? 0) * f / total)])) as Goods)
       // oxen that went hungry last night pull slower
       const slow = weakOxen(v, playerDate(ev.at, p.resetHour, p.tz)) ? WEAK_OXEN : 1
+      v.moved = true
       v.trek = { path: plan.path, times: trekTimes(p, ev.at, plan.minutes.map((m) => m * slow)), departAt: ev.at, ...(plan.ferries.length ? { ferries: plan.ferries, fares } : {}), ...(sails.length ? { sails } : {}) }
       for (const b of v.buildings) if (isMobile(v, b)) { b.col = v.col; b.row = v.row }
       const hours = (Date.parse(trekEnd(v.trek)) - Date.parse(ev.at)) / 3_600_000
@@ -3859,9 +3872,10 @@ export const workable = (b: { type: BuildingId }) => {
   return !def.crop && !!(def.produces || def.mine || def.smelts || def.recipes)
 }
 
+export { FIELD_SOW_FROM, sownOf } from './workers'
 /** What spring rain did for a field's crop: RAIN_BONUS more on the share of its sowing that went in under the rain habit. */
-export function fieldRain(b: { sown?: number; sownWet?: number }): number {
-  const sown = b.sown ?? 1
+export function fieldRain(b: { sown?: number; sownWet?: number; builtOn?: string }): number {
+  const sown = sownOf(b)
   return sown > 0 ? 1 + RAIN_BONUS * Math.min(1, (b.sownWet ?? 0) / sown) : 1
 }
 
@@ -3904,7 +3918,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   // a workshop makes whatever it's been ordered to (the first thing, if nothing)
   if (idle(b)) return {}
   // a crop just planted gives nothing the night it goes in
-  if (def0.crop && b.builtOn && b.builtOn === date) { why('Just planted: its first crop comes tomorrow', '×0'); return {} }
+  // (a field is sown the night it goes in, though: that's the planting)
+  if (def0.crop && b.builtOn && b.builtOn === date && !(def0.harvest && weekSeason(date) === 'spring')) { why('Just planted: its first crop comes tomorrow', '×0'); return {} }
   // a workshop wagon works at the trade it's fitted for; a forge needs an anvil to work on
   if (b.type === 'workshop_wagon' && !b.fitting) { why('No fitting installed: install a forge, loom, bench, rack or oven', '×0'); return {} }
   if (b.type === 'workshop_wagon' && b.fitting === 'forge_kit' && (v.goods.anvil ?? 0) <= 0) { why('No anvil to work on: buy one from a caravan at a trading post', '×0'); return {} }
@@ -3925,7 +3940,7 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
     // a field is sown in spring (the share of the crew it has makes the share of the crop that goes in), is
     // left in summer, and is all reaped in autumn: the rest of the year it makes nothing
     if (season === 'spring') {
-      const before = b.sown ?? 1
+      const before = sownOf(b)
       // the seed goes in from the stores: as far as it lasts (see SEED_PER_FIELD)
       const seed = seedOf(crop?.id)
       // (one time: villages that grew flax before linseed was kept get the seed for one sowing; see BACKCOMPAT.md)
@@ -3934,9 +3949,13 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
         addGoods(v, { linseed: SEED_PER_FIELD * v.buildings.filter((x) => x.order === 'flax').length })
       }
       const per = seedPerField(crop?.id)
-      const add = Math.max(0, Math.min(1 - before, 0.5 * st, (v.goods[seed] ?? 0) / per))
+      // a full crew sows the whole field in a night at full pace; on a slow day (a low score, low morale) each sows
+      // that much less, on a streak that much more (the crew grows or shrinks to match: see needOf)
+      const pace = ((jobs(v, season)[b.id] ?? 0) / Math.max(1, needOf(b))) * k
+      if (Math.abs(k - 1) > 1e-6) why('Sowing pace today', times(k))
+      const add = Math.max(0, Math.min(1 - before, pace, (v.goods[seed] ?? 0) / per))
       if (add > 0) addGoods(v, { [seed]: -add * per })
-      if (add < Math.min(1 - before, 0.5 * st) - 1e-9) why(`Short of ${GOOD_LABEL[seed].toLowerCase()} to sow`, `${round2(add * 100)}% sown today`)
+      if (add < Math.min(1 - before, pace) - 1e-9) why(`Short of ${GOOD_LABEL[seed].toLowerCase()} to sow`, `${round2(add * 100)}% sown today`)
       b.sown = before + add
       // seed sown in the rain comes up better
       if (opts.rain) b.sownWet = round2(Math.min(b.sown, (b.sownWet ?? 0) + b.sown - before))
@@ -4035,8 +4054,8 @@ export function shift(s: GameState, world: World, v: Village, b: Building, k: nu
   if (def.consumes) why('…from', fmtCost(def.consumes))
   if (def.harvest) {
     // unsown ground still gives volunteer grain; seed sown in spring rain comes up RAIN_BONUS more, and a rainy reaping day reaps RAIN_BONUS more
-    const sown = 0.25 + 0.75 * (b.sown ?? 1), wet = fieldRain(b), reapRain = opts.rain ? 1 + RAIN_BONUS : 1
-    mul(`Sown: ${Math.round((b.sown ?? 1) * 100)}%`, sown); mul('Sown in spring rain', wet); mul('Rain at the reaping', reapRain)
+    const sown = 0.25 + 0.75 * sownOf(b), wet = fieldRain(b), reapRain = opts.rain ? 1 + RAIN_BONUS : 1
+    mul(`Sown: ${Math.round(sownOf(b) * 100)}%`, sown); mul('Sown in spring rain', wet); mul('Rain at the reaping', reapRain)
     k *= sown * wet * reapRain
     // a nomad world's islands: each crop does better or worse in the climate (wheat struggles on the waste)
     if (world.nomad && crop?.climate) {
@@ -4109,6 +4128,34 @@ export function streakBonus(p: Player, d: DayRecord, date: ISODate, at: string):
   return Math.min(STREAK_MAX, STREAK_STEP * streakAfter(p, d, date, at))
 }
 
+/** The order a village's buildings work in at night: those that bring in a good before those that use it up (a
+ *  hunting lodge before the smokehouse curing its game, a lumber camp before a kiln), whatever order they were
+ *  built in. Smelters come after the mines. Ties (and loops) keep the order they were built in. */
+export function workOrder(v: Village): Building[] {
+  const list = done(v)
+  const io = list.map((b) => {
+    const def = BUILDINGS[b.type]
+    const options = def.recipes?.filter((r) => (!r.fitting || r.fitting === b.fitting) && (b.level ?? 1) >= (r.level ?? 1))
+    const recipe = options?.length ? options.find((r) => r.id === b.order) ?? options[0] : null
+    const crop = def.crops ? def.crops.find((c) => c.id === b.order) ?? def.crops[0] : null
+    const uses = Object.keys(recipe?.consumes ?? def.consumes ?? {})
+    const makes = Object.keys(recipe?.produces ?? crop?.produces ?? def.produces ?? {})
+    return { uses, makes, base: def.smelts ? 1 : 0 }
+  })
+  const rank = io.map((x) => x.base)
+  for (let pass = 0; pass < 6; pass++) {
+    const madeAt: Record<string, number> = {}
+    io.forEach((x, i) => { for (const g of x.makes) madeAt[g] = Math.max(madeAt[g] ?? -1, rank[i]) })
+    let changed = false
+    io.forEach((x, i) => {
+      const r = Math.min(6, Math.max(x.base, ...x.uses.map((g) => (madeAt[g] ?? -1) + 1)))
+      if (r > rank[i]) { rank[i] = r; changed = true }
+    })
+    if (!changed) break
+  }
+  return list.map((b, i) => [b, i] as const).sort((a, z) => rank[a[1]] - rank[z[1]] || a[1] - z[1]).map(([b]) => b)
+}
+
 /** `flat`: `prod` already counts the library habit and the streak (a night worked out again: see amendNights). */
 export function produce(s: GameState, world: World, v: Village, p: Player, d: DayRecord, date: ISODate, prod: number, at: string, odds?: Odds, trace?: Source[], score?: number, flat = false): Goods {
   const habitOn = (effect: string) => d.habitsDone.some((h) => p.habits.find((x) => x.id === h)?.effect === effect)
@@ -4116,7 +4163,9 @@ export function produce(s: GameState, world: World, v: Village, p: Player, d: Da
   const libraryK = !flat && habitOn('library') && done(v).some((b) => b.type === 'library') ? 1.05 : 1
   const streakK = flat ? 1 : 1 + streakBonus(p, d, date, at)
   const made: Goods = {}
-  for (const b of done(v)) {
+  // the fields being sown tonight get as many hands as the day's pace needs (see needOf): set before anyone is put to work
+  for (const b of done(v)) if (BUILDINGS[b.type].harvest) setSowPace(b, prod * moraleX * libraryK * streakK * (onRole(v, BUILDINGS[b.type], at) ? 1.25 : 1))
+  for (const b of workOrder(v)) {
     const def = BUILDINGS[b.type]
     if (!def.produces && !def.mine && !def.smelts && !def.recipes) continue
     const role = onRole(v, def, at) ? 1.25 : 1

@@ -68,7 +68,7 @@ describe('what a worker makes', () => {
 
 describe('fields: sow in spring, reap in autumn', () => {
   it('need half a crew in spring, none in summer, all of it in autumn', () => {
-    const f = { type: 'field' as const }
+    const f = { type: 'field' as const, sown: 0.5 }
     expect([needOf(f, 'spring'), needOf(f, 'summer'), needOf(f, 'autumn')]).toEqual([HEADS, 0, 2 * HEADS])
     expect(needOf(f)).toBe(2 * HEADS)
   })
@@ -79,9 +79,7 @@ describe('fields: sow in spring, reap in autumn', () => {
     v.buildings.push({ id: 'f', type: 'field', col: 0, row: 0, progress: 1, sown: 0 })
     expect(make(s, day(0)).grain).toBeUndefined()
     expect(make(s, day(2)).grain).toBeUndefined()
-    expect(v.buildings[0].sown).toBe(0.5) // the first day of sowing
-    make(s, day(1))
-    expect(v.buildings[0].sown).toBe(1)
+    expect(v.buildings[0].sown).toBe(1) // a full crew sows it all in a night at full pace
     const full = make(s, day(4)).grain ?? 0
     expect(full).toBeGreaterThan(5)
     // the crop was never sown: a quarter comes up on its own
@@ -98,12 +96,47 @@ describe('fields: sow in spring, reap in autumn', () => {
     expect(v.buildings[0].sown).toBe(0)
   })
 
+  it('a field put in from FIELD_SOW_FROM starts unsown, and is sown the night it goes in', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    const sun = '2026-12-20'
+    v.goods.grain = 20
+    v.buildings.push({ id: 'f', type: 'field', col: 0, row: 0, progress: 1, builtOn: sun })
+    make(s, sun)
+    expect(v.buildings[0].sown).toBe(1)
+  })
+
+  it('take only the hands for what is left to sow', () => {
+    const f = { type: 'field' as const, sown: 0.8 }
+    expect(needOf(f, 'spring')).toBe(Math.ceil(2 * HEADS * 0.2))
+    expect(needOf({ type: 'field' as const, sown: 1 }, 'spring')).toBe(0)
+  })
+
+  it('on a slow day, call more hands to the sowing, as many as the village has', () => {
+    const s = setup()
+    const v = s.villages.v_ann
+    v.goods.grain = 20
+    v.population = 10 * HEADS
+    v.buildings.push({ id: 'f', type: 'field', col: 0, row: 0, progress: 1, sown: 0 })
+    make(s, day(0), 0.3)
+    expect(v.buildings[0].sown).toBe(1)
+    // a village with only a full crew's worth of people sows what they can at the day's pace
+    const t = setup()
+    const w = t.villages.v_ann
+    w.goods.grain = 20
+    w.population = 2 * HEADS
+    w.buildings.push({ id: 'f', type: 'field', col: 0, row: 0, progress: 1, sown: 0 })
+    make(t, day(0), 0.3)
+    expect(w.buildings[0].sown).toBeGreaterThan(0)
+    expect(w.buildings[0].sown).toBeLessThan(0.5)
+  })
+
   it('take their crew from the other work in autumn', () => {
     const s = setup()
     const v = s.villages.v_ann
     v.population = 4 * HEADS
-    v.buildings.push({ id: 'k', type: 'kiln', col: 0, row: 0, progress: 1 }, { id: 'f', type: 'field', col: 0, row: 1, progress: 1 })
-    expect(autoJobs(v, 'spring')).toEqual({ f: HEADS, k: HEADS }) // half a crew sows; the rest keep the kiln
+    v.buildings.push({ id: 'k', type: 'kiln', col: 0, row: 0, progress: 1 }, { id: 'f', type: 'field', col: 0, row: 1, progress: 1, sown: 0.5 })
+    expect(autoJobs(v, 'spring')).toEqual({ f: HEADS, k: HEADS }) // half a crew sows the half left; the rest keep the kiln
     expect(autoJobs(v, 'summer')).toEqual({ k: HEADS }) // nothing to do in the fields
     expect(autoJobs(v, 'autumn')).toEqual({ f: 2 * HEADS, k: HEADS }) // the harvest comes first (the kiln has all it needs)
   })

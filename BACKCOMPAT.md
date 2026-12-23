@@ -83,12 +83,13 @@ All of them are called at the top of `apply()`. Arrivals.tsx has the matching on
 - `GameState.levelled` (2026-11-27): unset means no hex was levelled.
 - `GameState.roadWork` (2026-11-27): unset in older worlds; `digRoads` fills it once from each team's `Village.roadDone`
   (the part-dug hex it was on). `roadDone` is now just a copy of the shared work on the team's next hex.
-- `Building.sown`: unset counts as fully sown (fields built before sowing existed).
+- `Building.sown`: unset counts as fully sown (fields built before sowing existed), but unsown for fields finished from `FIELD_SOW_FROM` (`sownOf` in `workers.ts`); `SOWN_ALLOWED` lists two fields (Cassie's, nomad world) let off as a one-time allowance.
 - `Building.dig` (2026-12-01): unset means the mine or quarry works its own hex. From then on nothing new is built on a mountain (mines and quarries go at its foot and dig the hex next door); mines and quarries already on mountains stay and keep working.
 - `Caravan.cap` (2026-12-02): what a caravan can carry home for its hosts; caravans sent before it have none, so `returnCap` works it out from their crew.
 - `DayRecord.slots`: `dayScore` treats it as empty if missing (some test fixtures, very old days).
 - `Village.work` (2026-12-08, nomad camps): unset in states saved before work areas; `inWork` in `src/game/nomad.ts`
   falls back to the old circle (within `CAMP_RADIUS` of the hearth wagon) until the next event sets it.
+- `Village.moved` (nomad camps): unset means the camp has never rolled, so it keeps the full work area (`MOVED_WORK` in `game/nomad.ts`, used by `setWork`); set on setting out.
 
 ## Kept ids and buildings
 

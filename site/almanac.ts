@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ACTIONS, BUILDINGS, DEEPEN_COST, DEPTH_YIELD, EAT, FOOD, FOOD_SCALE, FUEL_PEOPLE, GATHER, GOOD_LABEL, GOODS, HABIT_PRESETS, isBulk, KIT,
-  GEM_ODDS, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, ROAD_TEAM, SIZE_POINTS, STATION_RATE,
+  GEM_ODDS, MILLED, seedOf, seedPerField, isGrain, MAX_DEPTH, MAX_HABIT_SLOTS, MINE_RATE, ORES, PERFECT_DAYS_PER_SLOT, RAIN_BONUS, ROAD_TEAM, SIZE_POINTS, STATION_RATE,
   STREAK_MAX, STREAK_STEP, TOOL_FAMILIES, TOOLS, type BuildingDef, type BuildingId, type Good, type Goods, type TaskSize,
 } from '../src/game/data'
 import { CROP_SEASON, SEASON_WEEKS, type WeekSeason } from '../src/game/calendar'
@@ -183,6 +183,25 @@ export class Almanac {
       `  style ${top} stroke-width:3px`]
     const title = root.good ? GOOD_LABEL[root.good] : BUILDINGS[root.building!].name
     return `<figure class="tree" data-pagefind-ignore><figcaption>${esc(title)}</figcaption><pre class="mermaid">\n${esc(lines.join('\n'))}\n</pre></figure>`
+  }
+
+  /** The crops a field can grow (each once), with the field that grows them. */
+  private cropList() {
+    const seen = new Map<string, { crop: NonNullable<BuildingDef['crops']>[number]; nomad: boolean }>()
+    for (const def of Object.values(BUILDINGS)) for (const c of def.crops ?? []) if (!def.legacy && !seen.has(c.id)) seen.set(c.id, { crop: c, nomad: !!c.nomad })
+    return [...seen.values()]
+  }
+
+  /** What grows into what: each crop, the seed that sows it, what it gives in autumn, and what those become. */
+  crops(): string {
+    const goodsOf = (gs: Good[]) => gs.map((g) => this.good(g)).join(', ')
+    const rows = this.cropList().map(({ crop: c, nomad }) => {
+      const seed = seedOf(c.id), out = Object.keys(c.produces) as Good[]
+      const grain = isGrain(seed) ? MILLED[seed] : null
+      const onward = grain ? [grain.flour, grain.bread] : out.includes('flax') ? (['linen'] as Good[]) : []
+      return `<tr><td><b>${esc(c.name)}</b>${nomad ? ' (nomad world)' : ''}</td><td>${this.good(seed)}, ${seedPerField(c.id)} a field in spring</td><td>${goodsOf(out)}</td><td>${onward.length ? goodsOf(onward) : '–'}</td></tr>`
+    }).join('')
+    return `<div class="table"><table><thead><tr><th>Crop</th><th>Sown with</th><th>Reaped in autumn</th><th>Then</th></tr></thead><tbody>${rows}</tbody></table></div>`
   }
 
   /** Whether a good is made from other goods (so it has a tree worth drawing). */
@@ -392,6 +411,10 @@ ${[...GOODS].sort((a, b) => GOOD_LABEL[a].localeCompare(GOOD_LABEL[b])).map((g) 
     }
     if (ORES[g] || g === 'coal') made.push(`a ${this.building('mine')}`)
     if (g === 'stone') made.push(`a ${this.building('quarry')}`)
+    // fields: the crops that give it, the crop it sows, and the other goods of the same harvest
+    const grownBy = this.cropList().filter(({ crop }) => crop.produces[g]).map(({ crop }) => crop)
+    const sows = this.cropList().filter(({ crop }) => seedOf(crop.id) === g).map(({ crop }) => crop)
+    if (grownBy.length && !made.length) made.push(...grownBy.map((c) => `a ${this.building('field')} sown with ${esc(c.name.toLowerCase())}`))
     const gathered = Object.entries(GATHER).filter(([, x]) => x === g).map(([r]) => r)
     const tool = TOOLS.find((t) => t.id === g)
     const f = FOOD[g]
@@ -402,6 +425,20 @@ ${[...GOODS].sort((a, b) => GOOD_LABEL[a].localeCompare(GOOD_LABEL[b])).map((g) 
     rows.push(['Weighs', lbOf(g)])
     rows.push(['Worth', `${price.worth} a ${f ? 'ration' : g === 'salt' ? 'pinch' : isBulk(g) ? 'wagon load' : g === 'ox' || g === 'sheep' ? 'head' : 'piece'}. Merchants pay ${price.buy} for it, and ask ${price.sell}: the better your village's trade routes, the better the deal (and a merchant pays a fifth more for what it wants).`])
     if (gathered.length) rows.push(['Gathered', `by hand from hexes with ${list(gathered)} (a small task)`])
+    if (grownBy.length) {
+      const together = [...new Set(grownBy.flatMap((c) => Object.keys(c.produces) as Good[]))].filter((x) => x !== g)
+      const seeds = [...new Set(grownBy.map((c) => seedOf(c.id)))].filter((x) => x !== g)
+      if (seeds.length) rows.push(['Grows from', `${seeds.map((x) => this.good(x)).join(', ')}, sown in spring and reaped in autumn`])
+      if (grownBy.some((c) => seedOf(c.id) === g)) rows.push(['Seed', `Part of the harvest is held back to sow next spring: ${seedPerField(grownBy.find((c) => seedOf(c.id) === g)!.id)} a field. With none left the field isn't sown.`])
+      if (together.length) rows.push(['Same harvest', `Reaping it also gives ${together.map((x) => this.good(x)).join(', ')}.`])
+    }
+    if (sows.some((c) => (Object.keys(c.produces) as Good[]).some((x) => x !== g))) rows.push(['Grows into', `${sows.map((c) => `${esc(c.name.toLowerCase())} (${(Object.keys(c.produces) as Good[]).map((x) => this.good(x)).join(', ')})`).join('; ')}: sown in a ${this.building('field')} in spring, ${seedPerField(sows[0].id)} a field. Each harvest gives more seed than it takes.`])
+    if (grownBy.some((c) => seedOf(c.id) === g) && isGrain(g)) rows.push(['Milled into', `${this.good(MILLED[g].flour)}, then ${this.good(MILLED[g].bread)}`])
+    // what it's made from and what it goes into, with links
+    const from = [...new Set(this.makers(g).flatMap((m) => Object.keys(m.takes) as Good[]))].filter((x) => x !== g)
+    const into = [...new Set(Object.values(BUILDINGS).filter((b) => !b.legacy).flatMap((b) => (b.recipes ?? []).filter((r) => r.consumes[g]).flatMap((r) => Object.keys(r.produces) as Good[])))].filter((x) => x !== g)
+    if (from.length) rows.push(['Made from', from.map((x) => this.good(x)).join(', ')])
+    if (into.length) rows.push(['Goes into', into.map((x) => this.good(x)).join(', ')])
     if (made.length) rows.push(['Made by', [...new Set(made)].join(', ')])
     if (used.length) rows.push(['Used for', [...new Set(used)].join(', ')])
     if (tool) {

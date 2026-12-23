@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateWorld } from '../world/generate'
-import { apply, foundingProblem, newGame } from './reducer'
+import { apply, foundingProblem, newGame, validate } from './reducer'
 import { CART_CARRY, HANDCART, HAY_BARN, bigWagons, holds, poisson, stow, weatherNight, GOBLIN_TAKE, RAIN_ROT } from './cover'
 import type { Building, GameEvent, GameState } from './types'
 
@@ -30,6 +30,40 @@ describe('a camp\'s goods under canvas, in the open and on the ground', () => {
     expect(st.covered.hay).toBeGreaterThan(0)
     expect(st.covered.stone).toBeUndefined()
     expect(st.ground.stone).toBe(1)
+  })
+
+  it('puts the people\'s food under canvas before hay, even food that keeps in the rain', () => {
+    const { v } = setup()
+    v.goods = { hay: 1, cured_meat: 100, cheese: 100 } // 1000 lb of hay, 120 of cured meat, 160 of cheese
+    const st = stow(v, all)
+    expect(st.covered.cured_meat).toBe(100)
+    expect(st.covered.cheese).toBe(100)
+    expect(st.covered.hay).toBeCloseTo(0.22, 2)
+    expect(st.ground.hay).toBeCloseTo(0.78, 2)
+  })
+
+  it('follows the player\'s filters: a place keeps out what is switched off there, and it goes on to the next', () => {
+    const { s, v } = setup()
+    v.goods = { hay: 1, cured_meat: 100, cheese: 100, stone: 1 }
+    add(v, 'cart') // 300 lb in the open, pushed by hand
+    const stowing = (plan: object, id: string) => ({ t: 'stowing', id, at: MON, playerId: 'ann', plan }) as GameEvent
+    // cheese out of the canvas and the carts: on the ground; hay out of the canvas: in the cart, then on the ground
+    expect(validate(s, world, stowing({ covered: ['cheese', 'hay'], open: ['cheese'] }, 'x'))).toBeNull()
+    apply(s, world, stowing({ covered: ['cheese', 'hay'], open: ['cheese'] }, 'x'))
+    let st = stow(v, all)
+    expect(st.ground.cheese).toBe(100)
+    expect(st.covered.cheese).toBeUndefined()
+    expect(st.covered.hay).toBeUndefined()
+    expect(st.covered.stone).toBeGreaterThan(0) // the room the hay and cheese left
+    expect((st.open.hay ?? 0) + (st.ground.hay ?? 0)).toBe(1)
+    // the ground takes anything, and a good is listed once
+    expect(validate(s, world, stowing({ ground: ['hay'] }, 'y'))).toMatch(/No such place/)
+    expect(validate(s, world, stowing({ open: ['hay', 'hay'] }, 'y'))).toMatch(/twice/)
+    // no filters: the usual rule again
+    apply(s, world, stowing({}, 'z'))
+    expect(v.stowing).toBeUndefined()
+    st = stow(v, all)
+    expect(st.covered.cheese).toBe(100)
   })
 
   it('keeps finished goods only in the chests (400 lb in the hearth wagon, 800 in a living wagon): past that they lie out', () => {

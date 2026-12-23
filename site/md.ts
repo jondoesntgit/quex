@@ -1,6 +1,7 @@
 /** Markdown pages for the site: front matter, and two extras on top of Markdown.
  *  - `[[Wheat field]]` or `[[field|the fields]]` links to an Almanac page by its title or id.
  *  - `{{VILLAGE_RADIUS}}` puts in a number from the game's rules (see FACTS in almanac.ts).
+ *  - `{{CROPS}}`, on a line of its own, tabulates what each crop is sown with, what it gives and what that becomes.
  *  - `{{TREE steel}}`, on a line of its own, draws how a good is made (or a building built), from the rules.
  *  An unknown link or number stops the build, so a renamed building or rule can't leave the pages wrong. */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -39,11 +40,14 @@ export interface Links {
   fact(name: string): string | undefined
   /** a tech tree's diagram for {{TREE name}}, as HTML, if there's one by that name */
   tree?(name: string): string | undefined
+  /** the table of what grows into what for {{CROPS}} */
+  crops?(): string
 }
 
 /** Markdown to HTML, with [[links]] and {{facts}} filled in. `where` names the file for error messages. */
 export function render(md: string, ctx: Links, where: string): string {
   const filled = md
+    .replace(/^\{\{\s*CROPS\s*\}\}$/gm, () => `\n${ctx.crops?.() ?? ''}\n`)
     .replace(/^\{\{\s*TREE\s+([a-z_]+)\s*\}\}$/gm, (_, name: string) => {
       const html = ctx.tree?.(name)
       if (html === undefined) throw new Error(`${where}: no tech tree called {{TREE ${name}}}`)

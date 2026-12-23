@@ -372,4 +372,4 @@ export function visibleByFlood(world: World, hearth: number, manned: number[], r
 /** `maxRadius`: a hard cap in hexes from the hearth, so a long run of road can't stretch the work area into a corridor. */
 export const WORK = { hours: 6, perHour: 2, maxRadius: 20 }
 /** `speed` scales how far an hour takes you (a nomad world uses WORK_SPEED, see game/nomad.ts). */
-export const workArea = (world: World, hearth: number, roads?: Roads, speed = 1, ground?: GroundFn) => new Set(floodFrom(world, hearth, WORK.hours * WORK.perHour * speed, roads, WORK.maxRadius, ground).keys())
+export const workArea = (world: World, hearth: number, roads?: Roads, speed = 1, ground?: GroundFn, radius = WORK.maxRadius) => new Set(floodFrom(world, hearth, WORK.hours * WORK.perHour * speed, roads, radius, ground).keys())

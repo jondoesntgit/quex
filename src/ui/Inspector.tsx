@@ -3,7 +3,7 @@ import { WALL_NAME, wallsFor, type BuildingId, type Wall, ACTIONS, BUILDINGS, DE
 import { CART_LOAD, DONKEY_LOAD, LEADS } from '../game/livestock'
 import { HANDCART, RAIN_SPOILS, goblinsNear, storeWagonsHome, stow } from '../game/cover'
 import { fmtLb, perStep, qtyOf, shown, shownStock, STEP, stepOf } from '../game/units'
-import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanNights, nightAfter, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
+import { actCost, wallsOfAct, buildSize, reopens, RAIDS_FROM, fieldRain, sownOf, WELCOME_DAYS, WELCOME_MORALE, welcomeOpen, actionSize, buildCost, buildSiteError, buildingAt, palisades, scoutRadius, scoutsNew, caravanCarry, caravanMinutes, caravanNights, nightAfter, caravanTier, clayLeft, digHex, ENGINE, siegeEngines, provisionsFor, packFood, cartsFor, hiveReach, workable, clayRenews, mountainSpring, cellIndex, fmtCost, fmtGoods, inTerritory, landAt, logText, validate, villageAt } from '../game/reducer'
 import { hasTrees, isDeposit, MOUNTAIN_TERRAIN, treeCount } from '../world/land'
 import { distance, neighbours } from '../world/hex'
 import { DUNGEON, GAME_REGROW, about, gameLeft, gameMax, leftAt, levels, maxDepth, mixAt } from '../game/deposits'
@@ -361,9 +361,9 @@ export function Inspector({ game, p, col, row, tap, onClose, notify, welcome: we
       )}
       {here && here.village.id === v.id && here.building.progress >= 1 && BUILDINGS[here.building.type].harvest && (
         <p className="muted" style={{ margin: '4px 0' }}>
-          🌾 {season === 'spring' ? `Sowing now: ${Math.round((here.building.sown ?? 1) * 100)}% sown so far (half a crew sows over Sunday and Monday; seed sown on a day of the rain habit comes up 20% more).`
-            : season === 'summer' ? `${Math.round((here.building.sown ?? 1) * 100)}% sown${fieldRain(here.building) > 1 ? `, ${Math.round((fieldRain(here.building) - 1) * 100)}% more for the spring rain` : ''}. Nothing to do until the harvest.`
-            : season === 'autumn' ? `Harvest: a full crew reaps it Thursday and Friday; the rain habit on a reaping day reaps 20% more. It was ${Math.round((here.building.sown ?? 1) * 100)}% sown (unsown ground still gives a quarter)${fieldRain(here.building) > 1 ? `, ${Math.round((fieldRain(here.building) - 1) * 100)}% more for the spring rain` : ''}.`
+          🌾 {season === 'spring' ? `Sowing now: ${Math.round(sownOf(here.building) * 100)}% sown so far (a full crew sows it all in one night on a perfect day; on a slower day more hands go out to the fields, as many as you have; seed sown on a day of the rain habit comes up 20% more).`
+            : season === 'summer' ? `${Math.round(sownOf(here.building) * 100)}% sown${fieldRain(here.building) > 1 ? `, ${Math.round((fieldRain(here.building) - 1) * 100)}% more for the spring rain` : ''}. Nothing to do until the harvest.`
+            : season === 'autumn' ? `Harvest: a full crew reaps it Thursday and Friday; the rain habit on a reaping day reaps 20% more. It was ${Math.round(sownOf(here.building) * 100)}% sown (unsown ground still gives a quarter)${fieldRain(here.building) > 1 ? `, ${Math.round((fieldRain(here.building) - 1) * 100)}% more for the spring rain` : ''}.`
             : 'Resting for the winter. It is sown again in spring.'}
         </p>
       )}
