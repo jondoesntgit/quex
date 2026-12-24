@@ -27,7 +27,8 @@ import { Inspector } from './ui/Inspector'
 import { Onboarding, type Spot } from './ui/Onboarding'
 import { GuestPanel, LogPanel, PartyPanel, StartOver, TodayPanel, VillagePanel } from './ui/Panels'
 import { Dangers, Inbox, MorePanel, inboxBadge, inboxItems, type Open } from './ui/Inbox'
-import { dangers } from './game/dangers'
+import type { Danger } from './game/dangers'
+import { dangersOff } from './app/forecasts'
 import type { VillagePage } from './ui/Panels'
 import { useBack } from './ui/back'
 import { linkedSpot, SIZE_LABEL, spendables, useGame } from './ui/helpers'
@@ -76,8 +77,9 @@ export default function App() {
           const { demoGame } = await import('./app/demo')
           const d = await demoGame(q.get('demo')!)
           g = d.game
-          ;(window as unknown as { quexDemo: typeof d }).quexDemo = d
           if (gone) { g.dispose(); return }
+          // (only the game that stays: in development React runs this twice, and the first is thrown away)
+          ;(window as unknown as { quexDemo: typeof d }).quexDemo = d
           setGame(g)
           return
         }
@@ -350,8 +352,9 @@ function Main({ game }: { game: Game }) {
   }
   const goTab = (t: Tab) => { setSel(null); setTab(t); if (snap === 'peek') setSnap('half') }
   const inbox = inboxItems(game, p, reports.length)
-  // (working out the winter takes a copy of the world: only when something changed)
-  const danger = useMemo(() => (p && !game.guest ? dangers(game.state, game.world, p, game.now()) : []), [game.state.version, p?.id, today, game.guest]) // eslint-disable-line react-hooks/exhaustive-deps
+  // (working out the winter runs a week of nights on a copy of the world: off the page, in a worker, when something
+  // changed; the ⚠ chip catches up a moment later)
+  const danger = useDangers(game, p?.id ?? null, today)
   // a selected hex: Back closes it
   useBack(!!sel && !placing, () => setSel(null))
   // phones: a tapped hex opens the sheet to half height (its actions are in it), with the hex kept in sight above it
@@ -545,6 +548,13 @@ function Main({ game }: { game: Game }) {
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}
+      {game.lag && (
+        <div className="lag-banner" role="status">
+          {game.lag === 'slow'
+            ? "Still waiting for the server: your last change shows here, but it isn't saved yet."
+            : `Offline: ${game.waiting === 1 ? 'one change is' : `${game.waiting} changes are`} kept on this device, and will be sent when you're back online.`}
+        </div>
+      )}
       {game.alert && (
         <div className="confirm-scrim" role="alertdialog" aria-modal="true" aria-label="Your last action didn't take">
           <div className="card confirm">
@@ -589,6 +599,19 @@ function DemoBar({ game }: { game: Game }) {
       <button className="btn small" disabled={busy} onClick={async () => { setBusy(true); await d.nextDay(); setBusy(false) }}>Next morning ⏩</button>
     </div>
   )
+}
+
+/** The ⚠ list for the player's village: worked out in a worker after each change (the last one shows meanwhile). */
+function useDangers(game: Game, pid: string | null, today: string): Danger[] {
+  const key = pid && !game.guest ? `${game.state.version}|${pid}|${today}` : ''
+  const [got, setGot] = useState<{ pid: string | null; list: Danger[] }>({ pid: null, list: [] })
+  useEffect(() => {
+    if (!key || !pid) return
+    let live = true
+    void dangersOff(game, pid).then((list) => { if (live) setGot({ pid, list }) })
+    return () => { live = false }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return key && got.pid === pid ? got.list : []
 }
 
 /** Is the screen narrow (a phone)? */

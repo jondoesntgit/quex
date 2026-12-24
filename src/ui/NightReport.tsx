@@ -2,7 +2,7 @@
  *  it (the day's score, morale, workers, tools, water, the season), then the flock, eating, spoiling and anything
  *  else the night did. Shown once, the first time the player opens the game after a night; the Village tab keeps
  *  it to read again. */
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FOOD, GOOD_LABEL, isBulk, type Good, type Goods } from '../game/data'
 import { rationsOf, shown } from '../game/units'
@@ -45,7 +45,10 @@ function Deltas({ delta }: { delta: Goods }) {
   )
 }
 
-export function NightReportCard({ r, onClose }: { r: NightReport; onClose: () => void }) {
+/** Drawn again only when the report itself changes, not on every redraw of the page round it (switching tabs): it
+ *  shows a lot. (Every `onClose` passed in does the same whatever the redraw: closes it.) */
+export const NightReportCard = memo(NightReportCardNow, (a, b) => a.r === b.r)
+function NightReportCardNow({ r, onClose }: { r: NightReport; onClose: () => void }) {
   useBack(true, onClose)
   const total: Goods = {}
   for (const s of r.sources) for (const [g, n] of Object.entries(s.delta) as [Good, number][]) total[g] = (total[g] ?? 0) + n

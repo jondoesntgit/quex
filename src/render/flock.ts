@@ -7,6 +7,7 @@
  *  otherwise it bounces off the cliff, lands on its side, lies there a moment (2 s, a little dazed)
  *  and gets up again. Nothing comes of it. Purely cosmetic and per-device, like the villagers. */
 import { Container, Graphics } from 'pixi.js'
+import { idOf, mover, place } from './mover'
 import { hexToPixel, neighbours, pixelToHex } from '../world/hex'
 import { hashString, mulberry32 } from '../world/rng'
 import type { World } from '../world/types'
@@ -147,7 +148,7 @@ export class Flock {
       if (w.shepherd && !p.shepherd) {
         const r = mulberry32(hashString(`shep-${key}`))
         const c = hexToPixel(world.cells[w.cell].col, world.cells[w.cell].row, this.W)
-        const g = new Graphics()
+        const g = mover()
         this.parent?.addChild(g)
         p.shepherd = { g, x: c.x - 8, y: c.y + 4, tx: c.x - 8, ty: c.y + 4, wait: 1, dir: 1, shirt: shirtOf(w.v.id), skin: SKIN[Math.floor(r() * SKIN.length)], step: 0 }
       } else if (!w.shepherd && p.shepherd) {
@@ -187,7 +188,7 @@ export class Flock {
 
   private spawn(p: Pen, k: number): Sheep {
     const rng = mulberry32(hashString(`sheep-${p.key}-${k}`))
-    const s: Sheep = { g: new Graphics(), rng, x: 0, y: 0, cell: p.cell, z: 0, dir: rng() < 0.5 ? 1 : -1, mode: 'graze', t: 0, dur: rng() * 4, tx: 0, ty: 0, tryUp: false, arc: null }
+    const s: Sheep = { g: mover(), rng, x: 0, y: 0, cell: p.cell, z: 0, dir: rng() < 0.5 ? 1 : -1, mode: 'graze', t: 0, dur: rng() * 4, tx: 0, ty: 0, tryUp: false, arc: null }
     this.place(s, p, rng)
     this.parent?.addChild(s.g)
     return s
@@ -370,7 +371,7 @@ export class Flock {
     const fig = walking && Math.floor(h.step / 3) & 1 ? SHEP_WALK : SHEP_STAND
     const y = Math.round(h.y - c.tier * this.TP)
     h.g.zIndex = (this.rank[p.cell] ?? -1) * 4 + (h.y > centre.y ? 3.5 : 2)
-    paint(h.g, fig, Math.round(h.x), y, h.dir, { o: 0x1c1828, H: h.skin, S: h.shirt, L: 0x5a4630, T: 0x8a6a40, D: 0x6a4a28 }, 3)
+    place(h.g, `${idOf(fig)}|${h.dir}|${h.skin}|${h.shirt}`, Math.round(h.x), y, (g) => paint(g, fig, 0, 0, h.dir, { o: 0x1c1828, H: h.skin, S: h.shirt, L: 0x5a4630, T: 0x8a6a40, D: 0x6a4a28 }, 3))
   }
 
   private drawSheep(s: Sheep) {
@@ -384,12 +385,14 @@ export class Flock {
     // mid-hop between two hexes, sort with the nearer one so it stays in view
     const r = s.arc ? Math.max(this.rank[s.cell] ?? -1, this.rank[s.arc.to] ?? -1) : this.rank[s.cell] ?? -1
     s.g.zIndex = r * 4 + (s.y > centre.y || s.arc ? 3.5 : 2)
-    paint(s.g, fig, Math.round(s.x), Math.round(s.y - s.z), s.dir, SHEEP_COL, 3)
+    const x = Math.round(s.x), y = Math.round(s.y - s.z)
     // dazed on its side: a little star circling over it
-    if (s.mode === 'lie') {
-      const a = this.clock * 6
-      s.g.rect(Math.round(s.x + Math.cos(a) * 3), Math.round(s.y - s.z - 8 + Math.sin(a)), 1, 1).fill(SHEEP_COL.y)
-    }
+    const a = this.clock * 6
+    const star = s.mode === 'lie' ? [Math.round(s.x + Math.cos(a) * 3) - x, Math.round(s.y - s.z - 8 + Math.sin(a)) - y] : null
+    place(s.g, `${idOf(fig)}|${s.dir}|${star ?? ''}`, x, y, (g) => {
+      paint(g, fig, 0, 0, s.dir, SHEEP_COL, 3)
+      if (star) g.rect(star[0], star[1], 1, 1).fill(SHEEP_COL.y)
+    })
   }
 }
 

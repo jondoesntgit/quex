@@ -25,6 +25,9 @@ import { RULES } from '../game/rules'
 import type { GameEvent, GameState, ISODate } from '../game/types'
 import type { Access } from './supabase'
 
+/** An action with no answer from the server this long gets the red banner (see Game.lag). */
+export const SLOW_MS = 10_000
+
 export interface Snapshot { state: GameState; n: number }
 export type Sent = { status: 'ok'; n: number; event: GameEvent } | { status: 'refused'; error: string } | { status: 'queued' }
 
@@ -189,6 +192,7 @@ export class Game {
 
   /** An action the server has saved: ours coming back, or someone else's. */
   private confirmed(ev: GameEvent, n?: number) {
+    const next = this.pending[0]?.id === ev.id
     this.pending = this.pending.filter((e) => e.id !== ev.id)
     if (ev.rules) this.serverRules = ev.rules
     if (n == null || !this.base) { void this.resync(); return }
@@ -198,6 +202,10 @@ export class Game {
     apply(this.base, this.world, ev)
     this.n = n
     this.store.keep?.({ state: this.base, n })
+    // our own action, the next in line, and nothing from anyone else in between: the page already shows it (the
+    // server only stamped its own clock on it), so there's nothing to redraw. The next change from elsewhere, or a
+    // reload, shows the server's copy.
+    if (next) return
     this.show()
   }
 
@@ -214,10 +222,32 @@ export class Game {
   private retry: ReturnType<typeof setTimeout> | null = null
   /** dispatched, waiting their turn to send */
   private unsent = new Set<string>()
+  /** the action now on its way to the server has waited SLOW_MS for its answer */
+  private slowSend = false
+  private slowTimer: ReturnType<typeof setTimeout> | null = null
+  /** How the server is keeping up: 'slow' when an action has waited SLOW_MS for its answer, 'offline' while actions
+   *  wait on this device for the connection; null when everything has gone through (or is just on its way). */
+  get lag(): 'slow' | 'offline' | null {
+    if (this.store.offline && (this.store.outbox?.().length ?? 0) > 0) return 'offline'
+    return this.slowSend ? 'slow' : null
+  }
+  /** actions kept on this device, waiting to be sent */
+  get waiting(): number { return this.store.outbox?.().length ?? 0 }
+
   private async send(ev: GameEvent) {
     this.unsent.delete(ev.id)
-    const wasOffline = !!this.store.offline
-    const r = await this.store.send!(ev)
+    if (this.slowTimer) clearTimeout(this.slowTimer)
+    this.slowTimer = setTimeout(() => { this.slowSend = true; this.emit() }, SLOW_MS)
+    let r: Sent
+    try {
+      r = await this.store.send!(ev)
+    } finally {
+      const wasSlow = this.slowSend
+      this.slowSend = false
+      clearTimeout(this.slowTimer)
+      this.slowTimer = null
+      if (wasSlow) this.emit()
+    }
     if (r.status === 'ok') this.confirmed(r.event, r.n)
     else if (r.status === 'refused') {
       this.pending = this.pending.filter((e) => e.id !== ev.id)
@@ -233,11 +263,8 @@ export class Game {
       else if (ev.t !== 'tick') this.alert = `The server turned it down: ${r.error}. Your goods and actions are as they were.`
       this.show()
     } else {
-      // kept on this device: say so once per spell offline, and keep trying
-      if (!wasOffline && ev.t !== 'tick') {
-        this.alert = "It couldn't reach the server: check your internet connection. It's kept on this device and will be sent when you're back online."
-        this.emit()
-      }
+      // kept on this device: the red banner says so (see lag), and it keeps trying
+      this.emit()
       if (!this.retry) this.retry = setTimeout(() => { this.retry = null; void this.sendOutbox() }, 20_000)
     }
   }

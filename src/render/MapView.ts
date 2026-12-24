@@ -10,7 +10,7 @@
  *  columns sit half a hex lower). Each hex draws terrain column, river,
  *  then whatever stands on it, so nearer hexes correctly cover farther ones.
  */
-import { Application, Container, CullerPlugin, extensions, Graphics, Sprite, type Texture } from 'pixi.js'
+import { Application, Container, Culler, ExtensionType, extensions, Graphics, Sprite, type Texture } from 'pixi.js'
 import { Ambient, gust } from './ambient'
 import { Smoke } from './smoke'
 import type { Site } from './footprint'
@@ -27,7 +27,7 @@ import { BUILDINGS, type BuildingId } from '../game/data'
 import type { GameState } from '../game/types'
 import { clayAt, clayRenews, inTerritory, landAt, pollination, territoryCells } from '../game/reducer'
 import { weekSeason } from '../game/calendar'
-import { jobs, needOf } from '../game/workers'
+import { jobs, jobsAtOnce, needOf } from '../game/workers'
 import { strongholdsOf } from '../game/strongholds'
 import { hasWater } from '../game/water'
 import { isDeposit, MOUNTAIN_TERRAIN } from '../world/land'
@@ -106,6 +106,9 @@ function badge(g: Graphics, cx: number, cy: number, n: number) {
     })
   })
 }
+
+/** frames a second while nobody is touching the map */
+const IDLE_FPS = 30
 
 export class MapView {
   app = new Application()
@@ -252,8 +255,11 @@ export class MapView {
         this.herd.update(Math.min(0.1, t.deltaMS / 1000), [this.camX, this.camY, this.camX + this.host.clientWidth / k, this.camY + this.host.clientHeight / k])
       }
       // new animated pieces came into view: draw them once now (see settle)
-      if (this.stepAmbient()) this.app.render()
+      if (this.stepAmbient()) { this.recull(); this.app.render() }
     })
+    // villagers, smoke and sails move well enough at half the screen's rate, and the page's own taps then don't
+    // wait behind the map; a finger on the map gets every frame (see bindInput)
+    this.app.ticker.maxFPS = IDLE_FPS
     this.app.stage.addChild(this.root)
     this.resize()
     this.bindInput()
@@ -353,6 +359,7 @@ export class MapView {
   private settle() {
     if (!this.app?.renderer) return
     this.stepAmbient()
+    this.recull()
     this.app.render()
     this.app.render()
   }
@@ -397,6 +404,7 @@ export class MapView {
   }
 
   destroy() {
+    this.gone = true
     this.ro?.disconnect()
     document.removeEventListener('visibilitychange', this.onVisible)
     clearTimeout(this.lostTimer)
@@ -468,7 +476,11 @@ export class MapView {
   /** The scene is drawn at whole canvas pixels (crisp pixel art), and the canvas is a little larger than the map
    *  (PAD canvas pixels each side). The camera's fraction of a canvas pixel moves the canvas itself, by a CSS
    *  transform the browser does for free, so a drag glides instead of jumping a whole (zoom-sized) pixel at a time. */
+  /** what's on screen may have changed: check what to hide off-screen before the next frame (see LazyCuller) */
+  private recull() { (this.app as Application & { cullDirty?: boolean }).cullDirty = true }
+
   private applyCamera() {
+    this.recull()
     const s = this.sceneScale, z = this.cssScale
     const px = this.camX * s, py = this.camY * s
     const fx = Math.floor(px), fy = Math.floor(py)
@@ -538,8 +550,23 @@ export class MapView {
     const key = [input.world, input.state, input.state.version, input.viewer, input.focus, input.showAll, input.guest, input.prospect, input.today, input.highlight?.join(','), input.pasture?.map((x) => `${x.i}:${x.left.toFixed(2)}`).join(','), input.blocked, rolling ? Math.floor(Date.now() / 60_000) : 0]
     const same = this.sceneKey && key.every((k, n) => k === this.sceneKey![n])
     this.last = input
-    if (same) { this.drawSelection(input); return }
+    if (same) { if (!this.buildQueued) this.drawSelection(input); return }
     this.sceneKey = key
+    // the first picture at once; after that, the tap that changed something paints its own change first and the
+    // map follows a frame later (rebuilding the scene takes a while on a phone), once for any number of changes
+    if (!this.builtOnce) { this.builtOnce = true; this.build(input); return }
+    if (this.buildQueued) return
+    this.buildQueued = true
+    requestAnimationFrame(() => setTimeout(() => {
+      this.buildQueued = false
+      if (!this.gone && this.last) this.build(this.last)
+    }, 0))
+  }
+  private builtOnce = false
+  private buildQueued = false
+  private gone = false
+
+  private build(input: SceneInput) {
     const { world, state, viewer } = input
     const { tier: TP } = this.atlas.meta
     const W = this.W
@@ -591,7 +618,7 @@ export class MapView {
     // a building nobody works in today gives off no smoke or sawdust: the hands every camp or village puts in each
     const season = input.today ? weekSeason(input.today) : null
     const worked = new Set<string>()
-    if (season) for (const v of Object.values(state.villages)) for (const [id, n] of Object.entries(jobs(v, season))) if (n > 0) worked.add(id)
+    if (season) jobsAtOnce(() => { for (const v of Object.values(state.villages)) for (const [id, n] of Object.entries(jobs(v, season))) if (n > 0) worked.add(id) })
     /** hexes of finished buildings that want hands and have none */
     const unworked = new Set<number>()
     this.spinners = []
@@ -1092,6 +1119,9 @@ export class MapView {
       const top = Math.max(...known.map((h) => rank[h]))
       const layer = new Container()
       layer.sortableChildren = true
+      // its own render group: folk walking in the town re-sort it at every step, and that then redoes only this
+      // town's drawing list, not the whole map's (thousands of pieces)
+      layer.isRenderGroup = true
       layer.zIndex = top * 4 + 3.2
       const shadows = new Graphics()
       shadows.zIndex = -1e9
@@ -1535,6 +1565,7 @@ export class MapView {
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId)
       pts.set(e.pointerId, rel(e))
+      this.app.ticker.maxFPS = 0
       moved = 0
       if (pts.size === 2) {
         const [a, b] = [...pts.values()]
@@ -1565,7 +1596,7 @@ export class MapView {
       const p = pts.get(e.pointerId)
       pts.delete(e.pointerId)
       if (pts.size < 2) pinch0 = 0
-      if (pts.size === 0) this.dragging = false
+      if (pts.size === 0) { this.dragging = false; this.app.ticker.maxFPS = IDLE_FPS }
       if (p && moved < 8 && pts.size === 0) {
         const h = this.pick(p.x, p.y)
         if (h) this.onSelect(h.col, h.row, h.x, h.y)
@@ -1632,8 +1663,27 @@ function dashed(g: Graphics, x0: number, y0: number, x1: number, y1: number, col
   }
 }
 
-// Skip drawing anything off-screen (matters most for the canvas renderer).
-extensions.add(CullerPlugin)
+/** Skip drawing anything off-screen (matters most for the canvas renderer). Pixi's own CullerPlugin checks every piece
+ *  of the map (some 10,000) every frame; the pieces it hides only stand still or sway on the spot, so they're checked
+ *  again only when the camera moves or the scene changes (see MapView.recull), and twice a second in any case. */
+const CULL_EVERY_MS = 500
+class LazyCuller {
+  static extension = { priority: 10, type: ExtensionType.Application, name: 'lazy-culler' }
+  static init(this: Application & { cullDirty?: boolean }) {
+    let at = 0
+    this.render = () => {
+      const now = performance.now()
+      if (this.cullDirty !== false || now - at > CULL_EVERY_MS) {
+        Culler.shared.cull(this.stage, this.renderer.screen, true)
+        this.cullDirty = false
+        at = now
+      }
+      this.renderer.render({ container: this.stage })
+    }
+  }
+  static destroy() {}
+}
+extensions.add(LazyCuller)
 
 /** Zoom levels: below 1 shrinks the scene to see the whole continent. */
 /** A field's crop rows, tinted a little by the crop (wheat as drawn, golden): flax a blue-green with its flowers, barley

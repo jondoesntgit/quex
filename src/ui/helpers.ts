@@ -9,6 +9,21 @@ import { shareBase } from '../app/site'
 import type { GameEvent, Home, Player, Token, Village } from '../game/types'
 import { eventId, type Game } from '../app/store'
 
+/** A heavy reading of the game (tonight's forecast, the winter's outlook): worked out once per change of state and
+ *  day, and shared by every part of the page that shows it, instead of again on every redraw. Read it, never change it. */
+const kept = new WeakMap<object, Map<string, { version: number; value: unknown }>>()
+export function cached<T>(game: Game, key: string, work: () => T): T {
+  const s = game.state
+  let m = kept.get(s)
+  if (!m) kept.set(s, (m = new Map()))
+  const k = `${key}|${game.today()}`
+  const hit = m.get(k)
+  if (hit && hit.version === s.version) return hit.value as T
+  const value = work()
+  m.set(k, { version: s.version, value })
+  return value
+}
+
 export function useGame(game: Game | null) {
   const [, bump] = useReducer((x: number) => x + 1, 0)
   useEffect(() => {

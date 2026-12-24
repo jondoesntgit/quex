@@ -269,6 +269,7 @@ input { -webkit-user-select: text; user-select: text; }
 .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 .account { position: absolute; inset: 0; z-index: 12; }
 .toast { position: absolute; left: 50%; transform: translateX(-50%); top: 64px; z-index: 20; background: var(--ink); color: var(--paper); padding: 8px 12px; border-radius: 6px; max-width: 90%; }
+.lag-banner { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 52px); z-index: 40; background: #b8282c; color: #fff4d8; border: 2px solid #141424; padding: 6px 12px; border-radius: 6px; max-width: min(92%, 520px); font-size: 14px; text-align: center; pointer-events: none; }
 
 @media (min-width: 900px) {
   .sheet { left: auto; width: 420px; right: 12px; bottom: 12px; border: 3px solid var(--ink); border-radius: 8px; max-height: 75%; box-shadow: 0 5px 0 var(--ink); }

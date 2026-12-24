@@ -20,6 +20,7 @@
  *  some go off into nature to read or pray quietly, and the rest gather in
  *  twos and threes to play the fiddle, flute or drum, little notes rising. */
 import { Container, Graphics } from 'pixi.js'
+import { mover, place, unplace } from './mover'
 import { distance, hexToPixel, neighbours } from '../world/hex'
 import { mulberry32, hashString } from '../world/rng'
 import type { World } from '../world/types'
@@ -316,7 +317,7 @@ export class People {
     }
     for (const [vid, cell] of want) {
       if (this.diggers.has(vid)) continue
-      const g = new Graphics()
+      const g = mover()
       this.parent?.addChild(g)
       this.diggers.set(vid, { g, cell, shirt: shirtOf(state, vid), skin: SKIN[hashString(`dig-${vid}`) % SKIN.length], done: state.villages[vid]?.roadDone ?? 0 })
     }
@@ -379,7 +380,7 @@ export class People {
     for (let k = 0; k < n; k++) {
       const r = mulberry32(hashString(`${v.id}-${k}`))
       const w: Walker = {
-        g: new Graphics(), vid: v.id, route: [], t: 0, end: 0, wait: r() * 3, working: false, under: false, idle: 0, react: null, chat: null, chatAgain: r() * 10, pose: null,
+        g: mover(), vid: v.id, route: [], t: 0, end: 0, wait: r() * 3, working: false, under: false, idle: 0, react: null, chat: null, chatAgain: r() * 10, pose: null,
         rest: null, resting: false, phase: r(),
         at: { cell: home, p: this.spot(home, blocked.has(home), r) }, rng: r,
         shirt: shirtOf(this.state, v.id), skin: SKIN[Math.floor(r() * SKIN.length)],
@@ -403,7 +404,7 @@ export class People {
   private spawnFolk(v: Village, town: Town, k: number) {
     const r = mulberry32(hashString(`${v.id}-town-${k}`))
     const at = Math.floor(r() * town.stops.length)
-    this.folk.push({ g: new Graphics(), vid: v.id, shirt: shirtOf(this.state, v.id), skin: SKIN[Math.floor(r() * SKIN.length)], rng: r, town, at, path: [town.stops[at]], seg: 0, t: 0, wait: r() * 6 })
+    this.folk.push({ g: mover(), vid: v.id, shirt: shirtOf(this.state, v.id), skin: SKIN[Math.floor(r() * SKIN.length)], rng: r, town, at, path: [town.stops[at]], seg: 0, t: 0, wait: r() * 6 })
     const f = this.folk[this.folk.length - 1]
     const home = this.townLayers.get(v.id) ?? this.parent
     if (home) home.addChild(f.g)
@@ -704,7 +705,7 @@ export class People {
 
   private newRoad(cell: number) {
     const h = this.hex(cell)
-    const g = new Graphics()
+    const g = mover()
     this.parent?.addChild(g)
     this.puffs.push({ g, cell, x: h.cx, y: h.cy - h.tier * this.TP, t: 0 })
     const c = this.world.cells[cell]
@@ -802,7 +803,7 @@ export class People {
       d.g.zIndex = (this.rank[d.cell] ?? -1) * 4 + 3.5
       const x = Math.round(h.cx), y = Math.round(h.cy - h.tier * this.TP + this.W * 0.1)
       const down = !(Math.floor(this.clock * 2.2) & 1)
-      this.draw(d, x, y, 'work', down ? 0 : 1)
+      this.draw(d, x, y, 'work', down ? 0 : 1, undefined, false) // (the dig is painted over it)
       this.drawDig(d.g, x, y, d.done, down)
     }
     for (const f of this.folk) if (f.g.visible) this.stepFolk(f, dt)
@@ -869,7 +870,8 @@ export class People {
       const step = pose.kind === 'walk' ? Math.floor(pose.dist / 3) & 1
         : pose.kind === 'climb' ? Math.floor(pose.dist / 2) & 1
         : Math.floor(w.idle * 2) & 1
-      this.draw(w, Math.round(pose.x), Math.round(pose.y), pose.kind, step)
+      const chat = w.rest?.kind === 'stroll' && w.rest.met && w.t < w.end
+      this.draw(w, Math.round(pose.x), Math.round(pose.y), pose.kind, step, undefined, !chat)
       // walking together: they chat as they go
       if (w.rest?.kind === 'stroll' && w.rest.met && w.t < w.end) this.strollTalk(w, Math.round(pose.x), Math.round(pose.y) - 8)
     }
@@ -935,6 +937,7 @@ export class People {
       F: 0xb06830, I: 0xd8d8e8, R: 0xc04838, k: 0x1c1828, G: 0xd88838, N: 0x5a3418,
     }
     const g = w.g
+    unplace(g)
     g.clear()
     // the shore-sitter's legs hang below the rim they sit on
     const top = y - fig.length + 1 + (r.kind === 'shore' ? SHORE_BASE : 0)
@@ -1020,8 +1023,10 @@ export class People {
 
   /** 6×9 px villager, feet at (x, y). Rows top to bottom; o outline, H skin,
    *  S shirt, L legs, T tool. */
+  /** `alone`: nothing else is painted on the shape this frame (no dig, no stroll chat), so the figure is painted
+   *  once and moved (see place); otherwise it's painted at map coordinates. */
   private draw(w: Pick<Walker, 'g' | 'shirt' | 'skin'>, x: number, y: number, kind: Pose['kind'], step: number,
-    talk?: { mirror: boolean; speaking: boolean; topic: number; gesture: number }) {
+    talk?: { mirror: boolean; speaking: boolean; topic: number; gesture: number }, alone = true) {
     let fig = talk ? (talk.gesture ? TALK_B : TALK_A)
       : kind === 'work' ? (step ? WORK_UP : WORK_DOWN)
       : kind === 'walk' ? (step ? WALK : STAND)
@@ -1031,20 +1036,28 @@ export class People {
     let dx = -3
     if (talk?.mirror) { fig = fig.map((r) => r.padEnd(7, '.').split('').reverse().join('')); dx = -4 }
     const col: Record<string, number> = { o: 0x1c1828, H: w.skin, S: w.shirt, L: 0x5a4630, T: 0xa08050, D: 0x4a3020, W: 0xffffff, k: 0x1c1828, r: 0xe04858 }
-    const g = w.g
-    g.clear()
-    const top = y - fig.length + 1
-    const paint = (rows: string[], ox: number, oy: number) => rows.forEach((rowStr, r) => {
-      for (let c = 0; c < rowStr.length; c++) {
-        const ch = rowStr[c]
-        if (ch !== '.') g.rect(ox + c, oy + r, 1, 1).fill(col[ch])
+    const figure = (g: Graphics, x: number, y: number) => {
+      const top = y - fig.length + 1
+      const paint = (rows: string[], ox: number, oy: number) => rows.forEach((rowStr, r) => {
+        for (let c = 0; c < rowStr.length; c++) {
+          const ch = rowStr[c]
+          if (ch !== '.') g.rect(ox + c, oy + r, 1, 1).fill(col[ch])
+        }
+      })
+      paint(fig, x + dx, top)
+      if (talk?.speaking) {
+        const b = BUBBLES[talk.topic % BUBBLES.length]
+        // above the head, leaning toward the listener
+        paint(b, x + (talk.mirror ? -b[0].length + 1 : 0), top - b.length - 1)
       }
-    })
-    paint(fig, x + dx, top)
-    if (talk?.speaking) {
-      const b = BUBBLES[talk.topic % BUBBLES.length]
-      // above the head, leaning toward the listener
-      paint(b, x + (talk.mirror ? -b[0].length + 1 : 0), top - b.length - 1)
     }
+    if (alone) {
+      const key = `${kind}|${step}|${talk ? `${talk.mirror ? 1 : 0}${talk.gesture}${talk.speaking ? talk.topic % BUBBLES.length : '-'}` : ''}|${w.skin}|${w.shirt}`
+      place(w.g, key, x, y, (g) => figure(g, 0, 0))
+      return
+    }
+    unplace(w.g)
+    w.g.clear()
+    figure(w.g, x, y)
   }
 }

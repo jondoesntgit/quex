@@ -117,8 +117,7 @@ export function storesFull(v: Village): boolean {
  *  With the stores full, it keeps only enough hands on food to feed itself (and a little
  *  over), and puts the rest to other work, until the stores run down again. */
 export function autoJobs(v: Village, season: WeekSeason): Record<string, number> {
-  const out = ownAuto(v, season)
-  return withShared(v, season, out)
+  return once(() => withShared(v, season, ownAuto(v, season)))
 }
 function ownAuto(v: Village, season: WeekSeason): Record<string, number> {
   const out: Record<string, number> = {}
@@ -154,12 +153,38 @@ function ownAuto(v: Village, season: WeekSeason): Record<string, number> {
 
 /** A nomad camp's people at work in its own buildings: the first claim on them (see withShared). */
 function ownJobs(v: Village, season: WeekSeason): Record<string, number> {
-  return v.autoJobs !== false || !v.jobs ? ownAuto(v, season) : manualOwn(v, season)
+  return remember('own', v, season, () => (v.autoJobs !== false || !v.jobs ? ownAuto(v, season) : manualOwn(v, season)))
 }
+
+/** Camps that share buildings ask about each other's crews over and over (roomIn and sharedJobs call each other):
+ *  while one question is being answered nothing changes, so each camp's answer is worked out once and kept until
+ *  the outermost call returns (or for all of `jobsAtOnce`). Kept answers are only read, never handed out. */
+let kept: Map<string, Record<string, number>> | null = null
+const keys = new WeakMap<Village, number>()
+let nextKey = 0
+function remember(kind: string, v: Village, season: WeekSeason, work: () => Record<string, number>): Record<string, number> {
+  if (!kept) return work()
+  let id = keys.get(v)
+  if (id === undefined) keys.set(v, (id = nextKey++))
+  const k = `${kind}|${id}|${season}`
+  let out = kept.get(k)
+  if (!out) kept.set(k, (out = work()))
+  return out
+}
+function once<T>(work: () => T): T {
+  if (kept) return work()
+  kept = new Map()
+  try { return work() } finally { kept = null }
+}
+/** Ask about many camps' crews while nothing changes (drawing the map): their shared answers are worked out once. */
+export const jobsAtOnce = once
 
 /** Room left in a shared building's crew for this camp: its builder's own people first, then the camps before
  *  this one (by id) that work it too. */
 export function roomIn(v: Village, b: Building, season: WeekSeason): number {
+  return once(() => roomInNow(v, b, season))
+}
+function roomInNow(v: Village, b: Building, season: WeekSeason): number {
   const owner = builderOf(v, b)
   let taken = owner && owner !== v && !owner.trek && reaches(owner, b) ? ownJobs(owner, season)[b.id] ?? 0 : 0
   for (const o of sharersOf(v, b)) {
@@ -172,6 +197,9 @@ export function roomIn(v: Village, b: Building, season: WeekSeason): number {
 /** What a camp's spare hands do in other camps' buildings within reach: food first, as far as there's room in
  *  each crew (by hand: as the player set it). */
 function sharedJobs(v: Village, season: WeekSeason): Record<string, number> {
+  return remember('shared', v, season, () => sharedNow(v, season))
+}
+function sharedNow(v: Village, season: WeekSeason): Record<string, number> {
   const out: Record<string, number> = {}
   const shared = sharedFor(v).filter((b) => needOf(b, season) > 0)
   if (!shared.length) return out
@@ -181,7 +209,7 @@ function sharedJobs(v: Village, season: WeekSeason): Record<string, number> {
   for (const b of [...shared.filter((b) => feeds(b, season)), ...shared.filter((b) => !feeds(b, season))]) {
     if (left <= 0) break
     const want = manual ? Math.floor(v.jobs![b.id] ?? 0) : Infinity
-    const n = Math.min(left, want, roomIn(v, b, season))
+    const n = Math.min(left, want, roomInNow(v, b, season))
     if (n > 0) { out[b.id] = n; left -= n }
   }
   return out
@@ -194,7 +222,7 @@ function withShared(v: Village, season: WeekSeason, own: Record<string, number>)
  *  nomad world, spare hands also work in other camps' buildings within reach (see sharedJobs). */
 export function jobs(v: Village, season: WeekSeason): Record<string, number> {
   if (v.autoJobs !== false || !v.jobs) return autoJobs(v, season)
-  return withShared(v, season, manualOwn(v, season))
+  return once(() => withShared(v, season, manualOwn(v, season)))
 }
 function manualOwn(v: Village, season: WeekSeason): Record<string, number> {
   const out: Record<string, number> = {}

@@ -7,6 +7,7 @@
  *  half of the hex and in front of them on the near half, so they peek out from among the trunks.
  *  Only deer near the camera move or are drawn. Purely cosmetic and per-device. */
 import { Container, Graphics } from 'pixi.js'
+import { idOf, mover, place } from './mover'
 import { hexToPixel } from '../world/hex'
 import { hashString, mulberry32 } from '../world/rng'
 import type { World } from '../world/types'
@@ -103,7 +104,7 @@ export class Herd {
   private spawn(s: Spot, k: number): Deer {
     const rng = mulberry32(hashString(`deer-${s.cell}-${k}`))
     const pt = this.pointIn(s, rng)
-    const d: Deer = { g: new Graphics(), rng, x: pt.x, y: pt.y, tx: pt.x, ty: pt.y, dir: rng() < 0.5 ? 1 : -1, stag: k === 0 && rng() < 0.6, mode: 'browse', t: 0, dur: rng() * 5 }
+    const d: Deer = { g: mover(), rng, x: pt.x, y: pt.y, tx: pt.x, ty: pt.y, dir: rng() < 0.5 ? 1 : -1, stag: k === 0 && rng() < 0.6, mode: 'browse', t: 0, dur: rng() * 5 }
     this.parent?.addChild(d.g)
     return d
   }
@@ -161,7 +162,7 @@ export class Herd {
     const lift = this.world.cells[s.cell].tier * this.TP
     // behind the hex's trees on its far half, in front of them on the near half
     d.g.zIndex = (this.rank[s.cell] ?? -1) * 4 + (d.y > s.cy ? 3.5 : 2)
-    paint(d.g, fig, Math.round(d.x), Math.round(d.y - lift), d.dir, d.stag ? COL : { ...COL, A: -1 }, 5)
+    place(d.g, `${idOf(fig)}|${d.dir}|${d.stag ? 1 : 0}`, Math.round(d.x), Math.round(d.y - lift), (g) => paint(g, fig, 0, 0, d.dir, d.stag ? COL : { ...COL, A: -1 }, 5))
   }
 }
 

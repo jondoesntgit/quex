@@ -183,10 +183,13 @@ export class SupabaseStore implements EventStore {
 
   private async call<T>(body: object): Promise<T> {
     const { data: s } = await this.sb.auth.getSession()
+    // a request that hangs is given up after a while: an action is then kept on this device and sent again (the
+    // server knows an action it has already done, see quex-act)
     const r = await fetch(`${URL_}/functions/v1/quex-act`, {
       method: 'POST',
       headers: { apikey: KEY!, Authorization: `Bearer ${s.session?.access_token ?? KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
     })
     const out = await r.json().catch(() => ({}))
     if (!r.ok) throw new ServerError(r.status, (out as { error?: string }).error ?? `Server error ${r.status}`)

@@ -5,12 +5,13 @@ import { eventId, type Game } from '../app/store'
 import { BUILDINGS, type Good, type Goods } from '../game/data'
 import { fmtGoods, tonight } from '../game/reducer'
 import { isMobile } from '../game/nomad'
+import { cached } from './helpers'
 import type { Building, Player } from '../game/types'
 
 /** Tonight's forecast lines by building id (worked out once per change of state). */
 export function useTonight(game: Game, p: Player) {
   return useMemo(() => {
-    const t = tonight(game.state, game.world, p, game.now())
+    const t = cached(game, `tonight:${p.id}`, () => tonight(game.state, game.world, p, game.now()))
     return new Map(t.sources.filter((x) => x.id).map((x) => [x.id!, x]))
   }, [game.state.version, p.id]) // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -16,6 +16,11 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: '2026-12-23',
+    title: 'A quicker game',
+    items: ['Taps answer quicker: the page shows what you did straight away and the map catches up a moment after, instead of everything waiting for the map to be drawn again. An action no longer redraws the map a second time when the server confirms it, the Village and Party tabs do their sums once per change instead of on every tap, and the ⚠ list is worked out in the background.', 'The map takes much less of your phone\'s attention while you look at it: villagers, sheep and deer are drawn once and moved instead of painted afresh every frame, and the busy towns no longer make the whole map redo its drawing. It\'s smoother, kinder to the battery, and leaves room for your taps.', 'If the server hasn\'t answered an action after 10 seconds, a red banner says so (your change still shows, it just isn\'t saved yet). Offline, the banner says how many changes are kept on your device to send when you\'re back, instead of a pop-up.'],
+  },
+  {
     date: '2026-12-22',
     title: 'Camp store filters, sowing new fields, roaming herders, workshop crews, an endless family world',
     fixes: ['Buildings that use up a good now work after the ones that bring it in, whatever order you built them in: a smokehouse cures the game your hunting lodge brought in that same night, instead of finding none and leaving it to be eaten fresh. The Goods page forecast follows.'],

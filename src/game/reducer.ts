@@ -1573,7 +1573,13 @@ export function setWork(world: World, s: GameState) {
     for (const i of [...(v.paved ?? []), ...(v.city ?? [])]) paved.add(i)
   }
   for (const i of paved) road.delete(i)
-  const ground = (i: number) => { const l = landAt(world, s, i); return { terrain: l.terrain, feature: l.feature } }
+  // (each hex is asked about many times, from every side and for every camp: look it up once)
+  const seen = new Map<number, { terrain: Terrain; feature: Feature | null }>()
+  const ground = (i: number) => {
+    let g = seen.get(i)
+    if (!g) { const l = landAt(world, s, i); seen.set(i, (g = { terrain: l.terrain, feature: l.feature })) }
+    return g
+  }
   for (const v of Object.values(s.villages)) {
     if (!v.nomad) continue
     if (v.trek) { delete v.work; continue }

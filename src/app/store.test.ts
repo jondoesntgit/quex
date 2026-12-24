@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Game, newMeta, type EventStore } from './store'
+import { Game, newMeta, SLOW_MS, type EventStore } from './store'
 import type { GameEvent } from '../game/types'
 
 function fakeStore(fail = { on: false }) {
@@ -113,6 +113,7 @@ describe('a world the server holds', async () => {
     let push: (ev: GameEvent, n?: number) => void = () => {}
     const held: (() => void)[] = []
     const store: EventStore = {
+      get offline() { return srv.offline },
       load: async () => [], append: async () => {},
       subscribe: (cb) => { push = cb; return () => {} },
       snapshot: async () => ({ state: structuredClone(srv.state), n: srv.n }),
@@ -153,11 +154,37 @@ describe('a world the server holds', async () => {
     await sending
     expect(answered).toBe(false) // dispatch doesn't wait for the server
     expect(g.state.players.ann).toBeTruthy() // shown while on its way
+    const shown = g.state
     release()
     await sending
     await g.settled()
+    expect(g.state).toBe(shown) // our own action back from the server: the page shows it already, nothing to redraw
+    await g.resync()
     expect(g.state.players.ann).toBeTruthy()
     expect({ ...g.state, rules: srv.state.rules }).toEqual(srv.state) // the server stamps its rules on what it saves
+  })
+
+  it('says so when the server takes more than ten seconds to answer', async () => {
+    vi.useFakeTimers()
+    try {
+      const { g, srv, release } = served()
+      await g.init()
+      srv.hold = true
+      let pokes = 0
+      g.on(() => pokes++)
+      void g.dispatch(join('ann', 0))
+      await vi.advanceTimersByTimeAsync(SLOW_MS - 1000)
+      expect(g.lag).toBe(null)
+      const before = pokes
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(g.lag).toBe('slow')
+      expect(pokes).toBeGreaterThan(before) // the page is told, to show the banner
+      release()
+      await g.settled()
+      expect(g.lag).toBe(null)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('applies other players\' actions as they arrive, and reloads if one was missed', async () => {
@@ -204,7 +231,8 @@ describe('a world the server holds', async () => {
     srv.offline = true
     await g.dispatch(join('ann', 0))
     await g.settled()
-    expect(g.alert).toMatch(/internet connection/)
+    expect(g.lag).toBe('offline') // the red banner, not a pop-up
+    expect(g.alert).toBe(null)
     expect(g.state.players.ann).toBeTruthy()
     expect(srv.state.players.ann).toBeUndefined()
     srv.offline = false

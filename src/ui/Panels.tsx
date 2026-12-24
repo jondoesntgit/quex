@@ -13,7 +13,7 @@ import { away, garrison, nightsOf, troopsAt } from '../game/garrison'
 import type { Habit, Player, TaskStatus, Village } from '../game/types'
 import { SEASON_ICON, addDays, isSabbath, weekSeason, weekday } from '../game/calendar'
 import { eventId, type Game } from '../app/store'
-import { oreHint, shareSpot, SIZE_LABEL } from './helpers'
+import { cached, oreHint, shareSpot, SIZE_LABEL } from './helpers'
 import { Confirm } from './Confirm'
 import { supabaseEnabled } from '../app/supabase'
 import { FAMILY_WORLD, SANDBOX_WORLD, worldUrl } from '../app/worlds'
@@ -59,7 +59,7 @@ function DayStrip({ game, p, today, ahead, setAhead }: { game: Game; p: Player; 
         const planned = PLAN_SIZES.filter((_, i) => game.label(p.id, d, i).trim()).length
         const off = p.days[d]?.slots.filter((x) => x.off).length ?? 0
         const rest = isSabbath(d)
-        const name = new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+        const name = shortDay(d)
         return (
           <button key={d} role="tab" aria-selected={ahead === k} className={`day ${ahead === k ? 'on' : ''} ${k === 0 ? 'today' : ''} ${k < 0 ? 'past' : ''}`} onClick={() => setAhead(k)}
             title={rest ? `${k === 0 ? 'Today: ' : ''}Sabbath, a day of rest: just your habits` : k < 0 ? `${dayName(d)}: ${dayScore(p.days[d])}/100. Fill it in until Friday` : `${k === 0 ? 'Today: ' : ''}${planned} of 6 tasks named`}>
@@ -469,6 +469,11 @@ function LabelInput({ game, pid, date, slot, placeholder, readOnly, onRepeat }: 
   )
 }
 
+/** A day's short name (Mon, Tue…). One formatter for all of them: making one per call is slow, and the Party tab
+ *  shows a week for every player. */
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' })
+const shortDay = (d: string) => WEEKDAY.format(new Date(d + 'T12:00:00Z'))
+
 export type VillagePage = 'advice' | 'goods' | 'livestock' | 'food' | 'workers' | 'defence' | 'tools' | 'roads' | 'trade'
 const VILLAGE_PAGES: Record<VillagePage, string> = { advice: 'What to focus on', goods: 'Goods', livestock: 'Livestock', food: 'Food & winter', workers: 'Workers', defence: 'Defence', tools: 'Tools', roads: 'Roads', trade: 'Trade & neighbours' }
 
@@ -479,7 +484,7 @@ export function VillagePanel({ game, p, notify, start }: { game: Game; p: Player
   useBack(page !== null, () => setPage(null))
   // what's shown as 0 is used up (see shownStock)
   const goods = Object.entries(v.goods).filter(([g, n]) => shownStock(g as Good, n ?? 0) > 0) as [Good, number][]
-  const outlook = winterOutlook(game.state, game.world, p, game.now())
+  const outlook = cached(game, `outlook:${p.id}`, () => winterOutlook(game.state, game.world, p, game.now()))
   if (page) return (
     <div>
       <PageHead title={VILLAGE_PAGES[page]} back={v.name} onBack={() => setPage(null)} />
@@ -582,7 +587,7 @@ function WeekHistory({ game, o }: { game: Game; o: Player }) {
   return (
     <span className="week" title={avg === null ? 'No days yet' : `Average over the last ${past.length} day${past.length === 1 ? '' : 's'}: ${avg}/100`}>
       {scores.map(({ d, rec, score, rest }, k) => {
-        const name = new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+        const name = shortDay(d)
         if (rest) return (
           <span key={d} className={`wday ${k === 6 ? 'today' : ''}`} title={`${name}: Sabbath, a day of rest`}>
             <i className="rest" style={{ height: 22 }} />
@@ -929,7 +934,7 @@ function Garrison({ game, p }: { game: Game; p: Player }) {
 
 /** The village's goods, each with what tonight will add or take (made, used, eaten, spoiled). */
 function Stores({ game, p, goods }: { game: Game; p: Player; goods: [Good, number][] }) {
-  const t = tonight(game.state, game.world, p, game.now())
+  const t = cached(game, `tonight:${p.id}`, () => tonight(game.state, game.world, p, game.now()))
   const net = new Map(t.rows.map((r) => [r.good, r]))
   // goods tonight will make that aren't in store yet
   const coming = t.rows.filter((r) => r.have <= 0.05 && r.net[1] > 0).map((r) => [r.good, 0] as [Good, number])
