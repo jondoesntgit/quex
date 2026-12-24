@@ -41,6 +41,8 @@ function priceOf(g: Good): { worth: string; buy: string; sell: string } {
   return { worth: copper(v), buy: `${bare(v * lo.buy)}–${copper(v * hi.buy)}`, sell: `${bare(v * hi.sell)}–${copper(v * lo.sell)}` }
 }
 import { shown, shownCost } from '../src/game/amount'
+import { CAMP_RADIUS, HEARTH_CAP, HERD_ROAM, TENT_SLEEPS } from '../src/game/nomad'
+import { BARN_BEASTS, CART_CARRY, GOBLIN_REACH, GOBLIN_TAKE, HANDCART, HAY_BARN, HAY_ROT, HEARTH_CARRY, HEARTH_CHEST, OXEN_PER_WAGON, RAIN_ROT } from '../src/game/cover'
 import { esc, inline, readDocs, render, type Doc } from './md'
 
 export interface Out { path: string; title: string; description?: string; body: string }
@@ -75,6 +77,25 @@ export const FACTS: Record<string, string> = {
   DAY_COPPER: String(Math.round((DAY / VALUE.copper) * 10) / 10),
   COPPER_PER_SILVER: String(COPPER_PER_SILVER),
   WANT: `${WANT}×`,
+  // a nomad world's wagon train (src/game/nomad.ts, cover.ts)
+  CAMP_RADIUS: String(CAMP_RADIUS),
+  HERD_ROAM: String(HERD_ROAM),
+  HEARTH_CAP: String(HEARTH_CAP),
+  TENT_SLEEPS: String(TENT_SLEEPS),
+  HEARTH_CARRY: HEARTH_CARRY.toLocaleString('en-US'),
+  HEARTH_CHEST: HEARTH_CHEST.toLocaleString('en-US'),
+  LIVING_CHEST: (BUILDINGS.living_wagon.chest ?? 0).toLocaleString('en-US'),
+  STORE_WAGON: (BUILDINGS.store_wagon.carries ?? 0).toLocaleString('en-US'),
+  CART_CARRY: CART_CARRY.toLocaleString('en-US'),
+  HANDCART: HANDCART.toLocaleString('en-US'),
+  OXEN_PER_WAGON: String(OXEN_PER_WAGON),
+  HAY_BARN: String(HAY_BARN),
+  BARN_BEASTS: String(BARN_BEASTS),
+  RAIN_ROT: pct(RAIN_ROT),
+  HAY_ROT: pct(HAY_ROT),
+  GOBLIN_TAKE: pct(GOBLIN_TAKE),
+  GOBLIN_REACH: String(GOBLIN_REACH),
+  WORKSHOP_CREW: String(needOf({ type: 'workshop_wagon', order: 'planks', fitting: 'workbench' })),
 }
 
 const slug = (id: string) => id.replace(/_/g, '-')
@@ -457,13 +478,18 @@ ${!made.length && !gathered.length ? '<p class="muted">Not made in any village: 
   }
 
   actionsPage(): Out {
+    // caravans take no action (reducer.ts); some actions are only for a nomad world's wagon trains
+    const FREE_ACTIONS = ['caravan']
+    const NOMAD_ACTIONS = ['move', 'teardown', 'refit', 'hay']
     const sizes: TaskSize[] = ['small', 'medium', 'big']
     return {
       path: '/almanac/actions/', title: 'Actions', description: 'Everything you can spend a finished task on.',
       body: `<h1>Actions</h1>
 <p class="lede">Every task you finish earns an action of the same size: a big task (${FACTS.BIG_POINTS} points) a big action, a medium (${FACTS.MEDIUM_POINTS}) a medium, a small (${FACTS.SMALL_POINTS}) a small. Each action takes one of its own size. Tap an action in the tray to split it: a big into a medium and a small, a medium into two small. Pieces never join back up.</p>
 ${sizes.map((s) => `<h2>${SIZE_WORD[s]}</h2>
-<div class="table"><table><tbody>${Object.values(ACTIONS).filter((a) => a.size === s).map((a) => `<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.blurb)}</td></tr>`).join('')}</tbody></table></div>`).join('\n')}
+<div class="table"><table><tbody>${(Object.entries(ACTIONS) as [string, (typeof ACTIONS)[keyof typeof ACTIONS]][]).filter(([k, a]) => a.size === s && !FREE_ACTIONS.includes(k)).map(([k, a]) => `<tr><td><b>${esc(a.name)}</b>${NOMAD_ACTIONS.includes(k) ? '<br><small class="muted">nomad world</small>' : ''}</td><td>${esc(a.blurb)}</td></tr>`).join('')}</tbody></table></div>`).join('\n')}
+<h2>Free</h2>
+<div class="table"><table><tbody>${FREE_ACTIONS.map((k) => ACTIONS[k as keyof typeof ACTIONS]).map((a) => `<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.blurb)} It takes no action: the people and animals that go are the cost, away until they're home.</td></tr>`).join('')}</tbody></table></div>
 <h2>Habits</h2>
 <p>Habits are small daily things that also help the village. You start with one slot; do all your habits for ${PERFECT_DAYS_PER_SLOT} days to unlock another, up to ${MAX_HABIT_SLOTS}.</p>
 <ul>${HABIT_PRESETS.map((h) => `<li><b>${esc(h.name)}:</b> ${esc(h.blurb)}.</li>`).join('')}</ul>`,

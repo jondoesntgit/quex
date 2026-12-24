@@ -26,14 +26,20 @@ A village should need no more than about 40% of its people on food.
 
 ## What keeps
 
-Fresh food (fish, berries, bread, game) partly spoils each night. [[Grain]], [[smoked fish]], [[cheese]],
-[[turnips]] and [[dried peas]] keep. Each night the villagers taste every food in store, then fill up on fresh food
+Fresh food (fish, berries, bread, game, milk, worts) partly spoils each night. [[Grain]] and [[flour]],
+[[smoked fish]], [[cured meat]], [[cheese]], [[biscuit]], [[turnips]], [[dried peas]], [[honey]] and
+[[dried mushrooms]] keep. Each night the villagers taste every food in store, then fill up on fresh food
 before touching what keeps, so as little as possible spoils. Eating a variety of foods lifts morale; running short
 hurts it, and families may leave.
 
-Baking and smoking don't make more food. A [[Mill & bakery]] bakes 3 grain into 2 loaves: the same food, but bread
-lifts morale and weighs half as much. A [[Smokehouse]] dries fish out (2 fish make 1.6), but smoked fish keeps
-through winter.
+Grain has to be ground before it's eaten: at home at the querns, or at a [[Mill & bakery]], which grinds for
+hundreds. Grain nobody ground is boiled whole as pottage: it feeds, but it's poor fare.
+
+Baking and smoking don't make more food. The mill can bake 3 grain into 2 loaves: the same food, but bread is a kind
+more on the table (variety lifts morale) and a quarter lighter, though it goes stale. A [[Smokehouse]] dries fish out
+(2 fish make 1.6), but smoked fish keeps through winter; put in an order and it cures game with [[salt]] instead.
+Buildings that make a good work before the ones that use it, so a smokehouse cures the game the hunters bring in
+that same night.
 
 ## Saturday night
 

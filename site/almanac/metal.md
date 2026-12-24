@@ -13,7 +13,10 @@ Each tree shows how one thing is made: rounded boxes are goods, square ones the 
 - Every furnace burns **[[charcoal]]**. A [[charcoal_kiln|Charcoal kiln]] bakes timber into it, with a little
   [[pitch]] besides, so build one near your woods first.
 - A [[mine|Mine]] digs whatever ore lies under it. Look for copper, iron, silver or coal in a hex's description
-  before you build. [[actions|Sink the shaft]] to reach the levels below: each one has more, and richer, ore.
+  before you build. [[actions|Sink the shaft]] to reach the levels below: each one has more, and richer, ore. In the
+  nomad world mines go down to level 4, a bigger crew working a bigger face, and turn up rough [[gem|gems]] the
+  deeper they go. Once a level is worked out, **Lay mushroom beds** (a small action) in the old galleries for
+  [[dried_mushrooms|dried mushrooms]], grown on your animals' dung.
 
 ## 2. Copper and bronze
 

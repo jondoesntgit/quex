@@ -19,8 +19,8 @@ caravans carry the rest. The [[buildings]] list shows what each one costs and wh
 
 ## People and work
 
-Your people at home do the work. Each building needs a crew: a [[Wheat field]] needs 10 at harvest, a [[Mine]] 15,
-a [[Brick kiln]] 5. A building with half its crew makes half as much. The village shares its workers out for you
+Your people at home do the work. Each building needs a crew: a [[Wheat field]] needs 10 at harvest (and in spring as
+many as it takes to sow it that night), a [[Mine]] 15, a [[Brick kiln]] 5. A building with half its crew makes half as much. The village shares its workers out for you
 (food first), or you can switch that off in the Village tab and assign them yourself.
 
 People who aren't working are free to go with a caravan or as troops. While they're away they're still yours, but
@@ -49,3 +49,8 @@ below it less. It settles at 100%, and a good day, a varied table, a [[Chapel]] 
 cold nights pull it down.
 
 The people and morale button at the top of the map shows where your village stands.
+
+## A wagon train
+
+In the nomad world your village is a wagon train crossing to the far east: its buildings are wagons, it camps and
+moves on, and its goods ride in the wagons or lie on the ground. See [[wagons|The wagon train]].

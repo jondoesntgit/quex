@@ -34,7 +34,8 @@ caravan** for free, and it lifts your own village's morale.
 
 ## Merchants
 
-Merchants call at every village each day except the Sabbath. Barter goods from your stores for what's in their
+Merchants call at every village each day except the Sabbath. (In the nomad world they call at a trading post, and
+herders roam the grassland: see [[wagons|The wagon train]].) Barter goods from your stores for what's in their
 packs; [[copper]] and [[silver]] are coin every merchant takes (a silver is {{COPPER_PER_SILVER}} copper). A coast, a
 river and long roads bring more merchants, bigger loads and better prices.
 

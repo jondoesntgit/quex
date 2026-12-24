@@ -13,7 +13,8 @@ Each tree shows how one thing is made: rounded boxes are goods, square ones the 
 The [[smithy|Smithy]] forges [[tools]]: [[scythe|scythes]] for the harvest, [[ploughshare|ploughshares]],
 [[fishing_spear|fishing spears]], [[mine_cart|mine carts]], [[pot|cooking pots]], [[stove|stoves]] for homes and
 [[anvil|anvils]]. Tools wear out, so keep a smithy busy, or trade for them: they keep and travel like any good. Put
-in an order for what it makes.
+in an order for what it makes. In the nomad world a [[workshop_wagon|workshop wagon]] with a [[forge_kit|forge]]
+does the smith's work on the road.
 
 {{TREE scythe}}
 
@@ -27,7 +28,8 @@ in an order for what it makes.
 
 ## Powder and guns
 
-- [[nitre_beds|Nitre beds]] (next to a sheep pen) make [[saltpetre]] from your animals' dung.
+- [[nitre_beds|Nitre beds]] (next to a sheep pen) make [[saltpetre]] from your animals' dung: a full night takes
+  as much as 20 sheep give, and with less they work that much slower.
 - A [[powder_mill|Powder mill]] grinds saltpetre, [[sulfur]] and charcoal into [[gunpowder]].
 - The smithy forges [[musket_barrel|musket barrels]]; a [[gunsmith|Gunsmith]] fits them into [[musket|muskets]]
   and casts [[lead]] into [[shot]].

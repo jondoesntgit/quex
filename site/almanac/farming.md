@@ -13,7 +13,7 @@ Each tree shows how one thing is made: rounded boxes are goods, square ones the 
 
 - A [[field|Wheat field]] is the backbone: sown in spring (a full crew sows it in a night on a good day; more hands go out on a slow one), left in summer, reaped in autumn with a
   full crew. Pick the crop before the spring sowing: wheat, or [[flax]] for linen (and maize or barley in the nomad
-  world).
+  world, each doing better or worse in an island's climate).
 - [[garden|Garden plots]] give vegetables all season, a different one each: worts, then peas, then turnips.
 - An [[orchard|Orchard]] gives fruit.
 
